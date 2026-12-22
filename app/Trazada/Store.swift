@@ -14,6 +14,17 @@ enum Store {
         return url
     }()
 
+    /// Not worth a place in the backup: it can be downloaded again.
+    static let maps: URL = {
+        var url = folder.appending(path: "maps")
+        try? FileManager.default.createDirectory(
+            at: url, withIntermediateDirectories: true, attributes: protection)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? url.setResourceValues(values)
+        return url
+    }()
+
     static func load<Value: Decodable>(_ name: String) -> Value? {
         guard let data = try? Data(contentsOf: folder.appending(path: name)) else { return nil }
         do {

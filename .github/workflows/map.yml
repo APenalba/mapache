@@ -11,6 +11,7 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
+      max-parallel: 2 # Geofabrik refuses more
       matrix:
         area: [luxembourg, iberia, provence, france-south, france-west, france-east]
     permissions:

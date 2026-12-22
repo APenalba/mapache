@@ -10,7 +10,8 @@ final class Network: Sendable {
         configuration.urlCache = nil
         // Waze holds a request for up to 11 seconds when it has no news.
         configuration.timeoutIntervalForRequest = 15
-        configuration.timeoutIntervalForResource = 25
+        // Two megabytes of map on a bad connection take a while.
+        configuration.timeoutIntervalForResource = 100
         return URLSession(configuration: configuration)
     }()
 

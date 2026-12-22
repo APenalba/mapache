@@ -45,7 +45,7 @@ esac
 
 fetch() {
   [ -f "$2" ] && return
-  curl -fsSL --retry 3 --connect-timeout 20 -o "$2.part" "$1" && mv "$2.part" "$2"
+  curl -fsSL --retry 6 --retry-all-errors --connect-timeout 20 -o "$2.part" "$1" && mv "$2.part" "$2"
 }
 
 extracts=()

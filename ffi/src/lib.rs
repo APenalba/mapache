@@ -24,7 +24,7 @@ pub struct Setup {
     pub seed: Vec<u8>,
     /// Path of the offline map, if there is one.
     pub map_path: Option<String>,
-    /// Where to keep the map of everywhere else. The system may empty it at any time.
+    /// Where to keep the map of everywhere else.
     pub map_folder: String,
     /// What [`Effect::Save`] handed over the last time.
     pub saved: Option<Vec<u8>>,

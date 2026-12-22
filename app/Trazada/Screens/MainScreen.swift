@@ -5,7 +5,7 @@ struct MainScreen: View {
     @State private var sheet: Sheet?
 
     enum Sheet: Identifiable {
-        case search(SearchScreen.Purpose), settings, test
+        case search(SearchScreen.Purpose), settings, maps, test
 
         var id: String { "\(self)" }
     }
@@ -58,6 +58,7 @@ struct MainScreen: View {
             switch sheet {
             case .search(let purpose): SearchScreen(purpose: purpose)
             case .settings: SettingsScreen()
+            case .maps: NavigationStack { MapsScreen() }
             case .test: TestScreen()
             }
         }
@@ -73,6 +74,7 @@ struct MainScreen: View {
                 switch Demo.screen {
                 case "search": sheet = .search(.go)
                 case "settings": sheet = .settings
+                case "maps": sheet = .maps
                 case "test": sheet = .test
                 default: break
                 }
@@ -153,6 +155,9 @@ private struct LinkState: View {
                     .font(.headline)
                     .foregroundStyle(.orange)
             }
+            if let map = mapHint {
+                Label(map, systemImage: "map").foregroundStyle(.secondary)
+            }
             if status.traffic == .failing {
                 Label("No traffic information right now", systemImage: "wifi.exclamationmark")
                     .foregroundStyle(.secondary)
@@ -164,6 +169,15 @@ private struct LinkState: View {
         }
         .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
         .accessibilityElement(children: .combine)
+    }
+
+    private var mapHint: LocalizedStringKey? {
+        switch status.map {
+        case .complete, nil: nil
+        case .coming: "Downloading the map of this area"
+        case .roadsOnly: "The map has no speed limits or fixed cameras here"
+        case .unknown: "There is no map of this area yet. It needs a connection."
+        }
     }
 
     private var title: LocalizedStringKey {
