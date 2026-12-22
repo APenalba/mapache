@@ -1,0 +1,225 @@
+//! Between the core's types and the plain ones Swift gets.
+
+use trazada_core::engine::{self, Engine, SearchState, TripState};
+use trazada_core::geo::{Fix, LatLon};
+use trazada_core::http::Response;
+use trazada_core::nav;
+use trazada_core::route::{Avoid, Place};
+use trazada_core::waze;
+
+use crate::*;
+
+impl From<Options> for engine::Options {
+    fn from(options: Options) -> Self {
+        Self {
+            speak: options.speak,
+            appearance: match options.appearance {
+                Appearance::Automatic => engine::Appearance::Automatic,
+                Appearance::Day => engine::Appearance::Day,
+                Appearance::Night => engine::Appearance::Night,
+            },
+            avoid: Avoid {
+                tolls: options.avoid_tolls,
+                motorways: options.avoid_motorways,
+                ferries: options.avoid_ferries,
+            },
+            waze: options.waze,
+            native_street: options.native_street,
+            native_limit: options.native_limit,
+            native_turns: options.native_turns,
+            pictures_in_flight: options.pictures_in_flight.clamp(1, 3).into(),
+        }
+    }
+}
+
+impl From<engine::Options> for Options {
+    fn from(options: engine::Options) -> Self {
+        Self {
+            speak: options.speak,
+            appearance: match options.appearance {
+                engine::Appearance::Automatic => Appearance::Automatic,
+                engine::Appearance::Day => Appearance::Day,
+                engine::Appearance::Night => Appearance::Night,
+            },
+            avoid_tolls: options.avoid.tolls,
+            avoid_motorways: options.avoid.motorways,
+            avoid_ferries: options.avoid.ferries,
+            waze: options.waze,
+            native_street: options.native_street,
+            native_limit: options.native_limit,
+            native_turns: options.native_turns,
+            pictures_in_flight: options.pictures_in_flight as u8,
+        }
+    }
+}
+
+impl From<PlaceInfo> for Place {
+    fn from(place: PlaceInfo) -> Self {
+        Self {
+            name: place.name,
+            detail: place.detail,
+            position: LatLon::new(place.latitude, place.longitude),
+        }
+    }
+}
+
+impl From<Place> for PlaceInfo {
+    fn from(place: Place) -> Self {
+        Self {
+            name: place.name,
+            detail: place.detail,
+            latitude: place.position.lat,
+            longitude: place.position.lon,
+        }
+    }
+}
+
+impl From<SavedPlaces> for engine::SavedPlaces {
+    fn from(places: SavedPlaces) -> Self {
+        Self {
+            home: places.home.map(Into::into),
+            work: places.work.map(Into::into),
+            favourites: places.favourites.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+impl From<Location> for Fix {
+    fn from(location: Location) -> Self {
+        Self {
+            time_ms: location.time_ms,
+            position: LatLon::new(location.latitude, location.longitude),
+            accuracy_m: location.accuracy_m,
+            speed_mps: location.speed_mps,
+            course_deg: location.course_deg,
+        }
+    }
+}
+
+impl From<engine::Call> for HttpCall {
+    fn from(call: engine::Call) -> Self {
+        let headers = call.request.headers.into_iter();
+        Self {
+            id: call.id,
+            url: call.request.url,
+            headers: headers
+                .map(|(name, value)| Header { name, value })
+                .collect(),
+            body: call.request.body,
+            follow_redirects: call.follow_redirects,
+        }
+    }
+}
+
+impl From<HttpAnswer> for Response {
+    fn from(answer: HttpAnswer) -> Self {
+        let headers = answer.headers.into_iter();
+        Self {
+            status: answer.status,
+            headers: headers
+                .map(|header| (header.name.to_lowercase(), header.value))
+                .collect(),
+            body: answer.body,
+            url: answer.url,
+        }
+    }
+}
+
+impl From<engine::Effect> for Effect {
+    fn from(effect: engine::Effect) -> Self {
+        match effect {
+            engine::Effect::Speak { text, urgent } => Self::Speak { text, urgent },
+            engine::Effect::Chime => Self::Chime,
+            engine::Effect::Save(data) => Self::Save { data },
+            engine::Effect::Remember(place) => Self::Remember {
+                place: place.into(),
+            },
+            engine::Effect::Adopt(options) => Self::Adopt {
+                options: options.into(),
+            },
+            engine::Effect::Log(line) => Self::Log { line },
+        }
+    }
+}
+
+impl From<SearchState<'_>> for SearchResults {
+    fn from(state: SearchState) -> Self {
+        Self {
+            text: state.text.into(),
+            places: state.places.iter().cloned().map(Into::into).collect(),
+            searching: state.searching,
+            failed: state.failed,
+        }
+    }
+}
+
+pub fn status(engine: &Engine, now_ms: u64) -> Status {
+    let guidance = engine.navigator().guidance(now_ms);
+    let lang = engine.lang();
+    Status {
+        dash: match engine.dash_state(now_ms) {
+            engine::DashState::Absent => DashState::Absent,
+            engine::DashState::Connecting => DashState::Connecting,
+            engine::DashState::Waiting => DashState::Waiting,
+            engine::DashState::Showing => DashState::Showing,
+            engine::DashState::Contested => DashState::Contested,
+        },
+        has_position: engine.has_position(now_ms),
+        street: guidance.road.map_or("", |road| road.name()).into(),
+        speed_kmh: engine.bike_kmh().map(|kmh| kmh.round() as u16),
+        limit_kmh: guidance.limit_kmh.map(Into::into),
+        alert: guidance.alert.map(|alert| nav::describe_alert(lang, alert)),
+        traffic: match engine.trip() {
+            None => ServiceState::Off,
+            Some(trip) if trip.state == TripState::Failed => ServiceState::Failing,
+            Some(trip) if trip.has_traffic() => ServiceState::Working,
+            Some(_) => ServiceState::Limited,
+        },
+        waze: match engine.waze_status() {
+            None => ServiceState::Off,
+            Some(waze::Status::Waiting { .. }) => ServiceState::Failing,
+            Some(_) => ServiceState::Working,
+        },
+        pictures_per_second: engine.pictures_per_second(now_ms),
+        picture_bytes: engine.picture_bytes() as u32,
+        trip: engine.trip().map(|trip| {
+            let outlook = guidance.outlook.as_ref();
+            let remaining_s = outlook.map_or(0, |outlook| outlook.remaining_s as u32);
+            Trip {
+                destination: trip.destination.clone().into(),
+                calculating: trip.state == TripState::Calculating,
+                failed: trip.state == TripState::Failed,
+                remaining_m: outlook.map_or(0, |outlook| outlook.remaining_m as u32),
+                remaining_s,
+                arrival_unix_s: engine.unix_s(now_ms).unwrap_or(0) + i64::from(remaining_s),
+                next: outlook
+                    .and_then(|outlook| outlook.next.as_ref())
+                    .map_or(String::new(), |step| nav::describe_step(lang, step)),
+                routes: trip
+                    .routes
+                    .iter()
+                    .enumerate()
+                    .map(choice(trip.chosen))
+                    .collect(),
+            }
+        }),
+        test: engine.trial().map(|trial| TestStep {
+            number: trial.number() as u8,
+            count: trial.count() as u8,
+            text: trial.text(),
+            question: trial.is_question(),
+            remaining_s: (trial.remaining_ms(now_ms) / 1000) as u16,
+            is_over: trial.is_over(),
+            findings: trial.report().to_vec(),
+        }),
+    }
+}
+
+fn choice(chosen: usize) -> impl Fn((usize, &Arc<trazada_core::route::Route>)) -> RouteChoice {
+    move |(index, route)| RouteChoice {
+        summary: route.summary.clone(),
+        length_m: route.length_m() as u32,
+        duration_s: route.duration_s,
+        chosen: index == chosen,
+    }
+}
