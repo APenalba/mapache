@@ -1,0 +1,83 @@
+import Foundation
+
+/// What stays on the phone between rides, one JSON file each.
+enum Store {
+    /// Readable with the phone locked, as long as it was unlocked once since it was switched on.
+    static let protection: [FileAttributeKey: Any] = [
+        .protectionKey: FileProtectionType.completeUntilFirstUserAuthentication
+    ]
+
+    static let folder: URL = {
+        let url = URL.applicationSupportDirectory
+        try? FileManager.default.createDirectory(
+            at: url, withIntermediateDirectories: true, attributes: protection)
+        return url
+    }()
+
+    static func load<Value: Decodable>(_ name: String) -> Value? {
+        guard let data = try? Data(contentsOf: folder.appending(path: name)) else { return nil }
+        do {
+            return try JSONDecoder().decode(Value.self, from: data)
+        } catch {
+            LogFile.shared.add("store", "\(name) cannot be read: \(error)")
+            return nil
+        }
+    }
+
+    static func save(_ value: some Encodable, as name: String) {
+        do {
+            try JSONEncoder().encode(value).write(
+                to: folder.appending(path: name),
+                options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        } catch {
+            LogFile.shared.add("store", "\(name) cannot be written: \(error)")
+        }
+    }
+}
+
+struct Places: Codable, Equatable {
+    var home: PlaceInfo?
+    var work: PlaceInfo?
+    var favourites: [PlaceInfo] = []
+    var recents: [PlaceInfo] = []
+
+    mutating func remember(_ place: PlaceInfo) {
+        recents.removeAll { $0.isSame(as: place) }
+        recents.insert(place, at: 0)
+        recents = Array(recents.prefix(20))
+    }
+
+    func isFavourite(_ place: PlaceInfo) -> Bool {
+        favourites.contains { $0.isSame(as: place) }
+    }
+
+    mutating func toggleFavourite(_ place: PlaceInfo) {
+        if isFavourite(place) {
+            favourites.removeAll { $0.isSame(as: place) }
+        } else {
+            favourites.append(place)
+        }
+    }
+
+    /// Recents that are not already one tap away.
+    var otherRecents: [PlaceInfo] {
+        let shown = favourites + [home, work].compactMap { $0 }
+        return recents.filter { recent in !shown.contains { $0.isSame(as: recent) } }
+    }
+}
+
+extension PlaceInfo: Identifiable {
+    public var id: String { "\(latitude),\(longitude),\(name)" }
+
+    /// The same door, whatever each service calls it: closer than about 30 m.
+    func isSame(as other: PlaceInfo) -> Bool {
+        abs(latitude - other.latitude) < 0.0003 && abs(longitude - other.longitude) < 0.0004
+    }
+}
+
+extension Options {
+    static let initial = Options(
+        speak: true, appearance: .automatic, avoidTolls: false, avoidMotorways: false,
+        avoidFerries: false, waze: true, nativeStreet: false, nativeLimit: false,
+        nativeTurns: nil, picturesInFlight: 2)
+}
