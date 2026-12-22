@@ -1,0 +1,270 @@
+//! Fixed cameras: the official lists of Luxembourg and France, and OpenStreetMap.
+
+use crate::{
+    build::{Road, Style},
+    osm::{Control, ControlKind, Failure, Osm},
+};
+use rayon::prelude::*;
+use std::collections::{HashMap, HashSet};
+use trazada_core::{
+    alert::{Alert, AlertKind},
+    geo::{LatLon, World, bearing_difference},
+};
+
+/// The top byte of an [`Alert::id`] says where it comes from.
+#[derive(Clone, Copy)]
+enum Source {
+    Luxembourg = 1,
+    France,
+    Node,
+    Relation,
+}
+
+fn alert(source: Source, id: u64, kind: AlertKind, position: World) -> Alert {
+    Alert {
+        id: (source as u64) << 56 | id & ((1 << 56) - 1),
+        kind,
+        position,
+        heading_deg: None,
+        limit_kmh: None,
+        confirmations: 0,
+    }
+}
+
+/// Both ends of a stretch where the average speed counts. The end has the start's id plus one.
+fn section(source: Source, id: u64, start: World, end: World) -> [Alert; 2] {
+    let heading = Some(start.bearing_to(end) as f32);
+    let start = alert(source, 2 * id, AlertKind::SectionStart, start);
+    let end = alert(source, 2 * id + 1, AlertKind::SectionEnd, end);
+    [start, end].map(|end| Alert {
+        heading_deg: heading,
+        ..end
+    })
+}
+
+/// The GeoJSON of Luxembourg's roads administration. It gives no limits.
+pub fn luxembourg(json: &str) -> Result<Vec<Alert>, Failure> {
+    let json: serde_json::Value = serde_json::from_str(json)?;
+    let features = json["features"].as_array().ok_or("no features")?;
+    let mut cameras = Vec::new();
+    for feature in features {
+        let id = feature["properties"]["ID"].as_str();
+        let id: u64 = id.ok_or("a camera without number")?.parse()?;
+        let point = |value: &serde_json::Value| {
+            Some(LatLon::new(value[1].as_f64()?, value[0].as_f64()?).to_world())
+        };
+        let coordinates = &feature["geometry"]["coordinates"];
+        if let Some(position) = point(coordinates) {
+            let camera = alert(Source::Luxembourg, 4 * id, AlertKind::SpeedCamera, position);
+            cameras.push(camera);
+        } else if let Some(line) = coordinates.as_array()
+            && let (Some(a), Some(b)) = (line.first().and_then(point), line.last().and_then(point))
+        {
+            // A line is a section, watched in both directions.
+            cameras.extend(section(Source::Luxembourg, 2 * id, a, b));
+            cameras.extend(section(Source::Luxembourg, 2 * id + 1, b, a));
+        }
+    }
+    Ok(cameras)
+}
+
+/// The CSV of the French interior ministry, in Latin-1: number, type, date, limit, latitude,
+/// longitude.
+pub fn france(csv: &[u8]) -> Vec<Alert> {
+    let text: String = csv.iter().map(|byte| char::from(*byte)).collect();
+    let cameras = text.lines().skip(1).filter_map(|line| {
+        let fields: Vec<&str> = line.split(';').map(str::trim).collect();
+        let [number, kind, _, limit, lat, lon, ..] = fields[..] else {
+            return None;
+        };
+        let kind = match kind {
+            "ETFR" | "ETPN" => AlertKind::RedLightCamera,
+            "ETVM" => AlertKind::SectionStart,
+            _ => AlertKind::SpeedCamera,
+        };
+        let id = number.bytes().fold(0_u64, |id, byte| {
+            id.wrapping_mul(37).wrapping_add(byte.into())
+        });
+        let position = LatLon::new(lat.parse().ok()?, lon.parse().ok()?).to_world();
+        Some(Alert {
+            limit_kmh: limit.parse().ok(),
+            ..alert(Source::France, 2 * id, kind, position)
+        })
+    });
+    cameras.collect()
+}
+
+pub fn openstreetmap(osm: &Osm) -> Vec<Alert> {
+    let mut cameras = Vec::new();
+    let mut devices: HashSet<i64> = HashSet::new();
+    for control in &osm.controls {
+        devices.extend(&control.devices);
+        cameras.extend(controlled(osm, control));
+    }
+    let loose = osm.cameras.iter().filter(|node| !devices.contains(&node.0));
+    cameras.extend(loose.map(|&(id, position, limit_kmh)| Alert {
+        limit_kmh,
+        ..alert(Source::Node, id as u64, AlertKind::SpeedCamera, position)
+    }));
+    cameras
+}
+
+fn controlled(osm: &Osm, control: &Control) -> Vec<Alert> {
+    let first = |nodes: &[i64]| nodes.iter().find_map(|node| osm.position(*node));
+    let (from, to) = (first(&control.from), first(&control.to));
+    let id = control.id as u64;
+    let kind = match control.kind {
+        ControlKind::Speed => AlertKind::SpeedCamera,
+        ControlKind::RedLight => AlertKind::RedLightCamera,
+        ControlKind::AverageSpeed => {
+            let start = from.or_else(|| first(&control.devices));
+            let end = to.or_else(|| osm.position(*control.devices.last()?));
+            let (Some(start), Some(end)) = (start, end) else {
+                return Vec::new();
+            };
+            if start.distance_to(end) < 100.0 {
+                return Vec::new();
+            }
+            let limit_kmh = control.limit;
+            let ends = section(Source::Relation, id, start, end);
+            return ends.map(|end| Alert { limit_kmh, ..end }).to_vec();
+        }
+    };
+    let devices = control.devices.iter().filter_map(|id| osm.position(*id));
+    let camera = |(index, position): (usize, World)| {
+        let heading = from
+            .filter(|from| from.distance_to(position) > 5.0)
+            .map(|from| from.bearing_to(position))
+            .or_else(|| Some(position.bearing_to(to.filter(|to| to.distance_to(position) > 5.0)?)));
+        Alert {
+            heading_deg: heading.map(|heading| heading as f32),
+            limit_kmh: control.limit,
+            ..alert(Source::Relation, 16 * id + index as u64, kind, position)
+        }
+    };
+    devices.enumerate().map(camera).collect()
+}
+
+/// One list without repeated cameras. An official one takes the place, which volunteers measure
+/// better, and whatever else it lacks from the nearest one on OpenStreetMap.
+pub fn merge(official: Vec<Alert>, volunteers: Vec<Alert>) -> Vec<Alert> {
+    const SAME_M: f64 = 150.0;
+    const REPEATED_M: f64 = 60.0;
+    let mut pairs = Vec::new();
+    for (i, a) in official.iter().enumerate() {
+        for (j, b) in volunteers.iter().enumerate() {
+            let opposite = a.heading_deg.zip(b.heading_deg).is_some_and(opposite);
+            // A quick look at the grid saves most of the trigonometry.
+            if a.kind == b.kind && !opposite && a.position.y.abs_diff(b.position.y) < 1 << 16 {
+                let distance = a.position.distance_to(b.position);
+                if distance < SAME_M {
+                    pairs.push((distance, i, j));
+                }
+            }
+        }
+    }
+    pairs.sort_by(|a, b| a.0.total_cmp(&b.0));
+
+    let mut merged = official;
+    let (mut matched, mut used) = (HashSet::new(), HashSet::new());
+    for (_, i, j) in pairs {
+        if !matched.contains(&i) && !used.contains(&j) {
+            matched.insert(i);
+            used.insert(j);
+            let (camera, found) = (&mut merged[i], &volunteers[j]);
+            camera.position = found.position;
+            camera.heading_deg = camera.heading_deg.or(found.heading_deg);
+            camera.limit_kmh = camera.limit_kmh.or(found.limit_kmh);
+        }
+    }
+    let rest = volunteers.into_iter().enumerate();
+    for (_, camera) in rest.filter(|(j, _)| !used.contains(j)) {
+        let repeated = merged.iter().any(|other| {
+            other.kind == camera.kind
+                && other.position.distance_to(camera.position) < REPEATED_M
+                && !other
+                    .heading_deg
+                    .zip(camera.heading_deg)
+                    .is_some_and(opposite)
+        });
+        if !repeated {
+            merged.push(camera);
+        }
+    }
+    merged
+}
+
+fn opposite((a, b): (f32, f32)) -> bool {
+    bearing_difference(a.into(), b.into()) > 90.0
+}
+
+/// Takes from the road beside each camera the exact heading of its traffic and a missing limit.
+pub fn place_on_roads(cameras: &mut [Alert], roads: &[Road]) {
+    const BESIDE_M: f64 = 25.0;
+    let square = |at: World| (at.x >> 18, at.y >> 18);
+    let mut around: HashMap<(u32, u32), Vec<usize>> = HashMap::new();
+    for (index, camera) in cameras.iter().enumerate() {
+        let (x, y) = square(camera.position);
+        for (x, y) in (x - 1..=x + 1).flat_map(|x| (y - 1..=y + 1).map(move |y| (x, y))) {
+            around.entry((x, y)).or_default().push(index);
+        }
+    }
+    let beside = roads.par_iter().flat_map_iter(|road| {
+        let segments = road.nodes.windows(2).map(|pair| (pair[0].1, pair[1].1));
+        let (around, cameras) = (&around, &*cameras);
+        segments.filter(|(a, b)| a != b).flat_map(move |(a, b)| {
+            let near = around.get(&square(a)).into_iter().flatten();
+            near.filter_map(move |&index| {
+                let distance = distance_to(cameras[index].position, [a, b]);
+                let segment = (distance, a.bearing_to(b), &road.style);
+                (distance < BESIDE_M).then_some((index, segment))
+            })
+        })
+    });
+    let mut near = vec![Vec::new(); cameras.len()];
+    for (index, segment) in beside.collect::<Vec<_>>() {
+        near[index].push(segment);
+    }
+    for (camera, mut near) in cameras.iter_mut().zip(near) {
+        near.sort_by(|a, b| a.0.total_cmp(&b.0));
+        settle(camera, &near);
+    }
+}
+
+/// `near` has the segments around the camera, closest first: distance, bearing and road.
+fn settle(camera: &mut Alert, near: &[(f64, f64, &Style)]) {
+    let Some(&(distance, bearing, style)) = near.first() else {
+        return;
+    };
+    let against = |other: f64| bearing_difference(other, bearing) > 90.0;
+    let backwards = match camera.heading_deg {
+        Some(heading) => against(heading.into()),
+        // Between two carriageways nobody can tell which one it watches.
+        None if style.oneway => match near.iter().find(|near| against(near.1)) {
+            Some(other) if other.0 < distance + 8.0 => return,
+            _ => false,
+        },
+        None => {
+            let [ahead, back] = style.limits;
+            camera.limit_kmh = camera.limit_kmh.or(known(ahead).filter(|_| ahead == back));
+            return;
+        }
+    };
+    if backwards && style.oneway {
+        return;
+    }
+    let bearing = if backwards { bearing + 180.0 } else { bearing };
+    camera.heading_deg = Some((bearing % 360.0) as f32);
+    let limit = known(style.limits[usize::from(backwards)]);
+    camera.limit_kmh = camera.limit_kmh.or(limit);
+}
+
+fn known((kmh, assumed): (u8, bool)) -> Option<u8> {
+    (!assumed && kmh != 0 && kmh != u8::MAX).then_some(kmh)
+}
+
+fn distance_to(position: World, [a, b]: [World; 2]) -> f64 {
+    let ((px, py), (bx, by)) = (position.offset_from(a), b.offset_from(a));
+    let along = ((px * bx + py * by) / (bx * bx + by * by)).clamp(0.0, 1.0);
+    (px - along * bx).hypot(py - along * by)
+}
