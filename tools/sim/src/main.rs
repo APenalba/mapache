@@ -1,8 +1,9 @@
 //! Rides a route in front of a simulated dash and reports what the rider would have seen.
 //!
-//! `trazada-sim <map.pack> <route.json> <output folder> [seconds] [km/h] [start metre]`
+//! `trazada-sim <map.pack> <route.json> <output folder> [seconds] [km/h] [start metre] [busy]`
 //!
 //! The route is a saved answer of Google's directions. Time is simulated, so a long ride takes seconds.
+//! `busy` slows the link down to the worst that is known of it.
 
 mod dash;
 mod ride;
@@ -28,7 +29,7 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let [_, pack, route, out, rest @ ..] = &args[..] else {
         eprintln!(
-            "usage: trazada-sim <map.pack> <route.json> <output folder> [seconds] [km/h] [start metre]"
+            "usage: trazada-sim <map.pack> <route.json> <output folder> [seconds] [km/h] [start metre] [busy]"
         );
         std::process::exit(2);
     };
@@ -37,6 +38,13 @@ fn main() {
             .map_or(default, |text| text.parse().expect("a number"))
     };
     let (seconds, cruise_kmh, start_m) = (number(0, 120.0), number(1, 80.0), number(2, 0.0));
+
+    let is_busy = rest.get(3).is_some_and(|text| text == "busy");
+    let link = if is_busy {
+        LinkModel::BUSY
+    } else {
+        LinkModel::QUICK
+    };
 
     let map = Pack::open(fs::read(pack).expect("the map")).expect("a map pack");
     let answer = Response {
@@ -55,7 +63,7 @@ fn main() {
 
     let mut engine = Engine::new([7; 16], Lang::Es, Some(map), None);
     let mut painter = Painter::default();
-    let mut dash = Dash::switched_on(0, LinkModel::default());
+    let mut dash = Dash::switched_on(0, link);
     let mut drawing = vec![];
     let mut spoken = vec![];
     engine.dash_opened(0);
