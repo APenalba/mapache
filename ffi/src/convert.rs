@@ -128,7 +128,16 @@ impl From<HttpAnswer> for Response {
 impl From<engine::Effect> for Effect {
     fn from(effect: engine::Effect) -> Self {
         match effect {
-            engine::Effect::Speak { text, urgent } => Self::Speak { text, urgent },
+            engine::Effect::Speak { parts, urgent } => Self::Speak {
+                parts: parts
+                    .into_iter()
+                    .map(|(text, language)| Spoken {
+                        text,
+                        language: language.map(Into::into),
+                    })
+                    .collect(),
+                urgent,
+            },
             engine::Effect::Chime => Self::Chime,
             engine::Effect::Save(data) => Self::Save { data },
             engine::Effect::Remember(place) => Self::Remember {

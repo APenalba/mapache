@@ -38,9 +38,31 @@ impl Utterance {
         said
     }
 
+    /// The text cut where the language changes. `None` is the rider's own.
+    pub fn parts(&self) -> Vec<(&str, Option<&'static str>)> {
+        let Some((name, language)) = &self.foreign else {
+            return vec![(&self.text, None)];
+        };
+        let before = (&self.text[..name.start], None);
+        let after = (&self.text[name.end..], None);
+        [before, (&self.text[name.clone()], Some(*language)), after]
+            .into_iter()
+            .filter(|(text, _)| text.chars().any(char::is_alphanumeric))
+            .collect()
+    }
+
     /// Roughly how long it takes to say.
     pub(super) fn seconds(&self) -> f64 {
         0.5 + 0.062 * self.text.chars().count() as f64
+    }
+}
+
+impl From<String> for Utterance {
+    fn from(text: String) -> Self {
+        Self {
+            text,
+            foreign: None,
+        }
     }
 }
 
@@ -103,7 +125,7 @@ fn spoken_distance(lang: Lang, metres: f64) -> String {
 /// Announces a manoeuvre that is still some way off.
 pub(super) fn ahead(lang: Lang, maneuver: &Maneuver, metres: f64) -> Utterance {
     let distance = spoken_distance(lang, metres);
-    let name = maneuver.road.trim();
+    let name = &in_full(maneuver.road.trim());
     Utterance::naming(
         format!(
             "{} {distance}, {}{}",
@@ -126,16 +148,17 @@ pub(super) fn now(
         (Some(side), true) => format!("{}, {side}", lang.pick("now", "ahora")),
         _ => action(lang, maneuver),
     };
-    let mut name = maneuver.road.trim();
-    if announced || then.is_some() {
-        name = "";
-    }
-    text += &towards(lang, maneuver.turn, name);
+    let name = if announced || then.is_some() {
+        String::new()
+    } else {
+        in_full(maneuver.road.trim())
+    };
+    text += &towards(lang, maneuver.turn, &name);
     if let Some(then) = then {
         text += lang.pick(", and then ", ", y después, ");
         text += &side(lang, then.turn).unwrap_or_else(|| action(lang, then));
     }
-    Utterance::naming(text, name)
+    Utterance::naming(text, &name)
 }
 
 pub(super) fn arrived(lang: Lang) -> Utterance {
@@ -339,6 +362,46 @@ fn kind_of(name: &str) -> Option<(&'static str, Option<&'static str>)> {
                 .find(|(ending, _)| name.ends_with(ending))
                 .map(|&(_, article)| (article, Some("de-DE")))
         })
+}
+
+/// The name without the abbreviations of maps, which a voice would spell out.
+fn in_full(name: &str) -> String {
+    const STARTS: [(&str, &str); 14] = [
+        ("Av.", "Avenue"),
+        ("Bd", "Boulevard"),
+        ("Bd.", "Boulevard"),
+        ("Blvd", "Boulevard"),
+        ("Pass.", "Passage"),
+        ("Pl.", "Place"),
+        ("Rte", "Route"),
+        ("Rte.", "Route"),
+        ("Imp.", "Impasse"),
+        ("All.", "Allée"),
+        ("Chem.", "Chemin"),
+        ("Ch.", "Chemin"),
+        ("Sq.", "Square"),
+        ("Mnt", "Montée"),
+    ];
+    const ENDS: [(&str, &str); 4] = [
+        ("Str.", "Straße"),
+        ("str.", "straße"),
+        ("Pl.", "Platz"),
+        ("pl.", "platz"),
+    ];
+    for (short, long) in ENDS {
+        if let Some(start) = name.strip_suffix(short) {
+            return format!("{start}{long}");
+        }
+    }
+    // Spain shortens the same words, and a Spanish voice reads them well as they are.
+    let is_spanish = [" del ", " de los ", " de las ", "ñ"];
+    if let Some((first, rest)) = name.split_once(' ')
+        && !is_spanish.iter().any(|sign| name.contains(sign))
+        && let Some((_, long)) = STARTS.iter().find(|(short, _)| *short == first)
+    {
+        return format!("{long} {rest}");
+    }
+    name.into()
 }
 
 /// Spanish names roads with an article: "la A3", "el boulevard Royal". Towns have none.

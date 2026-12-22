@@ -16,7 +16,7 @@ use crate::http::{Request, Response};
 use crate::lang::Lang;
 use crate::link::{Event, ListKind, Session};
 use crate::map::{Atlas, CellId, Pack};
-use crate::nav::{Navigator, Pose, roads_near};
+use crate::nav::{Navigator, Pose, Utterance, roads_near};
 use crate::route::{Avoid, Place};
 use crate::service::shared::{self, Shared};
 use crate::trial::{Finding, Trial};
@@ -80,8 +80,9 @@ pub struct SavedPlaces {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Effect {
+    /// Pieces of one sentence, with the language of those that are not in the rider's own.
     Speak {
-        text: String,
+        parts: Vec<(String, Option<&'static str>)>,
         urgent: bool,
     },
     Chime,
@@ -422,7 +423,7 @@ impl Engine {
                 format!("Faster route, you save {minutes} minutes"),
                 format!("Hay una ruta más rápida, ahorras {minutes} minutos"),
             );
-            self.say(now_ms, text, false);
+            self.say(now_ms, &Utterance::from(text), false);
         }
     }
 
@@ -439,7 +440,7 @@ impl Engine {
                     self.speaking_until_ms = 0;
                 }
                 if let Some(said) = self.navigator.next_announcement(now_ms) {
-                    self.say(now_ms, said.text, true);
+                    self.say(now_ms, &said, true);
                 }
             }
         }
@@ -464,11 +465,13 @@ impl Engine {
         }
     }
 
-    fn say(&mut self, now_ms: u64, text: String, urgent: bool) {
+    fn say(&mut self, now_ms: u64, said: &Utterance, urgent: bool) {
         // Close enough for spacing announcements: some 14 characters a second.
-        self.speaking_until_ms = now_ms + 600 + text.chars().count() as u64 * 70;
+        self.speaking_until_ms = now_ms + 600 + said.text.chars().count() as u64 * 70;
         if self.options.speak {
-            self.effects.push_back(Effect::Speak { text, urgent });
+            let own = |(text, language): (&str, Option<&'static str>)| (text.into(), language);
+            let parts = said.parts().into_iter().map(own).collect();
+            self.effects.push_back(Effect::Speak { parts, urgent });
         }
     }
 
