@@ -5,6 +5,7 @@ pub mod geo;
 pub mod http;
 pub mod link;
 pub mod route;
+pub mod waze;
 
 pub fn version() -> &'static str {
     env!("CARGO_PKG_VERSION")
