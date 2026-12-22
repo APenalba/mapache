@@ -10,13 +10,19 @@ sim() {
   perl -e 'alarm shift; exec @ARGV' "${limit:-40}" xcrun simctl "$@"
 }
 
-xcodebuild -project Trazada.xcodeproj -target Trazada -configuration Debug -sdk iphonesimulator \
-  -arch arm64 SYMROOT="$PWD/build" CODE_SIGNING_ALLOWED=NO -quiet
-
 phone=$(xcrun simctl list devices available | grep -E 'iPhone [0-9]+ Pro \(' | tail -1 | grep -oE '[0-9A-F-]{36}')
 app=io.github.apenalba.trazada
-limit=300 sim bootstatus "$phone" -b
-limit=120 sim install "$phone" build/Debug-iphonesimulator/Trazada.app
+sim boot "$phone" || true
+
+xcodebuild -project Trazada.xcodeproj -target Trazada -configuration Debug -sdk iphonesimulator \
+  -arch arm64 SYMROOT="$PWD/build" CODE_SIGN_IDENTITY=- -quiet
+
+limit=300 sim bootstatus "$phone" -b >/dev/null
+until limit=150 sim install "$phone" build/Debug-iphonesimulator/Trazada.app; do
+  # A freshly booted simulator may never answer. The job has a time limit of its own.
+  sim shutdown "$phone" || true
+  limit=300 sim bootstatus "$phone" -b >/dev/null
+done
 
 shoot() {
   sim terminate "$phone" "$app" 2>/dev/null || true
