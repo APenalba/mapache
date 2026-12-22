@@ -8,8 +8,8 @@ use crate::service::{Provider, Turns};
 #[derive(Default)]
 pub struct Search {
     text: String,
-    /// The text of the request in flight.
-    asked: Option<(String, Provider)>,
+    /// What the request in flight is about, and whether it is for a destination.
+    asked: Option<(String, Provider, bool)>,
     found: Vec<Place>,
     found_for: String,
     failed: bool,
@@ -27,6 +27,10 @@ pub struct SearchState<'a> {
 
 impl Search {
     pub fn type_text(&mut self, text: &str) {
+        // Clearing the field is no reason to forget a link that was just opened.
+        if text.is_empty() && self.is_destination {
+            return;
+        }
         self.text = text.trim().into();
         (self.failed, self.is_destination) = (false, false);
         if self.text.is_empty() {
@@ -36,14 +40,21 @@ impl Search {
     }
 
     pub fn go_to_first(&mut self, text: &str) {
+        self.found_for.clear();
         self.type_text(text);
         self.is_destination = true;
+    }
+
+    /// The rider chose something else meanwhile.
+    pub fn forget_destination(&mut self) {
+        self.is_destination = false;
     }
 
     /// The destination of a shared link, once found.
     pub fn take_destination(&mut self) -> Option<Place> {
         let is_found = self.is_destination && self.found_for == self.text;
         let place = self.found.first().filter(|_| is_found).cloned()?;
+        self.is_destination = false;
         self.type_text("");
         Some(place)
     }
@@ -64,7 +75,7 @@ impl Search {
         let provider = self.turns.next(now_ms)?;
         // Without a position yet, the middle of Luxembourg is as good as any place.
         let near = near.unwrap_or(LatLon::new(49.75, 6.13));
-        self.asked = Some((self.text.clone(), provider));
+        self.asked = Some((self.text.clone(), provider, self.is_destination));
         Some(if self.is_destination {
             provider.search(&self.text, near, lang)
         } else {
@@ -73,10 +84,10 @@ impl Search {
     }
 
     pub fn answered(&mut self, now_ms: u64, response: &Response) {
-        let Some((text, provider)) = self.asked.take() else {
+        let Some((text, provider, is_destination)) = self.asked.take() else {
             return;
         };
-        let found = if self.is_destination {
+        let found = if is_destination {
             provider.found(response)
         } else {
             provider.suggestions(response)

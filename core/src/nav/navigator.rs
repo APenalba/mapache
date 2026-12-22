@@ -12,7 +12,7 @@ use crate::alert::Alert;
 use crate::geo::Fix;
 use crate::lang::Lang;
 use crate::map::SpeedLimit;
-use crate::route::Route;
+use crate::route::{Route, Turn};
 
 #[derive(Default)]
 pub struct Navigator {
@@ -54,6 +54,24 @@ impl Navigator {
         self.tracker.follow(Some(route));
         self.plan = Some(Plan::new(route));
         self.voice.new_route();
+    }
+
+    /// The same roads with the traffic of now. The place on the route and what was said stay.
+    pub fn renew_route(&mut self, now_ms: u64, route: &Route) {
+        let before = self.next_turn(now_ms);
+        if !self.tracker.renew(route) {
+            return self.set_route(route);
+        }
+        self.plan = Some(Plan::new(route));
+        match before.zip(self.next_turn(now_ms)) {
+            Some(((from, turn), (to, same))) if turn == same => self.voice.renumber(from, to),
+            _ => self.voice.new_route(),
+        }
+    }
+
+    fn next_turn(&self, now_ms: u64) -> Option<(usize, Turn)> {
+        let next = self.outlook(now_ms)?.next?;
+        Some((next.index, next.maneuver.turn))
     }
 
     pub fn clear_route(&mut self) {

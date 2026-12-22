@@ -16,7 +16,7 @@ use crate::http::{Request, Response};
 use crate::lang::Lang;
 use crate::link::{Event, ListKind, Session};
 use crate::map::{Atlas, CellId, Pack};
-use crate::nav::{Navigator, Pose, Utterance, roads_near};
+use crate::nav::{Navigator, Pose, RouteState, Utterance, roads_near};
 use crate::route::{Avoid, Place};
 use crate::service::shared::{self, Shared};
 use crate::trial::{Finding, Trial};
@@ -81,10 +81,7 @@ pub struct SavedPlaces {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Effect {
     /// Pieces of one sentence, with the language of those that are not in the rider's own.
-    Speak {
-        parts: Vec<(String, Option<&'static str>)>,
-        urgent: bool,
-    },
+    Speak(Vec<(String, Option<&'static str>)>),
     Chime,
     Save(Vec<u8>),
     Remember(Place),
@@ -104,9 +101,12 @@ pub enum DashState {
 
 /// What a request in flight is for.
 enum Purpose {
-    Trip,
+    /// For the trip with this number: the answer for an older one comes too late.
+    Trip(u32),
     Search,
-    Link { hops: u8 },
+    Link {
+        hops: u8,
+    },
     Waze,
     Map(Option<CellId>),
 }
@@ -134,6 +134,7 @@ pub struct Engine {
     /// Where and with which reports `alerts` was put together.
     alerts_from: Option<(LatLon, u64, bool)>,
     trip: Option<Trip>,
+    trip_number: u32,
     search: Search,
     link: Option<(Request, u8)>,
     calls: HashMap<u32, Purpose>,
@@ -161,6 +162,7 @@ impl Engine {
             alerts: vec![],
             alerts_from: None,
             trip: None,
+            trip_number: 0,
             search: Search::default(),
             link: None,
             calls: HashMap::new(),
@@ -256,6 +258,7 @@ impl Engine {
             _ => self.log(format!("dash: {event:?}")),
         }
         match event {
+            Event::Ready { .. } => self.stats.greeted(),
             Event::ZoomIn | Event::ZoomOut => {
                 let closer = event == Event::ZoomIn;
                 match &mut self.trial {
@@ -318,7 +321,8 @@ impl Engine {
 
     /// Wraps a picture that was drawn for [`Engine::next_scene`].
     pub fn picture(&mut self, now_ms: u64, jpeg: &[u8]) -> Option<Vec<u8>> {
-        let session = self.session.as_mut()?;
+        // The rider may have left the map page while it was being drawn.
+        let session = self.session.as_mut().filter(|session| session.is_shown())?;
         self.stats.picture_sent(jpeg.len());
         Some(session.picture(now_ms, jpeg))
     }
@@ -363,7 +367,7 @@ impl Engine {
         if let Some(trip) = &mut self.trip {
             let state = self.navigator.guidance(now_ms).route;
             if let Some(request) = trip.poll(now_ms, &fix, state, self.options.avoid, self.lang) {
-                return Some((Purpose::Trip, request));
+                return Some((Purpose::Trip(self.trip_number), request));
             }
         }
         if let Some((cell, request)) = self.atlas.poll(now_ms) {
@@ -384,7 +388,10 @@ impl Engine {
             return;
         };
         match purpose {
-            Purpose::Trip => self.trip_answered(now_ms, response),
+            Purpose::Trip(number) if number == self.trip_number => {
+                self.trip_answered(now_ms, response);
+            }
+            Purpose::Trip(_) => {}
             Purpose::Search => {
                 self.search.answered(now_ms, response);
                 if let Some(place) = self.search.take_destination() {
@@ -411,11 +418,17 @@ impl Engine {
         let (Some(trip), Some(fix)) = (&mut self.trip, self.fix) else {
             return;
         };
-        let along_m = self.navigator.guidance(now_ms).outlook;
-        let remaining_m = along_m.map(|outlook| outlook.remaining_m as f32);
+        let guidance = self.navigator.guidance(now_ms);
+        let is_on_route = guidance.route == Some(RouteState::OnRoute);
+        let outlook = guidance.outlook.filter(|_| is_on_route);
+        let remaining_m = outlook.map(|outlook| outlook.remaining_m as f32);
         let news = trip.answered(now_ms, &fix, remaining_m, response);
         if let Some(route) = &news.route {
-            self.navigator.set_route(route);
+            if news.is_same {
+                self.navigator.renew_route(now_ms, route);
+            } else {
+                self.navigator.set_route(route);
+            }
         }
         self.log(news.log);
         if let Some(minutes) = news.saved_minutes {
@@ -423,7 +436,7 @@ impl Engine {
                 format!("Faster route, you save {minutes} minutes"),
                 format!("Hay una ruta más rápida, ahorras {minutes} minutos"),
             );
-            self.say(now_ms, &Utterance::from(text), false);
+            self.say(now_ms, &Utterance::from(text));
         }
     }
 
@@ -440,11 +453,11 @@ impl Engine {
                     self.speaking_until_ms = 0;
                 }
                 if let Some(said) = self.navigator.next_announcement(now_ms) {
-                    self.say(now_ms, &said, true);
+                    self.say(now_ms, &said);
                 }
             }
         }
-        if self.navigator.guidance(now_ms).route == Some(crate::nav::RouteState::Arrived)
+        if self.navigator.guidance(now_ms).route == Some(RouteState::Arrived)
             && self.trip.as_mut().is_some_and(|trip| trip.arrived(now_ms))
         {
             self.stop();
@@ -465,13 +478,13 @@ impl Engine {
         }
     }
 
-    fn say(&mut self, now_ms: u64, said: &Utterance, urgent: bool) {
+    fn say(&mut self, now_ms: u64, said: &Utterance) {
         // Close enough for spacing announcements: some 14 characters a second.
         self.speaking_until_ms = now_ms + 600 + said.text.chars().count() as u64 * 70;
         if self.options.speak {
             let own = |(text, language): (&str, Option<&'static str>)| (text.into(), language);
             let parts = said.parts().into_iter().map(own).collect();
-            self.effects.push_back(Effect::Speak { parts, urgent });
+            self.effects.push_back(Effect::Speak(parts));
         }
     }
 
@@ -517,6 +530,8 @@ impl Engine {
         self.navigator.clear_route();
         self.effects.push_back(Effect::Remember(place.clone()));
         self.trip = Some(Trip::new(now_ms, place));
+        self.trip_number += 1;
+        self.search.forget_destination();
     }
 
     fn go_to_saved(&mut self, now_ms: u64, place: Option<Place>) {
@@ -560,6 +575,7 @@ impl Engine {
 
     pub fn stop(&mut self) {
         self.trip = None;
+        self.search.forget_destination();
         self.navigator.clear_route();
         self.log("trip: stopped");
     }
@@ -610,6 +626,7 @@ impl Engine {
 
     pub fn start_trial(&mut self, now_ms: u64) {
         self.trial = Some(Trial::new(now_ms, self.lang));
+        self.stats.trial_lines = 0;
     }
 
     pub fn trial(&self) -> Option<&Trial> {

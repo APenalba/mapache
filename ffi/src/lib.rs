@@ -111,8 +111,6 @@ pub enum Effect {
     /// Pieces of one sentence.
     Speak {
         parts: Vec<Spoken>,
-        /// Interrupts what is being said.
-        urgent: bool,
     },
     /// A short warning tone: over the limit close to a camera.
     Chime,
@@ -293,11 +291,13 @@ impl Trazada {
             };
         }
         let scene = engine.next_scene(now_ms);
+        // What the dash has to know before it gets this picture.
+        let message = engine.next_message();
         drop(engine);
-        let Some(scene) = scene else {
+        let Some(scene) = scene.filter(|_| message.is_none()) else {
             return Write {
-                data: None,
-                ask_again_ms: 50,
+                ask_again_ms: if message.is_some() { 0 } else { 50 },
+                data: message,
             };
         };
         let mut painter = lock(&self.painter);
