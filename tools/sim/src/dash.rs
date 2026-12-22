@@ -63,8 +63,16 @@ impl Dash {
             shown: HashMap::new(),
             problems: BTreeSet::new(),
         };
-        dash.say(now_ms + 60, 66, b"0000000000");
+        dash.restart(now_ms);
         dash
+    }
+
+    /// A new session: whatever was on its way is lost.
+    pub fn restart(&mut self, now_ms: u64) {
+        self.decoder = Decoder::default();
+        self.answers.clear();
+        self.link_free_ms = 0.0;
+        self.say(now_ms + 60, 66, b"0000000000");
     }
 
     pub fn say(&mut self, at_ms: u64, command: u8, payload: &[u8]) {

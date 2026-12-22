@@ -87,6 +87,10 @@ impl Rider {
         }
     }
 
+    pub fn position(&self) -> World {
+        self.at(self.along_m)
+    }
+
     fn at(&self, along_m: f32) -> World {
         let along_m = along_m.clamp(0.0, self.route.length_m() - 0.1);
         self.route.at(along_m).unwrap_or_default()
