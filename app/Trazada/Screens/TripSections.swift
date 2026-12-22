@@ -31,6 +31,7 @@ struct TripSections: View {
                 Label("Stop", systemImage: "xmark")
                     .font(.title2.weight(.bold))
                     .frame(maxWidth: .infinity, minHeight: 56)
+                    .foregroundStyle(.white)
             }
             .buttonStyle(.borderedProminent)
             .buttonBorderShape(.roundedRectangle(radius: 20))
@@ -89,7 +90,10 @@ struct TripSections: View {
     }
 
     private static func distance(_ metres: UInt32) -> String {
-        Measurement(value: Double(metres), unit: UnitLength.meters)
-            .formatted(.measurement(width: .abbreviated, usage: .road))
+        // Metric like the dash, whatever the region of the phone.
+        let language = Locale.current.language.languageCode?.identifier ?? "en"
+        return Measurement(value: Double(metres), unit: UnitLength.meters).formatted(
+            .measurement(width: .abbreviated, usage: .road)
+                .locale(Locale(identifier: "\(language)_ES")))
     }
 }
