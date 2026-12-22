@@ -21,7 +21,7 @@ These are the pictures themselves, byte for byte as the dash gets them.
 - Speed limits, day and night colours, zoom from the handlebar, favourites and petrol stations from the menus of the bike.
 - "Take me home with Trazada": Siri, shortcuts, and links shared from Google Maps, Apple Maps or Waze.
 - In a tunnel it goes on with the speed the bike reports.
-- An offline map of Luxembourg and 80 km around it. Elsewhere the map comes from the network, without speed limits or fixed cameras.
+- An offline map of Luxembourg and 80 km around it. In Spain, Portugal, Andorra, France, Belgium and the west of Germany the app downloads what is around you and along your route, or a whole region before you leave. Elsewhere there is a map while there is a connection, without speed limits or fixed cameras, and Trazada says so.
 
 **Status:** everything runs against a simulated dash built from the recorded behaviour of a real one. The first real ride is still to come.
 
@@ -39,10 +39,10 @@ You need an iPhone with iOS 18 and [SideStore](https://sidestore.io) or AltStore
 The core is Rust and builds anywhere. The app needs Xcode, but not a Mac of your own: [the workflow](.github/workflows/ci.yml) makes the IPA.
 
 ```sh
-cargo test                # the core
-scripts/build-map.sh      # the offline map, from OpenStreetMap
-scripts/build-core.sh     # the core for iOS, with its Swift bindings
-scripts/build-ipa.sh      # the app, on a Mac
+cargo test                                           # the core
+scripts/build-map.sh luxembourg luxembourg.pack      # the offline map, from OpenStreetMap
+scripts/build-core.sh                                # the core for iOS, with its Swift bindings
+scripts/build-ipa.sh                                 # the app, on a Mac
 ```
 
 To see a ride without a bike, give the simulator a map and a saved route:

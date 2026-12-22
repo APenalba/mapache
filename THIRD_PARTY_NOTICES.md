@@ -18,6 +18,7 @@
 - **OpenStreetMap**, © OpenStreetMap contributors, [Open Database License](https://www.openstreetmap.org/copyright): roads, speed limits, places and part of the cameras. The offline map is a database made from it and is under the same licence. `scripts/build-map.sh` builds it.
 - **OpenFreeMap** and **OpenMapTiles**: tiles outside the offline map.
 - **Fixed cameras of Luxembourg**, Administration des ponts et chaussées, [data.public.lu](https://data.public.lu/en/datasets/pch-emplacement-des-radars-fixes/), CC0.
+- **Radars fixos de Catalunya**, Servei Català de Trànsit, Generalitat de Catalunya, [open data](https://analisi.transparenciacatalunya.cat/d/re3y-fftf), free reuse naming the source.
 - **Liste des radars fixes en France**, Ministère de l'Intérieur, [data.gouv.fr](https://www.data.gouv.fr/datasets/liste-des-radars-fixes-en-france), Licence Ouverte.
 
 ## Licence texts

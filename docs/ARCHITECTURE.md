@@ -6,7 +6,7 @@ Trazada is a Rust core that does everything it can, and a thin Swift app that do
  GPS, network, voice,          ┌────────── core (Rust) ──────────┐
  storage, screens              │ service   routes, places, links │
         │                      │ waze      alerts of other riders│
-  app (Swift) ──── ffi ────────│ map       offline pack, tiles   │
+  app (Swift) ──── ffi ────────│ map       packs and tiles       │
         │                      │ nav       position, guidance    │
  ExternalAccessory             │ draw/jpeg pictures              │
         │                      │ link      the dash's protocol   │
@@ -33,7 +33,7 @@ A phone's GPS speaks once a second and late. `nav::Tracker` keeps the bike movin
 
 ## The map
 
-`tools/mapper` turns OpenStreetMap into one file of 11 MB, split in cells that decode in microseconds. Outside of it `map::Atlas` asks OpenFreeMap for tiles and turns them into the same cells. Coordinates are Web Mercator in 32-bit integers, about a centimetre each.
+`tools/mapper` turns OpenStreetMap into one file of 11 MB, split in cells that decode in microseconds. Beyond it the same map comes in blocks of some 50 km a side and half a megabyte, rebuilt every month in a release of this repository: `map::Atlas` fetches those near the rider and along the route, and the phone keeps them. Where there is no block it asks OpenFreeMap for tiles and turns them into the same cells, which have no limits. Coordinates are Web Mercator in 32-bit integers, about a centimetre each.
 
 ## Services that may fail
 
