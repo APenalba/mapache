@@ -74,10 +74,12 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           name: Trazada.ipa
-      - run: gh release create "$GITHUB_REF_NAME" Trazada.ipa --generate-notes --title "Trazada ${GITHUB_REF_NAME#v}"
+      - run: scripts/altstore-source.sh "$GITHUB_REF_NAME" Trazada.ipa > source.json
+      - run: gh release create "$GITHUB_REF_NAME" Trazada.ipa source.json --generate-notes --title "Trazada ${GITHUB_REF_NAME#v}"
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
