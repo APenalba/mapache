@@ -1,0 +1,132 @@
+//! Everything in this module behind one door.
+
+use super::phrases::Utterance;
+use super::plan::{Outlook, Plan};
+use super::progress::RouteState;
+use super::roads::{MatchedRoad, RoadSegment};
+use super::speeding::Speeding;
+use super::tracker::{Pose, Tracker};
+use super::voice::Voice;
+use super::warnings::{Section, Warning, Warnings};
+use crate::alert::Alert;
+use crate::geo::Fix;
+use crate::lang::Lang;
+use crate::route::Route;
+
+#[derive(Default)]
+pub struct Navigator {
+    tracker: Tracker,
+    plan: Option<Plan>,
+    warnings: Warnings,
+    voice: Voice,
+    speeding: Speeding,
+    is_speeding: bool,
+}
+
+/// What the rider should see now, besides the map.
+pub struct Guidance<'a> {
+    /// `None` without a route.
+    pub route: Option<RouteState>,
+    /// What lies ahead on the route, unless the bike left it.
+    pub outlook: Option<Outlook<'a>>,
+    pub road: Option<&'a MatchedRoad>,
+    pub limit_kmh: Option<u8>,
+    pub speeding: bool,
+    /// The nearest alert ahead.
+    pub alert: Option<&'a Warning>,
+    pub section: Option<Section>,
+}
+
+impl Navigator {
+    pub fn new(lang: Lang) -> Self {
+        let mut navigator = Self::default();
+        navigator.set_lang(lang);
+        navigator
+    }
+
+    pub fn set_lang(&mut self, lang: Lang) {
+        self.voice.lang = lang;
+    }
+
+    /// Also for a new route after leaving the last one.
+    pub fn set_route(&mut self, route: &Route) {
+        self.tracker.follow(Some(route));
+        self.plan = Some(Plan::new(route));
+        self.voice.new_route();
+    }
+
+    pub fn clear_route(&mut self) {
+        self.tracker.follow(None);
+        self.plan = None;
+        self.voice.new_route();
+    }
+
+    pub fn set_alerts(&mut self, alerts: &[Alert]) {
+        self.warnings.set_alerts(alerts);
+    }
+
+    /// `roads` come from [`super::roads_near`]. Some 400 m around the bike let alerts follow the
+    /// bends of the road without a route.
+    pub fn on_fix(&mut self, fix: &Fix, roads: &[RoadSegment]) {
+        self.tracker.on_fix(fix, roads);
+    }
+
+    pub fn on_bike_speed(&mut self, now_ms: u64, kmh: f32) {
+        self.tracker.on_bike_speed(now_ms, kmh);
+    }
+
+    /// Where to draw the bike. Call it for every picture, before [`Navigator::guidance`].
+    pub fn pose(&mut self, now_ms: u64) -> Option<Pose> {
+        let pose = self.tracker.pose(now_ms)?;
+        let limit = self.limit_kmh();
+        self.is_speeding = self.speeding.update(pose.speed_mps, limit);
+        if let Some(course) = self.tracker.course(now_ms) {
+            self.warnings.update(now_ms, &course, pose.speed_mps, limit);
+        }
+        Some(pose)
+    }
+
+    pub fn guidance(&self, now_ms: u64) -> Guidance<'_> {
+        Guidance {
+            route: self.tracker.state(),
+            outlook: self.outlook(now_ms),
+            road: self.tracker.road(),
+            limit_kmh: self.limit_kmh(),
+            speeding: self.is_speeding,
+            alert: self.warnings.ahead().first(),
+            section: self.warnings.section(),
+        }
+    }
+
+    /// What to say now, if anything. The caller starts to speak it at once.
+    pub fn next_announcement(&mut self, now_ms: u64) -> Option<Utterance> {
+        let speed = self.tracker.speed_mps(now_ms);
+        let outlook = self
+            .tracker
+            .along_m(now_ms)
+            .zip(self.plan.as_ref())
+            .map(|(along, plan)| plan.outlook(along, speed));
+        let route = self.tracker.state().zip(outlook.as_ref());
+        self.voice.next(now_ms, speed, route, &mut self.warnings)
+    }
+
+    /// The last announcement was spoken to its end.
+    pub fn announcement_finished(&mut self, now_ms: u64) {
+        self.voice.finished(now_ms);
+    }
+
+    /// True once when a short sound should warn of a camera close ahead, above its limit.
+    pub fn take_chime(&mut self) -> bool {
+        self.warnings.take_chime()
+    }
+
+    fn limit_kmh(&self) -> Option<u8> {
+        self.tracker.road()?.limit()?.kmh
+    }
+
+    fn outlook(&self, now_ms: u64) -> Option<Outlook<'_>> {
+        let along = self.tracker.along_m(now_ms)?;
+        let speed = self.tracker.speed_mps(now_ms);
+        Some(self.plan.as_ref()?.outlook(along, speed))
+    }
+}

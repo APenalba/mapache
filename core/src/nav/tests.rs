@@ -1,0 +1,336 @@
+use super::simulator::{Moment, Noise, fixes, ride};
+use super::*;
+use crate::alert::{Alert, AlertKind};
+use crate::geo::{Fix, LatLon, World};
+use crate::lang::Lang;
+use crate::map::{Cell, CellId, Level, Road, RoadClass};
+use crate::route::{Maneuver, Route, Turn};
+
+const TOWN: f64 = 13.9;
+const MOTORWAY: f64 = 33.0;
+
+/// Points given as metres east and north of a crossing in Luxembourg.
+fn path(points: &[(f64, f64)]) -> Vec<World> {
+    let origin = LatLon::new(49.6, 6.1).to_world();
+    points
+        .iter()
+        .map(|&(e, n)| origin.moved_by(e, -n))
+        .collect()
+}
+
+/// Four kilometres of streets from Luxembourg's main station.
+fn city() -> Vec<World> {
+    include_str!("city.txt")
+        .lines()
+        .filter_map(|line| {
+            let (lat, lon) = line.split_once(' ')?;
+            Some(LatLon::new(lat.parse().ok()?, lon.parse().ok()?).to_world())
+        })
+        .collect()
+}
+
+fn route(points: &[World], maneuvers: &[(f32, Turn, &str)]) -> Route {
+    Route {
+        points: points.to_vec(),
+        along_m: Route::measure(points),
+        maneuvers: maneuvers
+            .iter()
+            .map(|&(along_m, turn, road)| Maneuver {
+                along_m,
+                turn,
+                road: road.into(),
+                exit: None,
+            })
+            .collect(),
+        duration_s: 600,
+        ..Route::default()
+    }
+}
+
+fn alert(kind: AlertKind, at: (f64, f64), heading_deg: Option<f32>) -> Alert {
+    Alert {
+        id: 0,
+        kind,
+        position: path(&[at])[0],
+        heading_deg,
+        limit_kmh: Some(90),
+        confirmations: 0,
+    }
+}
+
+/// Plays a ride and calls `watch` at every picture.
+fn play(
+    navigator: &mut Navigator,
+    ride: &[Moment],
+    fixes: &[(u64, Fix)],
+    mut watch: impl FnMut(&mut Navigator, &Moment, Pose),
+) {
+    let mut waiting = fixes.iter().peekable();
+    for moment in ride {
+        while let Some((_, fix)) = waiting.next_if(|(at, _)| *at <= moment.time_ms) {
+            navigator.on_fix(fix, &[]);
+        }
+        if let Some(pose) = navigator.pose(moment.time_ms) {
+            watch(navigator, moment, pose);
+        }
+    }
+}
+
+fn spoken(navigator: &mut Navigator, ride: &[Moment]) -> Vec<(f64, String)> {
+    let fixes = fixes(ride, 4.0, &mut Noise::new(3));
+    let mut said = Vec::new();
+    play(navigator, ride, &fixes, |navigator, moment, _| {
+        if let Some(sentence) = navigator.next_announcement(moment.time_ms) {
+            said.push((moment.along_m, sentence.text));
+        }
+    });
+    said
+}
+
+#[test]
+fn a_noisy_ride_stays_on_the_route_and_moves_evenly() {
+    let points = city();
+    let ride = ride(&points, TOWN, &[300.0, 1500.0, 2600.0]);
+    for seed in 1..8 {
+        let mut navigator = Navigator::default();
+        navigator.set_route(&route(&points, &[]));
+        let fixes = fixes(&ride, 7.0, &mut Noise::new(seed));
+        let mut last: Option<Pose> = None;
+        play(&mut navigator, &ride, &fixes, |navigator, moment, pose| {
+            let state = navigator.guidance(moment.time_ms).route;
+            assert_ne!(state, Some(RouteState::OffRoute), "at {}", moment.along_m);
+            if let Some(last) = last {
+                let step = pose.position.distance_to(last.position);
+                assert!(step < moment.speed * 0.05 + 1.0, "step of {step} m");
+            }
+            last = Some(pose);
+        });
+    }
+}
+
+#[test]
+fn a_missed_turn_is_noticed_within_five_seconds() {
+    let points = path(&[(0.0, 0.0), (0.0, 400.0), (400.0, 400.0)]);
+    let ride = ride(&path(&[(0.0, 0.0), (0.0, 800.0)]), 12.0, &[]);
+    for seed in 1..20 {
+        let mut navigator = Navigator::default();
+        navigator.set_route(&route(&points, &[]));
+        let fixes = fixes(&ride, 6.0, &mut Noise::new(seed));
+        let mut noticed_m = None;
+        play(&mut navigator, &ride, &fixes, |navigator, moment, _| {
+            if navigator.guidance(moment.time_ms).route == Some(RouteState::OffRoute) {
+                noticed_m.get_or_insert(moment.along_m - 400.0);
+            }
+        });
+        let noticed_m = noticed_m.expect("never noticed");
+        assert!((0.0..60.0).contains(&noticed_m), "after {noticed_m} m");
+    }
+}
+
+#[test]
+fn routes_that_meet_themselves_are_followed_in_order() {
+    let eight = [
+        (0.0, 0.0),
+        (0.0, 800.0),
+        (300.0, 800.0),
+        (300.0, 400.0),
+        (-300.0, 400.0),
+    ];
+    let hairpin = [
+        (0.0, 0.0),
+        (400.0, 0.0),
+        (410.0, 6.0),
+        (400.0, 12.0),
+        (0.0, 12.0),
+    ];
+    let there_and_back = [(0.0, 0.0), (500.0, 0.0), (0.0, 1.0)];
+    for shape in [&eight[..], &hairpin, &there_and_back] {
+        let points = path(shape);
+        let ride = ride(&points, TOWN, &[]);
+        let mut navigator = Navigator::default();
+        navigator.set_route(&route(&points, &[]));
+        let fixes = fixes(&ride, 5.0, &mut Noise::new(9));
+        play(&mut navigator, &ride, &fixes, |_, moment, pose| {
+            if let Some(along) = pose.along_m {
+                let error = (along - moment.along_m).abs();
+                assert!(error < 30.0, "{error} m off at {}", moment.along_m);
+            }
+        });
+        let end = ride.last().unwrap().time_ms;
+        assert_eq!(navigator.guidance(end).route, Some(RouteState::Arrived));
+    }
+}
+
+#[test]
+fn a_tunnel_is_crossed_with_the_speed_of_the_bike() {
+    let points = path(&[(0.0, 0.0), (1500.0, 0.0), (2500.0, 700.0), (4000.0, 700.0)]);
+    let ride = ride(&points, 25.0, &[1200.0]);
+    let mut navigator = Navigator::default();
+    navigator.set_route(&route(&points, &[]));
+    let tunnel = 800.0..3000.0;
+    let time_at = |along: f64| ride.iter().find(|m| m.along_m >= along).unwrap().time_ms;
+    let dark = time_at(tunnel.start)..time_at(tunnel.end);
+    let mut fixes = fixes(&ride, 5.0, &mut Noise::new(4));
+    fixes.retain(|(_, fix)| !dark.contains(&fix.time_ms));
+    let mut last: Option<Pose> = None;
+    play(&mut navigator, &ride, &fixes, |navigator, moment, pose| {
+        if moment.time_ms % 1000 == 0 {
+            navigator.on_bike_speed(moment.time_ms, (moment.speed * 3.6 * 1.04).round() as f32);
+        }
+        if (1500.0..tunnel.end).contains(&moment.along_m) {
+            assert!(pose.estimated);
+            assert!(pose.position.distance_to(moment.position) < 40.0);
+        }
+        if let Some(last) = last {
+            assert!(pose.position.distance_to(last.position) < moment.speed * 0.05 + 1.0);
+        }
+        last = Some(pose);
+    });
+}
+
+#[test]
+fn close_turns_are_spoken_in_time_and_together() {
+    let points = path(&[
+        (0.0, 0.0),
+        (0.0, 600.0),
+        (120.0, 600.0),
+        (120.0, 1200.0),
+        (600.0, 1200.0),
+    ]);
+    let mut navigator = Navigator::new(Lang::Es);
+    navigator.set_route(&route(
+        &points,
+        &[
+            (0.0, Turn::Depart, ""),
+            (600.0, Turn::Right, "rue de Hollerich"),
+            (720.0, Turn::Left, ""),
+            (
+                1320.0,
+                Turn::Roundabout {
+                    exit: Some(2),
+                    degrees: None,
+                },
+                "Esch-sur-Alzette",
+            ),
+            (1800.0, Turn::Arrive, ""),
+        ],
+    ));
+    // Its moment comes together with the first turn, and both have to be heard.
+    navigator.set_alerts(&[alert(AlertKind::Police, (5.0, 690.0), None), {
+        alert(AlertKind::SpeedCamera, (8.0, 560.0), Some(0.0))
+    }]);
+    let said = spoken(&mut navigator, &ride(&points, TOWN, &[]));
+    let texts: Vec<_> = said.iter().map(|(_, text)| text.as_str()).collect();
+    assert_eq!(
+        texts,
+        [
+            "Radar de 90 en 300 metros",
+            "En 300 metros, gira a la derecha por la rue de Hollerich",
+            "Ahora, a la derecha, y después, a la izquierda",
+            "Ahora, a la izquierda",
+            "En 300 metros, en la rotonda, toma la segunda salida, hacia Esch-sur-Alzette",
+            "En la rotonda, toma la segunda salida",
+            "En 300 metros, llegarás a tu destino",
+            "Has llegado",
+        ]
+    );
+    assert!((500.0..560.0).contains(&said[2].0));
+}
+
+#[test]
+fn only_alerts_for_this_side_of_the_road_are_told_and_once() {
+    let points = path(&[(0.0, 0.0), (6000.0, 0.0)]);
+    let alerts = [
+        alert(AlertKind::Accident, (2000.0, 15.0), Some(270.0)),
+        alert(AlertKind::SpeedCamera, (2500.0, -300.0), Some(90.0)),
+        alert(AlertKind::Police, (4000.0, -8.0), Some(88.0)),
+        alert(AlertKind::Police, (4120.0, 6.0), None),
+    ];
+    for with_route in [true, false] {
+        let mut navigator = Navigator::new(Lang::Es);
+        if with_route {
+            navigator.set_route(&route(&points, &[]));
+        }
+        navigator.set_alerts(&alerts);
+        let said = spoken(&mut navigator, &ride(&points, MOTORWAY, &[]));
+        let texts: Vec<_> = said
+            .iter()
+            .map(|(_, text)| text.as_str())
+            .filter(|text| *text != "Has llegado")
+            .collect();
+        assert_eq!(texts, ["Policía en un kilómetro"], "route: {with_route}");
+    }
+}
+
+#[test]
+fn a_section_measures_the_average_until_its_end() {
+    let points = path(&[(0.0, 0.0), (5000.0, 0.0)]);
+    let ride = ride(&points, 25.0, &[]);
+    for with_route in [true, false] {
+        let mut navigator = Navigator::default();
+        if with_route {
+            navigator.set_route(&route(&points, &[]));
+        }
+        navigator.set_alerts(&[
+            alert(AlertKind::SectionStart, (1000.0, -8.0), Some(90.0)),
+            alert(AlertKind::SectionEnd, (4000.0, -8.0), Some(90.0)),
+        ]);
+        let fixes = fixes(&ride, 4.0, &mut Noise::new(2));
+        play(&mut navigator, &ride, &fixes, |navigator, moment, _| {
+            let section = navigator.guidance(moment.time_ms).section;
+            match moment.along_m {
+                1100.0..3900.0 => {
+                    let section = section.expect("inside the section");
+                    assert!((section.average_kmh - 90.0).abs() < 4.0);
+                    let left = section.remaining_m.expect("its end is known");
+                    assert!((left - (4000.0 - moment.along_m)).abs() < 40.0);
+                }
+                ..900.0 | 4100.0.. => assert_eq!(section, None),
+                _ => {}
+            }
+        });
+    }
+}
+
+#[test]
+fn the_street_does_not_change_at_crossings_nor_beside_another_road() {
+    let mut cell = Cell::empty(CellId {
+        level: Level::Detail,
+        x: 0,
+        y: 0,
+    });
+    let mut add = |name: &str, points: &[(f64, f64)]| {
+        let start = cell.points.len() as u32;
+        cell.points.extend(path(points));
+        cell.roads.push(Road {
+            points: start..cell.points.len() as u32,
+            class: RoadClass::Minor,
+            link: false,
+            oneway: false,
+            tunnel: false,
+            bridge: false,
+            roundabout: false,
+            limits: [None; 2],
+            name: Some(name.into()),
+            reference: None,
+        });
+    };
+    add(
+        "main",
+        &[(0.0, 0.0), (400.0, 0.0), (800.0, 0.0), (1600.0, 0.0)],
+    );
+    add("side", &[(400.0, 0.0), (400.0, 300.0)]);
+    add("bridge", &[(600.0, -200.0), (600.0, 200.0)]);
+    add("beside", &[(900.0, 14.0), (1500.0, 14.0)]);
+
+    let ride = ride(&path(&[(0.0, 0.0), (1590.0, 0.0)]), TOWN, &[395.0]);
+    for seed in 1..6 {
+        let mut navigator = Navigator::default();
+        for (_, fix) in fixes(&ride, 5.0, &mut Noise::new(seed)) {
+            let roads = roads_near([&cell], fix.position.to_world(), 300.0);
+            navigator.on_fix(&fix, &roads);
+            let road = navigator.guidance(fix.time_ms).road.expect("a road");
+            assert_eq!(road.name(), "main");
+        }
+    }
+}
