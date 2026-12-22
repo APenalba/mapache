@@ -78,6 +78,6 @@ extension PlaceInfo: Identifiable {
 extension Options {
     static let initial = Options(
         speak: true, appearance: .automatic, avoidTolls: false, avoidMotorways: false,
-        avoidFerries: false, waze: true, nativeStreet: false, nativeLimit: false,
+        avoidFerries: false, waze: true, nativeStreet: true, nativeLimit: true,
         nativeTurns: nil, picturesInFlight: 2)
 }

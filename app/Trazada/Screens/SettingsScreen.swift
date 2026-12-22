@@ -40,7 +40,7 @@ struct SettingsScreen: View {
                 } header: {
                     Text("Drawn by the dash itself")
                 } footer: {
-                    Text("What is off is drawn inside the map. The guided test sets this for you.")
+                    Text("Switch off what the dash shows wrong. The guided test sets this for you.")
                 }
                 Section {
                     Stepper(value: $engine.options.picturesInFlight, in: 1...3) {

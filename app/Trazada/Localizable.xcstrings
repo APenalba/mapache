@@ -1079,13 +1079,13 @@
         }
       }
     },
-    "What is off is drawn inside the map. The guided test sets this for you." : {
+    "Switch off what the dash shows wrong. The guided test sets this for you." : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lo que esté desactivado se dibuja dentro del mapa. La prueba guiada lo ajusta por ti."
+            "value" : "Desactiva lo que la moto muestre mal. La prueba guiada lo ajusta por ti."
           }
         }
       }

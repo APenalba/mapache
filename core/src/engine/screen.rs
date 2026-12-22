@@ -243,7 +243,10 @@ impl Engine {
             turn: turn.filter(|_| self.options.native_turns.is_none()),
             alert,
             arrival,
-            limit_kmh: guidance.limit_kmh.filter(|_| !self.options.native_limit),
+            limit_kmh: guidance.limit_kmh,
+            street: guidance
+                .road
+                .map_or(String::new(), |road| road.name().into()),
             speeding: guidance.speeding,
             notice: notice.map(Into::into),
         }
