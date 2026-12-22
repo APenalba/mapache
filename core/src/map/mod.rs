@@ -9,6 +9,7 @@ mod bytes;
 mod cell;
 mod mvt;
 pub mod pack;
+mod regions;
 pub mod shape;
 mod turn;
 
@@ -17,3 +18,4 @@ pub use block::BlockId;
 pub use blocks::Shelf;
 pub use cell::*;
 pub use pack::Pack;
+pub use regions::RegionState;

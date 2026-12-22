@@ -36,6 +36,11 @@ impl Turn {
         Self::not_before(now_ms + pause)
     }
 
+    /// Not to be asked for again on this ride.
+    pub fn is_far(self, now_ms: u64) -> bool {
+        self.not_before > now_ms + LONG_PAUSE_MS
+    }
+
     pub fn is_due(self, now_ms: u64) -> bool {
         self.not_before <= now_ms
     }

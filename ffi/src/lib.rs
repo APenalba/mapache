@@ -191,6 +191,8 @@ pub struct Status {
     pub alert: Option<String>,
     pub traffic: ServiceState,
     pub waze: ServiceState,
+    /// `None` without a position.
+    pub map: Option<MapState>,
     pub pictures_per_second: f32,
     pub picture_bytes: u32,
     pub test: Option<TestStep>,
@@ -204,6 +206,32 @@ pub enum ServiceState {
     /// Answers from the fallback service, or old ones.
     Limited,
     Failing,
+}
+
+/// What is known of the ground under the rider.
+#[derive(uniffi::Enum)]
+pub enum MapState {
+    /// Roads with their limits, and the fixed cameras.
+    Complete,
+    /// That is being downloaded.
+    Coming,
+    /// No limits and no cameras.
+    RoadsOnly,
+    Unknown,
+}
+
+/// A part of the map the rider can download before leaving.
+#[derive(uniffi::Record)]
+pub struct Region {
+    pub id: String,
+    /// Two letters. A country without regions is one itself.
+    pub country: String,
+    pub name: String,
+    pub bytes: u64,
+    /// Pieces on the phone and in all.
+    pub kept: u32,
+    pub count: u32,
+    pub is_downloading: bool,
 }
 
 #[derive(uniffi::Record)]
@@ -391,6 +419,35 @@ impl Trazada {
             };
             (!jpeg.is_empty()).then(|| jpeg.to_vec())
         })
+    }
+
+    // The map to download
+
+    /// Call it when the rider looks at the list, to fetch it.
+    pub fn show_regions(&self) {
+        guarded(|| self.engine().show_regions());
+    }
+
+    pub fn regions(&self) -> Vec<Region> {
+        guarded(|| {
+            let regions = self.engine().regions();
+            regions.into_iter().map(Into::into).collect()
+        })
+    }
+
+    /// Goes on while the app is awake. Pieces that are there already are not downloaded again.
+    pub fn download_region(&self, id: String) {
+        guarded(|| self.engine().download_region(&id));
+    }
+
+    /// Also stops its download.
+    pub fn remove_region(&self, id: String) {
+        guarded(|| self.engine().remove_region(&id));
+    }
+
+    /// No connection: a download will be tried again shortly.
+    pub fn is_download_stuck(&self, now_ms: u64) -> bool {
+        guarded(|| self.engine().is_download_stuck(now_ms))
     }
 
     // The guided test

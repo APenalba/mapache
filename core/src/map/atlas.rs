@@ -1,6 +1,8 @@
 //! Hands out cells from wherever they are, and keeps the recent ones.
 
-use super::{BlockId, Cell, CellId, Level, Pack, Shelf, blocks::Blocks, mvt, turn::Turn};
+use super::{
+    BlockId, Cell, CellId, Level, Pack, RegionState, Shelf, blocks::Blocks, mvt, turn::Turn,
+};
 use crate::{
     alert::Alert,
     geo::{LatLon, World},
@@ -47,6 +49,19 @@ pub enum Download {
     TileList,
     Tile(CellId),
     Block(BlockId),
+    Regions,
+}
+
+/// What is known of the ground at a place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ground {
+    /// Roads with their limits, and the fixed cameras.
+    Complete,
+    /// That is being downloaded.
+    Coming,
+    /// Only the roads, from the tiles.
+    RoadsOnly,
+    Unknown,
 }
 
 impl Atlas {
@@ -64,6 +79,46 @@ impl Atlas {
         for id in self.blocks.rider_at(position.to_world(), unix_s) {
             self.opened(id);
         }
+    }
+
+    pub fn ground(&self, position: LatLon, now_ms: u64) -> Ground {
+        let position = position.to_world();
+        let cell = CellId::at(Level::Detail, position);
+        let has_block = self.blocks.has_ground(cell);
+        if has_block || self.pack.as_ref().is_some_and(|pack| pack.covers(cell)) {
+            Ground::Complete
+        } else if self.blocks.is_coming(position, now_ms) {
+            Ground::Coming
+        } else if self
+            .slots
+            .get(&cell)
+            .is_some_and(|slot| slot.cell.is_some())
+        {
+            Ground::RoadsOnly
+        } else {
+            Ground::Unknown
+        }
+    }
+
+    pub fn show_regions(&mut self) {
+        self.blocks.show_regions();
+    }
+
+    pub fn regions(&self) -> Vec<RegionState> {
+        self.blocks.regions()
+    }
+
+    pub fn download_region(&mut self, id: &str) {
+        self.blocks.download_region(id);
+    }
+
+    pub fn remove_region(&mut self, id: &str) {
+        self.blocks.remove_region(id);
+    }
+
+    /// Whether a download the rider is waiting for failed and will be tried again.
+    pub fn is_stuck(&self, now_ms: u64) -> bool {
+        self.blocks.is_stuck(now_ms)
     }
 
     /// Where the rider will be later on.
@@ -147,6 +202,9 @@ impl Atlas {
             .into_iter();
             !corners.all(|(x, y)| pack.is_some_and(|pack| pack.covers(CellId { level, x, y })))
         };
+        if let Some(request) = self.blocks.poll_list(now_ms) {
+            return Some((Download::Regions, request));
+        }
         if let Some((id, request)) = self.blocks.poll(now_ms, is_needed) {
             return Some((Download::Block(id), request));
         }
@@ -186,6 +244,7 @@ impl Atlas {
                 self.list = Turn::after(&url.clone().map(drop), now_ms);
                 self.tile_url = url.ok();
             }
+            Download::Regions => self.blocks.list_answered(now_ms, response),
             Download::Tile(id) => self.tile_answered(now_ms, id, response),
             Download::Block(id) => {
                 if self.blocks.answered(now_ms, id, response) {

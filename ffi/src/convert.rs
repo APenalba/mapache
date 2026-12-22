@@ -3,6 +3,7 @@
 use trazada_core::engine::{self, Engine, SearchState, TripState};
 use trazada_core::geo::{Fix, LatLon};
 use trazada_core::http::Response;
+use trazada_core::map::{Ground, RegionState};
 use trazada_core::nav::{self, RouteState};
 use trazada_core::route::{Avoid, Place};
 use trazada_core::waze;
@@ -162,6 +163,20 @@ impl From<SearchState<'_>> for SearchResults {
     }
 }
 
+impl From<RegionState> for Region {
+    fn from(region: RegionState) -> Self {
+        Self {
+            id: region.id,
+            country: region.country,
+            name: region.name,
+            bytes: region.bytes,
+            kept: region.kept as u32,
+            count: region.count as u32,
+            is_downloading: region.is_downloading,
+        }
+    }
+}
+
 pub fn status(engine: &Engine, now_ms: u64) -> Status {
     let guidance = engine.navigator().guidance(now_ms);
     let lang = engine.lang();
@@ -189,6 +204,12 @@ pub fn status(engine: &Engine, now_ms: u64) -> Status {
             Some(waze::Status::Waiting { .. }) => ServiceState::Failing,
             Some(_) => ServiceState::Working,
         },
+        map: engine.ground(now_ms).map(|ground| match ground {
+            Ground::Complete => MapState::Complete,
+            Ground::Coming => MapState::Coming,
+            Ground::RoadsOnly => MapState::RoadsOnly,
+            Ground::Unknown => MapState::Unknown,
+        }),
         pictures_per_second: engine.pictures_per_second(now_ms),
         picture_bytes: engine.picture_bytes() as u32,
         opening_link: engine.is_opening_link(),

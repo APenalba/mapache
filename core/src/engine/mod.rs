@@ -16,7 +16,7 @@ use crate::geo::{Fix, LatLon};
 use crate::http::{Request, Response};
 use crate::lang::Lang;
 use crate::link::{Event, ListKind, Session};
-use crate::map::{Atlas, Download, Pack, Shelf};
+use crate::map::{Atlas, Download, Ground, Pack, RegionState, Shelf};
 use crate::nav::{Navigator, Pose, RouteState, Utterance, roads_near};
 use crate::route::{Avoid, Place};
 use crate::service::shared::{self, Shared};
@@ -34,6 +34,8 @@ pub use trip::{Trip, TripState};
 /// Alerts farther than this do not matter yet.
 const ALERTS_WITHIN_M: f64 = 20_000.0;
 /// Without a fix for this long, the position is not worth much.
+/// Long enough for a block to arrive.
+const BARE_FOR_MS: u64 = 20_000;
 const FIX_LOST_MS: u64 = 4000;
 /// Short links lead to another link and that one to the place. More hops are a loop.
 const MAX_HOPS: u8 = 4;
@@ -145,6 +147,9 @@ pub struct Engine {
     link: Option<(Request, u8)>,
     calls: HashMap<u32, Purpose>,
     last_call: u32,
+    /// Since when the map lacks limits and cameras where the rider is.
+    bare_since_ms: Option<u64>,
+    told_bare_ms: u64,
     trial: Option<Trial>,
     view: screen::View,
     speaking_until_ms: u64,
@@ -181,6 +186,8 @@ impl Engine {
             link: None,
             calls: HashMap::new(),
             last_call: 0,
+            bare_since_ms: None,
+            told_bare_ms: 0,
             trial: None,
             view: screen::View::default(),
             speaking_until_ms: 0,
@@ -397,8 +404,10 @@ impl Engine {
         if let Some(request) = self.fuel.poll(now_ms, near, self.lang) {
             return Some((Purpose::Fuel, request));
         }
-        let fix = self.fix?;
-        if let Some(trip) = &mut self.trip {
+        let fix = self.fix;
+        if let Some(fix) = fix
+            && let Some(trip) = &mut self.trip
+        {
             let state = self.navigator.guidance(now_ms).route;
             if let Some(request) = trip.poll(now_ms, &fix, state, self.options.avoid, self.lang) {
                 return Some((Purpose::Trip(self.trip_number), request));
@@ -407,6 +416,7 @@ impl Engine {
         if let Some((download, request)) = self.atlas.poll(now_ms) {
             return Some((Purpose::Map(download), request));
         }
+        let fix = fix?;
         let is_riding = self.session.is_some() || self.trip.is_some();
         if self.options.waze
             && is_riding
@@ -484,6 +494,7 @@ impl Engine {
 
     fn tick(&mut self, now_ms: u64) {
         self.collect_alerts(now_ms);
+        self.watch_ground(now_ms);
         self.run_trial(now_ms);
         if self.navigator.pose(now_ms).is_some() {
             if self.navigator.take_chime() {
@@ -521,12 +532,42 @@ impl Engine {
     }
 
     fn say(&mut self, now_ms: u64, said: &Utterance) {
+        let own = |(text, language): (&str, Option<&'static str>)| (text.into(), language);
+        self.speak(now_ms, said.parts().into_iter().map(own).collect());
+    }
+
+    fn speak(&mut self, now_ms: u64, parts: Vec<(String, Option<&'static str>)>) {
         // Close enough for spacing announcements: some 14 characters a second.
-        self.speaking_until_ms = now_ms + 600 + said.text.chars().count() as u64 * 70;
+        let letters: usize = parts.iter().map(|(text, _)| text.chars().count()).sum();
+        self.speaking_until_ms = now_ms + 600 + letters as u64 * 70;
         if self.options.speak {
-            let own = |(text, language): (&str, Option<&'static str>)| (text.into(), language);
-            let parts = said.parts().into_iter().map(own).collect();
             self.effects.push_back(Effect::Speak(parts));
+        }
+    }
+
+    pub fn ground(&self, now_ms: u64) -> Option<Ground> {
+        Some(self.atlas.ground(self.fix?.position, now_ms))
+    }
+
+    /// Says it once when the limits and cameras end, because silence would mean a free road.
+    fn watch_ground(&mut self, now_ms: u64) {
+        let is_riding = self.session.is_some() || self.trip.is_some();
+        match self.ground(now_ms) {
+            Some(Ground::RoadsOnly | Ground::Unknown) if is_riding => {
+                let since_ms = *self.bare_since_ms.get_or_insert(now_ms);
+                let is_new = since_ms + BARE_FOR_MS > self.told_bare_ms;
+                if now_ms >= since_ms + BARE_FOR_MS && is_new && now_ms >= self.speaking_until_ms {
+                    self.told_bare_ms = now_ms;
+                    self.log("map: no limits or cameras here");
+                    let text = self.lang.pick(
+                        "From here on I know no speed limits or fixed cameras",
+                        "A partir de aquí no conozco los límites ni los radares fijos",
+                    );
+                    self.speak(now_ms, vec![(text.into(), None)]);
+                }
+            }
+            Some(Ground::Coming) => {}
+            _ => self.bare_since_ms = None,
         }
     }
 
@@ -631,6 +672,29 @@ impl Engine {
                 self.effects.push_back(Effect::LinkFailed);
             }
         }
+    }
+
+    // What the rider can download
+
+    pub fn show_regions(&mut self) {
+        self.atlas.show_regions();
+    }
+
+    pub fn regions(&self) -> Vec<RegionState> {
+        self.atlas.regions()
+    }
+
+    pub fn download_region(&mut self, id: &str) {
+        self.atlas.download_region(id);
+    }
+
+    pub fn remove_region(&mut self, id: &str) {
+        self.atlas.remove_region(id);
+    }
+
+    /// Whether a download the rider is waiting for failed and will be tried again.
+    pub fn is_download_stuck(&self, now_ms: u64) -> bool {
+        self.atlas.is_stuck(now_ms)
     }
 
     /// Finding out where a link leads.
