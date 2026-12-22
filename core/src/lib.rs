@@ -8,6 +8,7 @@ pub mod lang;
 pub mod link;
 pub mod map;
 pub mod route;
+pub mod trial;
 pub mod waze;
 
 pub fn version() -> &'static str {
