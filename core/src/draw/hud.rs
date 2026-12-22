@@ -83,13 +83,19 @@ pub fn draw(canvas: &mut Canvas, hud: &Hud) {
 }
 
 fn turn_card(canvas: &mut Canvas, card: &TurnCard) {
-    let road = canvas.fitting(&card.road, 20.0, 176.0);
+    let exit = match card.turn {
+        Turn::Roundabout { exit, .. } => exit,
+        _ => None,
+    };
+    let badge = if exit.is_some() { 48.0 } else { 0.0 };
+    // An alert takes the other side of the picture.
+    let road = canvas.fitting(&card.road, 20.0, 176.0 - badge);
     let text = canvas
         .text_width(&card.distance, 38.0)
         .max(canvas.text_width(&road, 20.0));
     let then = if card.then.is_some() { 40.0 } else { 0.0 };
     // Whole blocks of the JPEG stay flat, which costs next to nothing.
-    let width = ((70.0 + text + then + 12.0) / 16.0).ceil() * 16.0;
+    let width = ((70.0 + text + badge + then + 12.0) / 16.0).ceil() * 16.0;
     canvas.rect(0.0, 0.0, width, CARD_HEIGHT, CARD);
     turn_arrow(canvas, card.turn, 34.0, 32.0, 1.0);
     let (distance_y, distance_size) = if road.is_empty() {
@@ -106,6 +112,13 @@ fn turn_card(canvas: &mut Canvas, card: &TurnCard) {
         INK,
     );
     canvas.text(&road, 70.0, 56.0, 20.0, Align::Left, DIM_INK);
+    if let Some(exit) = exit {
+        // The exit to take is as important as the distance.
+        let (x, size) = (70.0 + text + 30.0, 34.0);
+        canvas.disc(x, 32.0, 21.0, INK);
+        let baseline = 32.0 + size * 0.36;
+        canvas.text(&exit.to_string(), x, baseline, size, Align::Centre, CARD);
+    }
     if let Some(then) = card.then {
         turn_arrow(canvas, then, width - 26.0, 22.0, 0.55);
     }
@@ -220,8 +233,8 @@ fn turn_arrow(canvas: &mut Canvas, turn: Turn, x: f32, y: f32, scale: f32) {
         canvas.disc(x, y, 6.0 * scale, INK);
         return;
     }
-    if let Turn::Roundabout { exit, degrees } = turn {
-        return roundabout(canvas, exit, degrees, place);
+    if let Turn::Roundabout { degrees, .. } = turn {
+        return roundabout(canvas, degrees, place);
     }
     let degrees = angle(turn);
     let side = if degrees < 0.0 { -1.0 } else { 1.0 };
@@ -260,7 +273,7 @@ fn turn_arrow(canvas: &mut Canvas, turn: Turn, x: f32, y: f32, scale: f32) {
     arrow_head(canvas, tip, direction, place);
 }
 
-fn roundabout(canvas: &mut Canvas, exit: Option<u8>, degrees: Option<i16>, place: Transform) {
+fn roundabout(canvas: &mut Canvas, degrees: Option<i16>, place: Transform) {
     let out = f32::from(degrees.unwrap_or(0));
     let radius = 13.0;
     if let Some(ring) = PathBuilder::from_circle(0.0, 0.0, radius) {
@@ -282,13 +295,6 @@ fn roundabout(canvas: &mut Canvas, exit: Option<u8>, degrees: Option<i16>, place
         canvas.stroke(&path, INK, 7.0, place);
     }
     arrow_head(canvas, tip, out, place);
-    if let Some(exit) = exit {
-        let (x, y) = (place.tx, place.ty);
-        canvas.disc(x, y, 9.5 * place.sx, CARD);
-        let size = 21.0 * place.sx;
-        let baseline = y + size * 0.36;
-        canvas.text(&exit.to_string(), x, baseline, size, Align::Centre, INK);
-    }
 }
 
 fn arrow_head(canvas: &mut Canvas, tip: (f32, f32), degrees: f32, place: Transform) {
