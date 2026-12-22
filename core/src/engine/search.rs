@@ -50,6 +50,22 @@ impl Search {
         self.is_destination = false;
     }
 
+    /// Whether a link still waits for its destination.
+    pub fn has_destination(&self) -> bool {
+        self.is_destination
+    }
+
+    /// True once if the text of a link led nowhere.
+    pub fn take_lost_destination(&mut self) -> bool {
+        let is_empty = self.found_for == self.text && self.found.is_empty();
+        let is_lost = self.is_destination && (self.failed || is_empty);
+        if is_lost {
+            self.is_destination = false;
+            self.type_text("");
+        }
+        is_lost
+    }
+
     /// The destination of a shared link, once found.
     pub fn take_destination(&mut self) -> Option<Place> {
         let is_found = self.is_destination && self.found_for == self.text;

@@ -1,6 +1,7 @@
 //! Joins everything: what comes from the dash, the GPS and the network goes in, and what to send,
 //! ask and say comes out.
 
+mod fuel;
 mod painter;
 mod screen;
 mod search;
@@ -22,6 +23,7 @@ use crate::service::shared::{self, Shared};
 use crate::trial::{Finding, Trial};
 use crate::waze::Waze;
 
+use fuel::Fuel;
 pub use painter::Painter;
 pub use screen::Scene;
 use search::Search;
@@ -85,6 +87,8 @@ pub enum Effect {
     Chime,
     Save(Vec<u8>),
     Remember(Place),
+    /// A link was understood but led to no place.
+    LinkFailed,
     /// The guided test found better options.
     Adopt(Options),
     Log(String),
@@ -104,6 +108,7 @@ enum Purpose {
     /// For the trip with this number: the answer for an older one comes too late.
     Trip(u32),
     Search,
+    Fuel,
     Link {
         hops: u8,
     },
@@ -136,6 +141,7 @@ pub struct Engine {
     trip: Option<Trip>,
     trip_number: u32,
     search: Search,
+    fuel: Fuel,
     link: Option<(Request, u8)>,
     calls: HashMap<u32, Purpose>,
     last_call: u32,
@@ -164,6 +170,7 @@ impl Engine {
             trip: None,
             trip_number: 0,
             search: Search::default(),
+            fuel: Fuel::default(),
             link: None,
             calls: HashMap::new(),
             last_call: 0,
@@ -210,7 +217,6 @@ impl Engine {
             .take()
             .is_some_and(|session| session.is_ready());
         self.stats.closed(now_ms, was_ready);
-        self.trial = None;
         self.log(format!("dash: link closed, greeted: {was_ready}"));
     }
 
@@ -266,17 +272,33 @@ impl Engine {
                     None => self.view.zoom(if closer { 1 } else { -1 }),
                 }
             }
-            Event::GoHome => self.go_to_saved(now_ms, self.places.home.clone()),
-            Event::GoWork => self.go_to_saved(now_ms, self.places.work.clone()),
-            Event::StopRoute => self.stop(),
+            Event::GoHome => {
+                let name = self.lang.pick("home", "casa");
+                self.go_to_saved(now_ms, self.places.home.clone(), Some(name));
+            }
+            Event::GoWork => {
+                let name = self.lang.pick("work", "el trabajo");
+                self.go_to_saved(now_ms, self.places.work.clone(), Some(name));
+            }
+            Event::StopRoute => {
+                self.stop();
+                self.confirm(now_ms, self.lang.pick("Route stopped", "Ruta terminada"));
+            }
             Event::ListOpened(list) => {
                 if let Some(trial) = &mut self.trial {
                     trial.list_opened();
                 }
+                if list == ListKind::Fuel {
+                    self.fuel.look_for(now_ms, self.lang);
+                }
                 self.show_list(list);
             }
-            Event::ListChoice { index, .. } => {
-                self.go_to_saved(now_ms, self.places.favourites.get(index).cloned());
+            Event::ListChoice { list, index } => {
+                let places = match list {
+                    ListKind::Favourites => &self.places.favourites[..],
+                    ListKind::Fuel => self.fuel.stations(),
+                };
+                self.go_to_saved(now_ms, places.get(index).cloned(), None);
             }
             _ => {}
         }
@@ -287,14 +309,15 @@ impl Engine {
             return;
         };
         let here = self.fix.map(|fix| fix.position);
-        let entries = self.places.favourites.iter().map(|place| {
+        let places = match list {
+            ListKind::Favourites => &self.places.favourites[..],
+            ListKind::Fuel => self.fuel.stations(),
+        };
+        let entries = places.iter().map(|place| {
             let distance = here.map_or(0.0, |here| here.distance_to(place.position));
             (place.name.as_str(), (distance / 1000.0) as f32)
         });
-        match list {
-            ListKind::Favourites => session.show_list(list, entries),
-            ListKind::Fuel => session.show_list(list, []),
-        }
+        session.show_list(list, entries);
     }
 
     /// The next message for the dash other than a picture.
@@ -363,6 +386,9 @@ impl Engine {
         if let Some(request) = self.search.poll(now_ms, near, self.lang) {
             return Some((Purpose::Search, request));
         }
+        if let Some(request) = self.fuel.poll(now_ms, near, self.lang) {
+            return Some((Purpose::Fuel, request));
+        }
         let fix = self.fix?;
         if let Some(trip) = &mut self.trip {
             let state = self.navigator.guidance(now_ms).route;
@@ -396,6 +422,14 @@ impl Engine {
                 self.search.answered(now_ms, response);
                 if let Some(place) = self.search.take_destination() {
                     self.go(now_ms, place);
+                } else if self.search.take_lost_destination() {
+                    self.effects.push_back(Effect::LinkFailed);
+                }
+            }
+            Purpose::Fuel => {
+                let here = self.fix.map(|fix| fix.position);
+                if self.fuel.answered(now_ms, response, here) {
+                    self.show_list(ListKind::Fuel);
                 }
             }
             Purpose::Link { hops } => self.link_answered(now_ms, hops, response),
@@ -433,10 +467,10 @@ impl Engine {
         self.log(news.log);
         if let Some(minutes) = news.saved_minutes {
             let text = self.lang.pick(
-                format!("Faster route, you save {minutes} minutes"),
-                format!("Hay una ruta más rápida, ahorras {minutes} minutos"),
+                format!("Changing to a faster route, you save {minutes} minutes"),
+                format!("Cambio a una ruta más rápida, ahorras {minutes} minutos"),
             );
-            self.say(now_ms, &Utterance::from(text));
+            self.confirm(now_ms, text);
         }
     }
 
@@ -534,10 +568,19 @@ impl Engine {
         self.search.forget_destination();
     }
 
-    fn go_to_saved(&mut self, now_ms: u64, place: Option<Place>) {
-        if let Some(place) = place {
-            self.go(now_ms, place);
-        }
+    /// Chosen on the dash, with the phone out of sight: the voice confirms it.
+    fn go_to_saved(&mut self, now_ms: u64, place: Option<Place>, name: Option<&str>) {
+        let Some(place) = place else { return };
+        let name = name.unwrap_or(&place.name);
+        let text = self
+            .lang
+            .pick(format!("Route to {name}"), format!("Ruta a {name}"));
+        self.go(now_ms, place);
+        self.confirm(now_ms, text);
+    }
+
+    fn confirm(&mut self, now_ms: u64, text: impl Into<String>) {
+        self.say(now_ms, &Utterance::from(text.into()));
     }
 
     /// Whether the text has a place in it. It may take a moment to find out where.
@@ -554,7 +597,10 @@ impl Engine {
     fn link_answered(&mut self, now_ms: u64, hops: u8, response: &Response) {
         match shared::expanded(response) {
             Ok(found) => self.follow_link(now_ms, hops + 1, found),
-            Err(failure) => self.log(format!("link: {failure:?}")),
+            Err(failure) => {
+                self.log(format!("link: {failure:?}"));
+                self.effects.push_back(Effect::LinkFailed);
+            }
         }
     }
 
@@ -563,8 +609,17 @@ impl Engine {
             Shared::Place(place) => self.go(now_ms, place),
             Shared::Search { text, .. } => self.search.go_to_first(&text),
             Shared::Expand(request) if hops < MAX_HOPS => self.link = Some((request, hops)),
-            Shared::Expand(_) => self.log("link: too many hops"),
+            Shared::Expand(_) => {
+                self.log("link: too many hops");
+                self.effects.push_back(Effect::LinkFailed);
+            }
         }
+    }
+
+    /// Finding out where a link leads.
+    pub fn is_opening_link(&self) -> bool {
+        let is_link = |purpose: &Purpose| matches!(purpose, Purpose::Link { .. });
+        self.link.is_some() || self.search.has_destination() || self.calls.values().any(is_link)
     }
 
     pub fn choose_route(&mut self, index: usize) {
@@ -653,7 +708,9 @@ impl Engine {
             return;
         };
         let before = trial.report().len();
+        let was_over = trial.is_over();
         trial.tick(now_ms);
+        let has_ended = trial.is_over() && !was_over;
         let findings = trial.take_findings();
         let lines: Vec<_> = trial.report()[before.min(self.stats.trial_lines)..].to_vec();
         self.stats.trial_lines = trial.report().len();
@@ -670,6 +727,10 @@ impl Engine {
         }
         if !findings.is_empty() {
             self.effects.push_back(Effect::Adopt(self.options.clone()));
+        }
+        if has_ended {
+            let text = self.lang.pick("The test is over", "La prueba ha terminado");
+            self.confirm(now_ms, text);
         }
     }
 

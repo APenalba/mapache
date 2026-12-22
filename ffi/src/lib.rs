@@ -124,6 +124,8 @@ pub enum Effect {
     Remember {
         place: PlaceInfo,
     },
+    /// A link was understood but led to no place.
+    LinkFailed,
     Log {
         line: String,
     },
@@ -180,6 +182,8 @@ pub struct Status {
     pub speed_kmh: Option<u16>,
     pub limit_kmh: Option<u16>,
     pub trip: Option<Trip>,
+    /// Finding out where a shared link leads.
+    pub opening_link: bool,
     /// The next alert in words, such as "Radar de 50 a 400 m".
     pub alert: Option<String>,
     pub traffic: ServiceState,

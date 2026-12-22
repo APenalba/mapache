@@ -13,6 +13,8 @@ const SPEED_STEP_MS: u64 = 4000;
 const SETTLE_MS: u64 = 700;
 const LOOK_MS: u64 = 20_000;
 const LOCKED_MS: u64 = 300_000;
+/// The rider learns from the dash that it is over, with the phone still put away.
+const FAREWELL_MS: u64 = 20_000;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Step {
@@ -58,6 +60,8 @@ pub struct Trial {
     steps: Vec<Step>,
     current: usize,
     started_ms: u64,
+    /// A picture has arrived. Until then the first step waits for the rider to open the map.
+    has_begun: bool,
     shown: u32,
     took_ms: u64,
     speeds: Vec<Speed>,
@@ -89,6 +93,7 @@ impl Trial {
             steps,
             current: 0,
             started_ms: now_ms,
+            has_begun: false,
             shown: 0,
             took_ms: 0,
             speeds: vec![],
@@ -101,6 +106,11 @@ impl Trial {
 
     pub fn is_over(&self) -> bool {
         self.current >= self.steps.len()
+    }
+
+    /// The map comes back a little after the end.
+    pub fn is_on_dash(&self, now_ms: u64) -> bool {
+        !self.is_over() || now_ms < self.started_ms + FAREWELL_MS
     }
 
     /// Counted from 1.
@@ -143,10 +153,11 @@ impl Trial {
                 "¿Se leen los números de los cuatro bordes?",
             ),
             Some(Step::Speed { in_flight, size }) => {
-                let kb = size as f32 / 1000.0;
+                let kb = format!("{:.1}", size as f32 / 1000.0);
+                let comma = kb.replace('.', ",");
                 self.lang.pick(
-                    format!("Speed: {kb:.1} KB, {in_flight} in flight. Just wait."),
-                    format!("Velocidad: {kb:.1} KB, {in_flight} en vuelo. Solo espera."),
+                    format!("Speed: {kb} KB, {in_flight} at a time. Just wait."),
+                    format!("Velocidad: {comma} KB, {in_flight} a la vez. Espera."),
                 )
             }
             Some(Step::Spinner) => pick(
@@ -169,8 +180,8 @@ impl Trial {
                 )
             }
             Some(Step::Buttons) => pick(
-                "Press zoom in and zoom out on the handlebar, twice each.",
-                "Pulsa acercar y alejar en el manillar, dos veces cada uno.",
+                "Press zoom in and zoom out on the handlebar, once each.",
+                "Pulsa acercar y alejar en el manillar, una vez cada uno.",
             ),
             Some(Step::Lists) => pick(
                 "Look for favourites in the bike's navigation menu and open them.",
@@ -207,6 +218,7 @@ impl Trial {
     }
 
     pub fn picture_shown(&mut self, now_ms: u64, took_ms: u64) {
+        self.has_begun = true;
         if now_ms >= self.started_ms + SETTLE_MS {
             self.shown += 1;
             self.took_ms += took_ms;
@@ -238,6 +250,9 @@ impl Trial {
 
     /// Moves on when the step's time is over.
     pub fn tick(&mut self, now_ms: u64) {
+        if !self.has_begun && self.current == 0 {
+            self.started_ms = now_ms;
+        }
         let both_pressed = self.step() == Some(Step::Buttons) && self.pressed == (true, true);
         if !self.is_over() && (self.remaining_ms(now_ms) == 0 || both_pressed || self.list_opened) {
             self.finish_step(now_ms, None);
