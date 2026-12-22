@@ -46,8 +46,10 @@ const CHALLENGE_MASK: u8 = 0x0A;
 const PART_NUMBER: usize = 12;
 /// Zoom level 7 of 26 and an empty scale text. The dash repeats a handlebar press only after this.
 const ZOOM_ANSWER: [u8; 4] = [7, 26, 0, 0];
-/// The bike reports its speed once a second, so a long silence means the link is dead.
+/// Every picture is answered, so a long silence means that the link is dead.
 const DEAD_AFTER_MS: u64 = 8000;
+/// Before the first answer the dash may still be starting, or be on another page.
+const NEVER_ALIVE_AFTER_MS: u64 = 20_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ListKind {
@@ -108,6 +110,7 @@ pub struct Session {
     shown: Shown,
     ready: bool,
     hidden: bool,
+    has_answered: bool,
     sequence: u16,
     last_heard_ms: u64,
 }
@@ -129,6 +132,7 @@ impl Session {
             },
             ready: false,
             hidden: false,
+            has_answered: false,
             sequence: 0,
             last_heard_ms: now_ms,
         }
@@ -175,7 +179,13 @@ impl Session {
     }
 
     pub fn is_dead(&self, now_ms: u64) -> bool {
-        now_ms.saturating_sub(self.last_heard_ms) > DEAD_AFTER_MS
+        let patience_ms = if self.has_answered {
+            DEAD_AFTER_MS
+        } else {
+            NEVER_ALIVE_AFTER_MS
+        };
+        // Nothing is sent to a hidden map, so nothing has to come back.
+        !self.hidden && now_ms.saturating_sub(self.last_heard_ms) > patience_ms
     }
 
     pub fn damaged_frames(&self) -> u32 {
@@ -271,6 +281,7 @@ impl Session {
                 }
             }
             (from_dash::PICTURE_SHOWN, &[low, high, ..]) => {
+                self.has_answered = true;
                 let sequence = u16::from_le_bytes([low, high]);
                 match self.pace.acknowledged(now_ms, sequence) {
                     Some(took_ms) => Event::PictureShown { took_ms },
@@ -286,7 +297,7 @@ impl Session {
                 Some(3) => Event::ListOpened(ListKind::Favourites),
                 Some(4) => Event::ListOpened(ListKind::Fuel),
                 _ => {
-                    self.hidden = false;
+                    (self.hidden, self.has_answered) = (false, false);
                     self.set_up();
                     Event::Shown
                 }
@@ -448,6 +459,10 @@ mod tests {
         assert!(!session.wants_picture(40));
         session.set_limit(Some(30));
         assert_eq!(sent(&mut session).len(), 1, "only the answer to the pause");
+        assert!(
+            !session.is_dead(600_000),
+            "a hidden map is allowed to be silent"
+        );
 
         session.receive(50, &dash(55, &[1, 0]));
         let restored = sent(&mut session);
