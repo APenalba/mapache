@@ -29,6 +29,8 @@ final class Voice: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable {
     func speak(_ parts: [Spoken]) {
         queue.async { [self] in
             guard activate() else { return }
+            // A phone call leaves it paused, and what comes after would wait forever.
+            if synthesizer.isPaused { synthesizer.stopSpeaking(at: .immediate) }
             for (index, part) in parts.enumerated() {
                 let utterance = AVSpeechUtterance(string: part.text)
                 utterance.voice = voice(for: part.language ?? language)
