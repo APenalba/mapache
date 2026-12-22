@@ -1,5 +1,65 @@
 # Trazada
 
-Navigation drawn on the dash of a Yamaha MT-07, with the iPhone locked in your pocket.
+Navigation on the dash of a Yamaha MT-07, with the iPhone locked in your pocket.
 
-Work in progress.
+![Nine seconds of a simulated ride](docs/images/ride.webp)
+
+The dash of this bike shows whatever picture the phone sends it, a few times a second. Trazada draws its own map for this one screen, 480×240 pixels, and sends about 24 pictures a second of 2.5 KB each.
+
+| Day | Night, with a red-light camera ahead |
+|---|---|
+| ![Day map](docs/images/day.jpg) | ![Night map](docs/images/night.jpg) |
+
+These are the pictures themselves, byte for byte as the dash gets them.
+
+## What it does
+
+- Starts by itself when you switch the bike on. Nothing to touch.
+- Routes with live traffic, a new one three seconds after a missed turn, and a quiet offer when a faster one appears.
+- Spoken directions in Spanish or English over your music, which goes down while it talks.
+- Fixed cameras, average-speed sections and the alerts of Waze, only those on your side of the road.
+- Speed limits, day and night colours, zoom from the handlebar, and favourites from the menu of the bike.
+- "Take me home with Trazada": Siri, shortcuts, and links shared from Google Maps, Apple Maps or Waze.
+- In a tunnel it goes on with the speed the bike reports.
+- An offline map of Luxembourg and 80 km around it. Elsewhere the map comes from the network.
+
+**Status:** everything runs against a simulated dash built from the recorded behaviour of a real one. The first real ride is still to come.
+
+## Install
+
+You need an iPhone with iOS 18 and [SideStore](https://sidestore.io) or AltStore.
+
+1. Add this source: `https://github.com/APenalba/trazada/releases/latest/download/source.json`. Or download `Trazada.ipa` from the [latest release](https://github.com/APenalba/trazada/releases/latest) and open it with SideStore.
+2. Open Trazada once and allow the location always.
+3. Close any other app that uses the dash, such as StreetCross or Y-Connect: only one can hold it.
+4. Switch the bike on, press HOME on it, and do the guided test in the settings. It learns what your dash can draw by itself.
+
+## Build
+
+The core is Rust and builds anywhere. The app needs Xcode, but not a Mac of your own: [the workflow](.github/workflows/ci.yml) makes the IPA.
+
+```sh
+cargo test                # the core
+scripts/build-map.sh      # the offline map, from OpenStreetMap
+scripts/build-core.sh     # the core for iOS, with its Swift bindings
+scripts/build-ipa.sh      # the app, on a Mac
+```
+
+To see a ride without a bike, give the simulator a map and a saved route:
+
+```sh
+cargo run --release -p trazada-sim -- luxembourg.pack route.json out seconds=120 tunnel=40..70
+```
+
+[How it works](docs/ARCHITECTURE.md) explains the parts and why they are the way they are.
+
+## Credits
+
+- [maxdash](https://github.com/lntvan166/maxdash) documented the protocol of these dashes.
+- [SABRE Plus](https://github.com/nicglazkov/highway-radar-sabre-plus) and [waze-stuff](https://github.com/michei69/waze-stuff) worked out how to read Waze alerts.
+- [Pillion](https://github.com/alexandrevega/pillion) showed that an iPhone can keep this dash fed.
+- Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors. Tiles by [OpenFreeMap](https://openfreemap.org), © OpenMapTiles.
+
+Licences and data sources are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+Trazada is a personal project under the MIT licence. It is not made, approved or supported by Yamaha, Garmin, Google or Waze, and it uses services of the last two that may change without notice. Look at the road first.
