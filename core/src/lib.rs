@@ -3,6 +3,7 @@
 pub mod alert;
 pub mod geo;
 pub mod http;
+pub mod lang;
 pub mod link;
 pub mod map;
 pub mod route;
