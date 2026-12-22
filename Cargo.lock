@@ -918,7 +918,7 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "trazada-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde_json",
  "tiny-skia",
@@ -928,7 +928,7 @@ dependencies = [
 
 [[package]]
 name = "trazada-ffi"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "trazada-core",
  "uniffi",
@@ -936,7 +936,7 @@ dependencies = [
 
 [[package]]
 name = "trazada-mapper"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "osmpbf",
  "rayon",
@@ -946,7 +946,7 @@ dependencies = [
 
 [[package]]
 name = "trazada-sim"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "trazada-core",
  "zune-jpeg",
