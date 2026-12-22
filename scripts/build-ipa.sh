@@ -4,6 +4,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/../app"
 
+map=Trazada/luxembourg.pack
+[ -f "$map" ] || curl -fsSL --retry 3 -o "$map" \
+  https://github.com/APenalba/trazada/releases/download/map/luxembourg.pack ||
+  echo "::warning::No offline map: the app will be built without it"
+
 xcodebuild -project Trazada.xcodeproj -target Trazada -configuration Release -sdk iphoneos \
   SYMROOT="$PWD/build" CODE_SIGNING_ALLOWED=NO -quiet
 
