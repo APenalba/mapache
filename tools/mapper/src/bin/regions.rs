@@ -33,19 +33,20 @@ fn main() -> Result<(), Box<dyn Error>> {
             let country = match about["parent"].as_str()? {
                 "spain" => "ES",
                 "france" => "FR",
-                "germany" => "DE",
+                // The map ends halfway through the others.
+                "germany" if matches!(about["id"].as_str()?, "rheinland-pfalz" | "saarland") => {
+                    "DE"
+                }
                 _ => match about["iso3166-1:alpha2"][0].as_str()? {
                     code @ ("LU" | "BE" | "AD" | "PT") => code,
                     _ => return None,
                 },
             };
-            let blocks = blocks(&region["geometry"]["coordinates"]);
-            let found: Vec<Value> = blocks
+            let found: Vec<Value> = blocks(&region["geometry"]["coordinates"])
                 .iter()
                 .filter_map(|id| Some(json!([id.x, id.y, sizes.get(&*id.file_name())?])))
                 .collect();
-            // Of the ones beyond the edge of the map there are only bits.
-            (found.len() * 2 > blocks.len()).then(|| {
+            (!found.is_empty()).then(|| {
                 json!({
                     "id": about["id"],
                     "country": country,
