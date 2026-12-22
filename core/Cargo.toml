@@ -6,3 +6,5 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
+ttf-parser = "0.25"
