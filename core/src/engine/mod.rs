@@ -452,8 +452,14 @@ impl Engine {
             let session = self.session.as_ref();
             let (lost, damaged) = session.map_or((0, 0), |s| (s.pace.lost, s.damaged_frames()));
             let age_ms = self.fix.map_or(0, |fix| now_ms.saturating_sub(fix.time_ms));
+            // Side by side, to learn the unit of the bike's own speed.
+            let bike = self.stats.bike_kmh.unwrap_or(-1.0);
+            let gps = self
+                .fix
+                .and_then(|fix| fix.speed_mps)
+                .map_or(-1.0, |mps| mps * 3.6);
             self.log(format!(
-                "{line}, lost {lost}, damaged {damaged}, fix {age_ms} ms old"
+                "{line}, lost {lost}, damaged {damaged}, fix {age_ms} ms old, bike {bike:.0}, gps {gps:.0} km/h"
             ));
         }
     }
