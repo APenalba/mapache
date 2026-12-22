@@ -6,12 +6,12 @@ final class Voice: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable {
     private let queue = DispatchQueue(label: "voice", qos: .userInitiated)
     private let synthesizer = AVSpeechSynthesizer()
     private let language: String
-    private lazy var voice = Self.bestVoice(for: language)
+    /// By language, each looked for once.
+    private var voices: [String: AVSpeechSynthesisVoice?] = [:]
     private lazy var chimePlayer = try? AVAudioPlayer(data: Self.chimeSound())
     private var isActive = false
     /// Counts what was said, so that only the end of the last one gives the music back.
     private var turn = 0
-    private var waiting = 0
 
     init(language: String) {
         self.language = language
@@ -22,20 +22,21 @@ final class Voice: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable {
             queue: nil
         ) { [weak self] _ in
             guard let self else { return }
-            queue.async { self.voice = Self.bestVoice(for: self.language) }
+            queue.async { self.voices = [:] }
         }
     }
 
-    func speak(_ text: String, urgent: Bool) {
+    func speak(_ parts: [Spoken], urgent: Bool) {
         queue.async { [self] in
             guard activate() else { return }
             if urgent, synthesizer.isSpeaking { synthesizer.stopSpeaking(at: .immediate) }
-            let utterance = AVSpeechUtterance(string: text)
-            utterance.voice = voice
-            // Bluetooth helmets swallow the first moment of a sound.
-            utterance.preUtteranceDelay = 0.2
-            waiting += 1
-            synthesizer.speak(utterance)
+            for (index, part) in parts.enumerated() {
+                let utterance = AVSpeechUtterance(string: part.text)
+                utterance.voice = voice(for: part.language ?? language)
+                // Bluetooth helmets swallow the first moment of a sound.
+                utterance.preUtteranceDelay = index == 0 ? 0.2 : 0
+                synthesizer.speak(utterance)
+            }
         }
     }
 
@@ -61,21 +62,19 @@ final class Voice: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable {
     }
 
     private func ended() {
-        queue.async { [self] in
-            waiting = max(0, waiting - 1)
-            releaseSoon(after: 0.3)
-        }
+        queue.async { [self] in releaseSoon(after: 0.3) }
     }
 
     private func activate() -> Bool {
         turn += 1
-        guard !isActive else { return true }
         let session = AVAudioSession.sharedInstance()
         do {
+            // Every time, because a phone call takes the session away without a word.
             try session.setCategory(.playback, mode: .voicePrompt, options: .duckOthers)
             try session.setActive(true)
             isActive = true
         } catch {
+            isActive = false
             LogFile.shared.add("voice", "no sound now: \(error.localizedDescription)")
         }
         return isActive
@@ -84,7 +83,7 @@ final class Voice: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable {
     private func releaseSoon(after seconds: TimeInterval) {
         let turn = turn
         queue.asyncAfter(deadline: .now() + seconds) { [self] in
-            guard isActive, waiting == 0, turn == self.turn else { return }
+            guard isActive, !synthesizer.isSpeaking, turn == self.turn else { return }
             isActive = false
             do {
                 try AVAudioSession.sharedInstance().setActive(
@@ -95,9 +94,16 @@ final class Voice: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable {
         }
     }
 
+    private func voice(for language: String) -> AVSpeechSynthesisVoice? {
+        if let known = voices[language] { return known }
+        let voice = Self.bestVoice(for: language)
+        voices[language] = voice
+        return voice
+    }
+
     private static func bestVoice(for language: String) -> AVSpeechSynthesisVoice? {
         let region = Locale.preferredLanguages.first { $0.hasPrefix(language) }
-        let usual = language == "es" ? "es-ES" : "en-GB"
+        let usual = ["es": "es-ES", "en": "en-GB"][language] ?? language
         let voices = AVSpeechSynthesisVoice.speechVoices().filter {
             $0.language.hasPrefix(language) && !$0.voiceTraits.contains(.isNoveltyVoice)
         }

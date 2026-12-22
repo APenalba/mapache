@@ -138,7 +138,14 @@ fn main() {
             }
             while let Some(effect) = engine.next_effect() {
                 match effect {
-                    Effect::Speak { text, .. } => {
+                    Effect::Speak { parts, .. } => {
+                        let text: String = parts
+                            .iter()
+                            .map(|(text, language)| match language {
+                                Some(language) => format!("[{language}: {text}]"),
+                                None => text.clone(),
+                            })
+                            .collect();
                         spoken.push(format!("{:6.1} {text}", now_ms as f32 / 1000.0))
                     }
                     Effect::Log(line) => println!("{:6.1} {line}", now_ms as f32 / 1000.0),

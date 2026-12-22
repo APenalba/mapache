@@ -99,10 +99,18 @@ pub struct Header {
     pub value: String,
 }
 
+#[derive(uniffi::Record)]
+pub struct Spoken {
+    pub text: String,
+    /// "fr-FR" for a French street name. None is the language of the rider.
+    pub language: Option<String>,
+}
+
 #[derive(uniffi::Enum)]
 pub enum Effect {
+    /// Pieces of one sentence.
     Speak {
-        text: String,
+        parts: Vec<Spoken>,
         /// Interrupts what is being said.
         urgent: bool,
     },
