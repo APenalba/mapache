@@ -25,8 +25,10 @@ until limit=150 sim install "$phone" build/Debug-iphonesimulator/Trazada.app; do
 done
 
 shoot() {
+  local locale=es_ES
+  [ "$2" = es ] || locale=en_GB
   sim terminate "$phone" "$app" 2>/dev/null || true
-  sim launch "$phone" "$app" -AppleLanguages "($2)" -screen "$1" || true
+  sim launch "$phone" "$app" -AppleLanguages "($2)" -AppleLocale "$locale" -screen "$1" || true
   sleep 5
   sim io "$phone" screenshot "build/screenshots/$1-$2-$3.png" || true
 }
