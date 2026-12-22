@@ -26,10 +26,9 @@ final class Voice: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable {
         }
     }
 
-    func speak(_ parts: [Spoken], urgent: Bool) {
+    func speak(_ parts: [Spoken]) {
         queue.async { [self] in
             guard activate() else { return }
-            if urgent, synthesizer.isSpeaking { synthesizer.stopSpeaking(at: .immediate) }
             for (index, part) in parts.enumerated() {
                 let utterance = AVSpeechUtterance(string: part.text)
                 utterance.voice = voice(for: part.language ?? language)
@@ -42,7 +41,7 @@ final class Voice: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable {
 
     func chime() {
         queue.async { [self] in
-            guard activate(), let chimePlayer else { return }
+            guard let chimePlayer, activate() else { return }
             chimePlayer.currentTime = 0
             chimePlayer.play()
             releaseSoon(after: chimePlayer.duration + 0.2)
@@ -84,12 +83,13 @@ final class Voice: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable {
         let turn = turn
         queue.asyncAfter(deadline: .now() + seconds) { [self] in
             guard isActive, !synthesizer.isSpeaking, turn == self.turn else { return }
-            isActive = false
             do {
                 try AVAudioSession.sharedInstance().setActive(
                     false, options: .notifyOthersOnDeactivation)
+                isActive = false
             } catch {
                 LogFile.shared.add("voice", "sound not given back: \(error.localizedDescription)")
+                releaseSoon(after: 1)
             }
         }
     }

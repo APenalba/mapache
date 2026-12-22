@@ -77,11 +77,13 @@ final class Engine {
         voice = Voice(language: language)
         status = core.status(nowMs: Clock.nowMs)
         permission = position.permission
+        start()
     }
 
-    func start(reason: String) {
+    /// From `init`, because Siri or a shortcut may be the first to need the engine.
+    private func start() {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] ?? "?"
-        log("app", "\(reason), version \(version), iOS \(UIDevice.current.systemVersion)")
+        log("app", "start, version \(version), iOS \(UIDevice.current.systemVersion)")
         core.setOptions(options: options)
         sharePlaces()
         conditions.start()
@@ -96,7 +98,6 @@ final class Engine {
             self?.seesWholePosition = self?.position.isPrecise ?? true
         }
         dash.start()
-        wake("start")
     }
 
     /// Something happened that may mean that the motorcycle is there: look for it for a while.
@@ -259,9 +260,9 @@ final class Engine {
         }
         while let effect = core.nextEffect() {
             switch effect {
-            case .speak(let parts, let urgent):
+            case .speak(let parts):
                 log("voice", parts.map(\.text).joined())
-                voice.speak(parts, urgent: urgent)
+                voice.speak(parts)
             case .chime:
                 voice.chime()
             case .save(let data):
