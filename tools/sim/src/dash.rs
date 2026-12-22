@@ -9,23 +9,28 @@ use zune_jpeg::zune_core::bytestream::ZCursor;
 const WIDTH: usize = 480;
 const HEIGHT: usize = 240;
 
-/// How long a picture takes: measured on an MT-07 as a fixed part plus a part per byte.
+/// How long a picture takes: a fixed part, a part per byte, and the wait for the answer.
 #[derive(Clone, Copy)]
 pub struct LinkModel {
-    pub fixed_ms: f32,
-    pub ms_per_kb: f32,
-    /// Time from the last byte's arrival to the answer.
-    pub delay_ms: f32,
+    fixed_ms: f32,
+    ms_per_kb: f32,
+    delay_ms: f32,
 }
 
-impl Default for LinkModel {
-    fn default() -> Self {
-        Self {
-            fixed_ms: 22.0,
-            ms_per_kb: 8.0,
-            delay_ms: 30.0,
-        }
-    }
+impl LinkModel {
+    /// The best second seen on an MT-07: 25 pictures of 1.6 KB.
+    pub const QUICK: Self = Self {
+        fixed_ms: 22.0,
+        ms_per_kb: 8.0,
+        delay_ms: 30.0,
+    };
+    /// Half an hour of riding with an app that also recorded the phone's screen. Which part of it
+    /// was the dash's is not known.
+    pub const BUSY: Self = Self {
+        fixed_ms: 56.0,
+        ms_per_kb: 4.4,
+        delay_ms: 37.0,
+    };
 }
 
 pub struct Picture {

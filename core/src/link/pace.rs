@@ -5,9 +5,9 @@
 
 use std::collections::VecDeque;
 
-const TARGET_INTERVAL_MS: f32 = 48.0;
+const TARGET_INTERVAL_MS: f32 = 42.0;
 /// Below this, text stops being readable. Above it, a sharper picture is not worth the wait.
-const SIZE_RANGE: std::ops::RangeInclusive<f32> = 2000.0..=4200.0;
+const SIZE_RANGE: std::ops::RangeInclusive<f32> = 2000.0..=3600.0;
 /// An acknowledgement this late is not coming.
 const LOST_AFTER_MS: u64 = 2000;
 /// A pause this long lets the Bluetooth link fall asleep.
@@ -38,7 +38,7 @@ impl Default for Pace {
             in_flight: VecDeque::new(),
             last_ack_ms: None,
             interval_ms: TARGET_INTERVAL_MS,
-            size: 2600.0,
+            size: 2500.0,
             lost: 0,
         }
     }
@@ -133,11 +133,11 @@ mod tests {
     fn size_follows_the_link_and_ignores_bursts() {
         let (fast, _) = settle(15.0, 7.0, 1);
         let (slow, _) = settle(15.0, 25.0, 1);
-        assert_eq!(fast, 4200);
+        assert_eq!(fast, 3600);
         assert_eq!(slow, 2000);
-        let (steady, _) = settle(18.0, 10.0, 1);
-        let (bursts, _) = settle(18.0, 10.0, 90);
-        assert!((2700..3500).contains(&steady), "{steady}");
+        let (steady, _) = settle(14.0, 10.0, 1);
+        let (bursts, _) = settle(14.0, 10.0, 60);
+        assert!((2500..3300).contains(&steady), "{steady}");
         assert!(steady.abs_diff(bursts) < 500, "{steady} and {bursts}");
     }
 
