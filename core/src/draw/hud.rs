@@ -1,7 +1,8 @@
 //! What is written over the map: the next turn, the next alert and the arrival.
 //!
 //! The dash covers parts of the picture with its own buttons (left, y 68 to 148), street bar (from
-//! y 188 down) and speed sign (around x 442, y 166), so everything here keeps clear of them.
+//! y 188 down) and speed sign (around x 442, y 166). Turns, alerts and the arrival keep clear of
+//! them. Street and limit are drawn exactly under its own, in case it does not show them.
 
 use tiny_skia::{PathBuilder, Transform};
 
@@ -23,8 +24,8 @@ pub struct Hud {
     pub alert: Option<AlertCard>,
     /// Arrival line, such as "12:43 · 18 km".
     pub arrival: String,
-    /// The limit, when the dash does not draw the sign itself.
     pub limit_kmh: Option<u8>,
+    pub street: String,
     /// Over the limit: shown as a red edge, seen without reading.
     pub speeding: bool,
     /// Something the rider should know, such as a lost GPS signal.
@@ -64,8 +65,14 @@ pub fn draw(canvas: &mut Canvas, hud: &Hud) {
         canvas.rect(64.0, 164.0, width, 24.0, CARD);
         canvas.text(&hud.arrival, 72.0, 183.0, 20.0, Align::Left, INK);
     }
+    if !hud.street.is_empty() {
+        let street = canvas.fitting(&hud.street, 22.0, 330.0);
+        let width = canvas.text_width(&street, 22.0) + 24.0;
+        canvas.rect(262.0 - width / 2.0, 200.0, width, 32.0, CARD);
+        canvas.text(&street, 262.0, 224.0, 22.0, Align::Centre, INK);
+    }
     if let Some(limit) = hud.limit_kmh {
-        limit_sign(canvas, 442.0, 156.0, 26.0, limit);
+        limit_sign(canvas, 442.0, 166.0, 27.0, limit);
     }
     if let Some(notice) = &hud.notice {
         let notice = canvas.fitting(notice, 22.0, 330.0);
