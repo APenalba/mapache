@@ -67,7 +67,7 @@ impl View {
 impl Engine {
     pub(super) fn scene(&mut self, now_ms: u64, target: usize) -> Scene {
         let night = self.is_night(now_ms);
-        if let Some(trial) = self.trial.as_ref().filter(|trial| !trial.is_over()) {
+        if let Some(trial) = self.trial.as_ref().filter(|trial| trial.is_on_dash(now_ms)) {
             let setup = trial.setup();
             let card = TrialCard {
                 number: trial.number(),
@@ -75,7 +75,11 @@ impl Engine {
                 text: trial.text(),
                 remaining_s: (trial.remaining_ms(now_ms) / 1000) as u32,
                 grid: setup.grid,
-                question: trial.is_question(),
+                answers: if trial.is_question() {
+                    self.lang.pick("+ yes   − no", "+ sí   − no")
+                } else {
+                    ""
+                },
             };
             if let Some(session) = &mut self.session {
                 session.set_street(setup.street.unwrap_or_default());
@@ -107,10 +111,15 @@ impl Engine {
                 metres_per_pixel: self.view.scale(now_ms, pose.speed_mps, turn_m),
             };
             let route = self.trip.as_ref().and_then(|trip| trip.route());
+            // Drawn from the bike, or from where it is easiest to come back to.
+            let from_m = pose
+                .along_m
+                .or_else(|| self.navigator.route_from(now_ms, pose.position))
+                .unwrap_or(0.0);
             MapView {
                 camera,
                 cells: self.atlas.cells(&camera.cells()),
-                route: route.map(|route| (route.clone(), pose.along_m.unwrap_or(0.0) as f32)),
+                route: route.map(|route| (route.clone(), from_m as f32)),
                 markers: self.markers(&camera),
                 estimated: pose.estimated,
             }
@@ -179,7 +188,8 @@ impl Engine {
 
     fn hud(&self, now_ms: u64, guidance: &Guidance, estimated: bool) -> Hud {
         let lang = self.lang;
-        let outlook = guidance.outlook.as_ref();
+        let has_arrived = guidance.route == Some(RouteState::Arrived);
+        let outlook = guidance.outlook.as_ref().filter(|_| !has_arrived);
         let turn = outlook.and_then(|outlook| {
             let next = outlook.next.as_ref()?;
             Some(TurnCard {
@@ -226,6 +236,8 @@ impl Engine {
             .is_some_and(|trip| trip.state == super::TripState::Calculating);
         let notice = if self.fix.is_none() {
             Some(lang.pick("Waiting for GPS", "Buscando GPS"))
+        } else if has_arrived {
+            Some(lang.pick("You have arrived", "Has llegado"))
         } else if self
             .trip
             .as_ref()

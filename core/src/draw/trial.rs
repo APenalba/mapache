@@ -16,7 +16,8 @@ pub struct TrialCard {
     pub text: String,
     pub remaining_s: u32,
     pub grid: bool,
-    pub question: bool,
+    /// What the zoom buttons mean, during a question.
+    pub answers: &'static str,
 }
 
 pub fn draw(canvas: &mut Canvas, card: &TrialCard, moment: u64) {
@@ -26,21 +27,22 @@ pub fn draw(canvas: &mut Canvas, card: &TrialCard, moment: u64) {
     } else {
         bends(canvas, moment);
     }
-    canvas.rect(64.0, 40.0, 352.0, 128.0, Colour(0x000000));
+    canvas.rect(64.0, 40.0, 352.0, 144.0, Colour(0x000000));
     let number = card.number.to_string();
     canvas.text(&number, 76.0, 104.0, 72.0, Align::Left, BLUE);
-    let of = format!("/{}  {} s", card.count, card.remaining_s);
+    let of = match card.remaining_s {
+        0 => format!("/{}", card.count),
+        seconds => format!("/{}  {seconds} s", card.count),
+    };
     let width = canvas.text_width(&number, 72.0);
     canvas.text(&of, 80.0 + width, 104.0, 24.0, Align::Left, DIM);
-    if card.question {
-        canvas.text("▲ +   ▼ −", 404.0, 72.0, 22.0, Align::Right, INK);
-    }
+    canvas.text(card.answers, 404.0, 72.0, 22.0, Align::Right, INK);
     for (index, line) in wrap(canvas, &card.text, 20.0, 330.0)
         .iter()
-        .take(2)
+        .take(3)
         .enumerate()
     {
-        let y = 134.0 + index as f32 * 24.0;
+        let y = 128.0 + index as f32 * 23.0;
         canvas.text(line, 76.0, y, 20.0, Align::Left, INK);
     }
 }

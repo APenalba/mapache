@@ -97,6 +97,10 @@ impl Trip {
         avoid: Avoid,
         lang: Lang,
     ) -> Option<Request> {
+        if state == Some(RouteState::OnRoute) && self.route().is_some() {
+            // Also after finding the way back alone.
+            self.state = TripState::Ready;
+        }
         let since_ms = self.asked_ms.map(|asked| now_ms.saturating_sub(asked));
         if self.is_waiting || self.arrived_ms.is_some() {
             return None;
@@ -116,7 +120,8 @@ impl Trip {
             Some(Provider::Google) => Provider::OpenStreetMap,
             _ => self.turns.next(now_ms)?,
         };
-        if state == Some(RouteState::OffRoute) || self.route().is_none() {
+        // After a failure it stays so until there is an answer.
+        if state == Some(RouteState::OffRoute) && self.state == TripState::Ready {
             self.state = TripState::Calculating;
         }
         (self.is_waiting, self.is_wanted) = (true, false);
@@ -207,7 +212,7 @@ impl Trip {
     }
 
     fn fail_without_route(&mut self) {
-        if self.routes.is_empty() && !self.is_wanted {
+        if self.state == TripState::Calculating && !self.is_wanted {
             self.state = TripState::Failed;
         }
     }

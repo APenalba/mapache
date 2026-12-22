@@ -3,7 +3,7 @@
 use trazada_core::engine::{self, Engine, SearchState, TripState};
 use trazada_core::geo::{Fix, LatLon};
 use trazada_core::http::Response;
-use trazada_core::nav;
+use trazada_core::nav::{self, RouteState};
 use trazada_core::route::{Avoid, Place};
 use trazada_core::waze;
 
@@ -145,6 +145,7 @@ impl From<engine::Effect> for Effect {
             engine::Effect::Adopt(options) => Self::Adopt {
                 options: options.into(),
             },
+            engine::Effect::LinkFailed => Self::LinkFailed,
             engine::Effect::Log(line) => Self::Log { line },
         }
     }
@@ -190,6 +191,7 @@ pub fn status(engine: &Engine, now_ms: u64) -> Status {
         },
         pictures_per_second: engine.pictures_per_second(now_ms),
         picture_bytes: engine.picture_bytes() as u32,
+        opening_link: engine.is_opening_link(),
         trip: engine.trip().map(|trip| {
             let outlook = guidance.outlook.as_ref();
             let remaining_s = outlook.map_or(0, |outlook| outlook.remaining_s as u32);
@@ -200,9 +202,14 @@ pub fn status(engine: &Engine, now_ms: u64) -> Status {
                 remaining_m: outlook.map_or(0, |outlook| outlook.remaining_m as u32),
                 remaining_s,
                 arrival_unix_s: engine.unix_s(now_ms).unwrap_or(0) + i64::from(remaining_s),
-                next: outlook
-                    .and_then(|outlook| outlook.next.as_ref())
-                    .map_or(String::new(), |step| nav::describe_step(lang, step)),
+                next: match guidance.route {
+                    Some(RouteState::Arrived) => {
+                        lang.pick("You have arrived", "Has llegado").into()
+                    }
+                    _ => outlook
+                        .and_then(|outlook| outlook.next.as_ref())
+                        .map_or(String::new(), |step| nav::describe_step(lang, step)),
+                },
                 routes: trip
                     .routes
                     .iter()
