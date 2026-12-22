@@ -1,5 +1,10 @@
 //! Trazada's core: it is fed bytes, positions and network answers, and says what to send, draw and speak.
 
+pub mod alert;
+pub mod geo;
+pub mod http;
+pub mod route;
+
 pub fn version() -> &'static str {
     env!("CARGO_PKG_VERSION")
 }
