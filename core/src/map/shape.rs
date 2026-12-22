@@ -168,7 +168,7 @@ fn distance_to_segment(p: Point, a: Point, b: Point) -> f64 {
 }
 
 /// How far along the segment from the origin to `end` its closest point to `p` is, 0 to 1.
-pub(crate) fn nearest_on_segment(p: [f64; 2], end: [f64; 2]) -> f64 {
+fn nearest_on_segment(p: [f64; 2], end: [f64; 2]) -> f64 {
     let length = end[0] * end[0] + end[1] * end[1];
     if length == 0.0 {
         return 0.0;
