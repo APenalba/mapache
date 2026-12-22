@@ -2,9 +2,11 @@
 //!
 //! Every call returns at once except [`Trazada::next_write`] and [`Trazada::preview`], which may draw
 //! a picture (a few milliseconds). All calls are safe from any thread. `now_ms` is one monotonic
-//! clock that keeps counting while the phone sleeps.
+//! clock that keeps counting while the phone sleeps. A bug in the core costs one answer and a line in
+//! the log, never the app: see [`faults`].
 
 mod convert;
+mod faults;
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -147,7 +149,7 @@ pub struct SavedPlaces {
     pub favourites: Vec<PlaceInfo>,
 }
 
-#[derive(uniffi::Record)]
+#[derive(uniffi::Record, Default)]
 pub struct SearchResults {
     /// The text these answer. Older than the last search while it is still running.
     pub text: String,
@@ -156,9 +158,10 @@ pub struct SearchResults {
     pub failed: bool,
 }
 
-#[derive(uniffi::Enum)]
+#[derive(uniffi::Enum, Default)]
 pub enum DashState {
     /// The bike is off or out of reach.
+    #[default]
     Absent,
     /// Greeting each other.
     Connecting,
@@ -169,7 +172,7 @@ pub enum DashState {
     Contested,
 }
 
-#[derive(uniffi::Record)]
+#[derive(uniffi::Record, Default)]
 pub struct Status {
     pub dash: DashState,
     pub has_position: bool,
@@ -186,8 +189,9 @@ pub struct Status {
     pub test: Option<TestStep>,
 }
 
-#[derive(uniffi::Enum)]
+#[derive(uniffi::Enum, Default)]
 pub enum ServiceState {
+    #[default]
     Off,
     Working,
     /// Answers from the fallback service, or old ones.
@@ -245,6 +249,7 @@ pub struct Trazada {
 impl Trazada {
     #[uniffi::constructor]
     pub fn new(setup: Setup) -> Arc<Self> {
+        faults::watch();
         let mut seed = [0; 16];
         for (byte, random) in seed.iter_mut().zip(setup.seed) {
             *byte = random;
@@ -259,30 +264,138 @@ impl Trazada {
     }
 
     pub fn set_options(&self, options: Options) {
-        self.engine().set_options(options.into());
+        guarded(|| self.engine().set_options(options.into()));
     }
 
     pub fn set_saved_places(&self, places: SavedPlaces) {
-        self.engine().set_places(places.into());
+        guarded(|| self.engine().set_places(places.into()));
     }
 
     // The dash
 
     pub fn dash_opened(&self, now_ms: u64) {
-        self.engine().dash_opened(now_ms);
+        guarded(|| self.engine().dash_opened(now_ms));
     }
 
     pub fn dash_received(&self, now_ms: u64, data: Vec<u8>) {
-        self.engine().dash_received(now_ms, &data);
+        guarded(|| self.engine().dash_received(now_ms, &data));
     }
 
     /// Also when the session could not be opened at all.
     pub fn dash_closed(&self, now_ms: u64) {
-        self.engine().dash_closed(now_ms);
+        guarded(|| self.engine().dash_closed(now_ms));
     }
 
     /// The next message for the dash. Draws and packs a picture when it is time for one.
     pub fn next_write(&self, now_ms: u64) -> Write {
+        faults::catch(|| self.write(now_ms)).unwrap_or_else(|| {
+            *lock(&self.painter) = Painter::default();
+            Write {
+                data: None,
+                ask_again_ms: 60,
+            }
+        })
+    }
+
+    /// The dash has been silent for too long: close the session and open it again.
+    pub fn dash_is_dead(&self, now_ms: u64) -> bool {
+        guarded(|| self.engine().dash_is_dead(now_ms))
+    }
+
+    // The world
+
+    pub fn located(&self, location: Location) {
+        guarded(|| {
+            let (unix_s, utc_offset_s) = (location.unix_s, location.utc_offset_s);
+            self.engine().located(location.into(), unix_s, utc_offset_s);
+        });
+    }
+
+    /// Call about once a second, also without news, until it returns nothing.
+    pub fn next_call(&self, now_ms: u64) -> Option<HttpCall> {
+        guarded(|| self.engine().next_call(now_ms).map(Into::into))
+    }
+
+    pub fn answered(&self, now_ms: u64, id: u32, answer: HttpAnswer) {
+        guarded(|| self.engine().answered(now_ms, id, &Response::from(answer)));
+    }
+
+    pub fn next_effect(&self) -> Option<Effect> {
+        if let Some(line) = faults::next() {
+            return Some(Effect::Log { line });
+        }
+        guarded(|| self.engine().next_effect().map(Into::into))
+    }
+
+    // The rider
+
+    /// Searches while typing. An empty text clears the results.
+    pub fn search(&self, text: String) {
+        guarded(|| self.engine().search(&text));
+    }
+
+    pub fn search_results(&self) -> SearchResults {
+        guarded(|| self.engine().search_state().into())
+    }
+
+    pub fn go(&self, now_ms: u64, place: PlaceInfo) {
+        guarded(|| self.engine().go(now_ms, place.into()));
+    }
+
+    /// Understands links and text shared from Google Maps, Apple Maps and Waze.
+    pub fn go_to_link(&self, now_ms: u64, text: String) -> bool {
+        guarded(|| self.engine().go_to_link(now_ms, &text))
+    }
+
+    pub fn choose_route(&self, index: u8) {
+        guarded(|| self.engine().choose_route(index.into()));
+    }
+
+    pub fn stop(&self) {
+        guarded(|| self.engine().stop());
+    }
+
+    pub fn zoom(&self, steps: i8) {
+        guarded(|| self.engine().zoom(steps));
+    }
+
+    pub fn status(&self, now_ms: u64) -> Status {
+        guarded(|| convert::status(&self.engine(), now_ms))
+    }
+
+    /// The picture on the dash, as a JPEG. Without a dash it is drawn for the phone.
+    pub fn preview(&self, now_ms: u64) -> Option<Vec<u8>> {
+        guarded(|| {
+            let mut engine = self.engine();
+            let is_on_dash = engine.dash_state(now_ms) == engine::DashState::Showing;
+            let scene = (!is_on_dash).then(|| engine.preview_scene(now_ms));
+            drop(engine);
+            let mut painter = lock(&self.painter);
+            let jpeg = match &scene {
+                Some(scene) => painter.preview(now_ms, scene),
+                None => painter.shown(),
+            };
+            (!jpeg.is_empty()).then(|| jpeg.to_vec())
+        })
+    }
+
+    // The guided test
+
+    pub fn start_test(&self, now_ms: u64) {
+        guarded(|| self.engine().start_trial(now_ms));
+    }
+
+    pub fn answer_test(&self, now_ms: u64, yes: bool) {
+        guarded(|| self.engine().answer_trial(now_ms, yes));
+    }
+
+    pub fn stop_test(&self) {
+        guarded(|| self.engine().stop_trial());
+    }
+}
+
+impl Trazada {
+    fn write(&self, now_ms: u64) -> Write {
         let mut engine = self.engine();
         if let Some(message) = engine.next_message() {
             return Write {
@@ -310,100 +423,13 @@ impl Trazada {
         }
     }
 
-    /// The dash has been silent for too long: close the session and open it again.
-    pub fn dash_is_dead(&self, now_ms: u64) -> bool {
-        self.engine().dash_is_dead(now_ms)
-    }
-
-    // The world
-
-    pub fn located(&self, location: Location) {
-        let (unix_s, utc_offset_s) = (location.unix_s, location.utc_offset_s);
-        self.engine().located(location.into(), unix_s, utc_offset_s);
-    }
-
-    /// Call about once a second, also without news, until it returns nothing.
-    pub fn next_call(&self, now_ms: u64) -> Option<HttpCall> {
-        self.engine().next_call(now_ms).map(Into::into)
-    }
-
-    pub fn answered(&self, now_ms: u64, id: u32, answer: HttpAnswer) {
-        self.engine().answered(now_ms, id, &Response::from(answer));
-    }
-
-    pub fn next_effect(&self) -> Option<Effect> {
-        self.engine().next_effect().map(Into::into)
-    }
-
-    // The rider
-
-    /// Searches while typing. An empty text clears the results.
-    pub fn search(&self, text: String) {
-        self.engine().search(&text);
-    }
-
-    pub fn search_results(&self) -> SearchResults {
-        self.engine().search_state().into()
-    }
-
-    pub fn go(&self, now_ms: u64, place: PlaceInfo) {
-        self.engine().go(now_ms, place.into());
-    }
-
-    /// Understands links and text shared from Google Maps, Apple Maps and Waze.
-    pub fn go_to_link(&self, now_ms: u64, text: String) -> bool {
-        self.engine().go_to_link(now_ms, &text)
-    }
-
-    pub fn choose_route(&self, index: u8) {
-        self.engine().choose_route(index.into());
-    }
-
-    pub fn stop(&self) {
-        self.engine().stop();
-    }
-
-    pub fn zoom(&self, steps: i8) {
-        self.engine().zoom(steps);
-    }
-
-    pub fn status(&self, now_ms: u64) -> Status {
-        convert::status(&self.engine(), now_ms)
-    }
-
-    /// The picture on the dash, as a JPEG. Without a dash it is drawn for the phone.
-    pub fn preview(&self, now_ms: u64) -> Option<Vec<u8>> {
-        let mut engine = self.engine();
-        let is_on_dash = engine.dash_state(now_ms) == engine::DashState::Showing;
-        let scene = (!is_on_dash).then(|| engine.preview_scene(now_ms));
-        drop(engine);
-        let mut painter = lock(&self.painter);
-        let jpeg = match &scene {
-            Some(scene) => painter.preview(now_ms, scene),
-            None => painter.shown(),
-        };
-        (!jpeg.is_empty()).then(|| jpeg.to_vec())
-    }
-
-    // The guided test
-
-    pub fn start_test(&self, now_ms: u64) {
-        self.engine().start_trial(now_ms);
-    }
-
-    pub fn answer_test(&self, now_ms: u64, yes: bool) {
-        self.engine().answer_trial(now_ms, yes);
-    }
-
-    pub fn stop_test(&self) {
-        self.engine().stop_trial();
-    }
-}
-
-impl Trazada {
     fn engine(&self) -> MutexGuard<'_, Engine> {
         lock(&self.engine)
     }
+}
+
+fn guarded<T: Default>(work: impl FnOnce() -> T) -> T {
+    faults::catch(work).unwrap_or_default()
 }
 
 /// A panic in one call must not take the map away from the rider in all the following ones.
