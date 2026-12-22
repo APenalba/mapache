@@ -4,6 +4,7 @@ pub mod alert;
 pub mod geo;
 pub mod http;
 pub mod link;
+pub mod map;
 pub mod route;
 pub mod waze;
 
