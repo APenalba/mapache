@@ -28,10 +28,14 @@ struct TripSections: View {
             Button(role: .destructive) {
                 engine.stopTrip()
             } label: {
-                Label("Stop", systemImage: "xmark")
-                    .font(.title2.weight(.bold))
-                    .frame(maxWidth: .infinity, minHeight: 56)
-                    .foregroundStyle(.white)
+                Label {
+                    Text("Stop")
+                } icon: {
+                    // A list would give it the colour of its links.
+                    Image(systemName: "xmark").foregroundStyle(.white)
+                }
+                .font(.title2.weight(.bold))
+                .frame(maxWidth: .infinity, minHeight: 56)
             }
             .buttonStyle(.borderedProminent)
             .buttonBorderShape(.roundedRectangle(radius: 20))

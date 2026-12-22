@@ -246,7 +246,7 @@ private struct BigPlaceButton: View {
                 Image(systemName: symbol).font(.title)
                 Text(title).font(.title3.weight(.semibold))
                 if place == nil {
-                    Text("Tap to set").font(.subheadline).foregroundStyle(.secondary)
+                    Text("Tap to set").font(.subheadline).foregroundStyle(Color.secondary)
                 }
             }
             .frame(maxWidth: .infinity, minHeight: 88)
