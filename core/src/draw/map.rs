@@ -33,35 +33,36 @@ pub struct Palette {
     outline: Colour,
 }
 
+/// Y, Cb and Cr of every colour are multiples of 4, which the encoder keeps exact at any strength.
 pub const NIGHT: Palette = Palette {
-    ground: Colour(0x101418),
-    water: Colour(0x142B40),
-    forest: Colour(0x121C18),
-    built_up: Colour(0x171B20),
-    minor: Colour(0x2E3740),
-    middle: Colour(0x46515C),
-    major: Colour(0x606D7A),
-    motorway: Colour(0x7C8A99),
-    route: Colour(0x2F9BFF),
-    slow: Colour(0xFF9F1A),
-    jam: Colour(0xE5392F),
+    ground: Colour(0x0E151B),
+    water: Colour(0x132740),
+    forest: Colour(0x121B18),
+    built_up: Colour(0x161D23),
+    minor: Colour(0x2E3442),
+    middle: Colour(0x45535E),
+    major: Colour(0x606F7A),
+    motorway: Colour(0x7D8B97),
+    route: Colour(0x3098FD),
+    slow: Colour(0xFBA118),
+    jam: Colour(0xE73A2D),
     rider: Colour(0xFFFFFF),
     outline: Colour(0x000000),
 };
 
 pub const DAY: Palette = Palette {
-    ground: Colour(0xE4E8EA),
-    water: Colour(0xA6CCE6),
-    forest: Colour(0xCFDFCB),
-    built_up: Colour(0xDBDFE2),
-    minor: Colour(0xF6F8F9),
+    ground: Colour(0xE3EBE9),
+    water: Colour(0xA8CCE7),
+    forest: Colour(0xCDE0CA),
+    built_up: Colour(0xDBE3E1),
+    minor: Colour(0xF7F8F7),
     middle: Colour(0xFFFFFF),
-    major: Colour(0xFFE59A),
-    motorway: Colour(0xFFC766),
-    route: Colour(0x1463D8),
-    slow: Colour(0xF08A00),
-    jam: Colour(0xD0221A),
-    rider: Colour(0x10151C),
+    major: Colour(0xFBE69D),
+    motorway: Colour(0xFEC668),
+    route: Colour(0x1562D8),
+    slow: Colour(0xF18703),
+    jam: Colour(0xD0201B),
+    rider: Colour(0x0E151B),
     outline: Colour(0xFFFFFF),
 };
 
@@ -135,6 +136,11 @@ pub struct MapView {
     pub markers: Vec<Marker>,
     /// The position is a guess, as in a tunnel.
     pub estimated: bool,
+}
+
+/// What to show before the first position.
+pub fn blank(canvas: &mut Canvas, palette: &Palette) {
+    canvas.clear(palette.ground);
 }
 
 pub fn draw(canvas: &mut Canvas, view: &MapView, palette: &Palette) {
