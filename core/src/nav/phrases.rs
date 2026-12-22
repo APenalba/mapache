@@ -123,9 +123,9 @@ fn spoken_distance(lang: Lang, metres: f64) -> String {
 }
 
 /// Announces a manoeuvre that is still some way off.
-pub(super) fn ahead(lang: Lang, maneuver: &Maneuver, metres: f64) -> Utterance {
+pub(super) fn ahead(lang: Lang, in_spain: bool, maneuver: &Maneuver, metres: f64) -> Utterance {
     let distance = spoken_distance(lang, metres);
-    let name = &in_full(maneuver.road.trim());
+    let name = &in_full(maneuver.road.trim(), in_spain);
     Utterance::naming(
         format!(
             "{} {distance}, {}{}",
@@ -140,6 +140,7 @@ pub(super) fn ahead(lang: Lang, maneuver: &Maneuver, metres: f64) -> Utterance {
 /// The manoeuvre is here. The road is only worth naming if the rider has not heard it yet.
 pub(super) fn now(
     lang: Lang,
+    in_spain: bool,
     maneuver: &Maneuver,
     then: Option<&Maneuver>,
     announced: bool,
@@ -151,7 +152,7 @@ pub(super) fn now(
     let name = if announced || then.is_some() {
         String::new()
     } else {
-        in_full(maneuver.road.trim())
+        in_full(maneuver.road.trim(), in_spain)
     };
     text += &towards(lang, maneuver.turn, &name);
     if let Some(then) = then {
@@ -170,7 +171,7 @@ pub(super) fn alert(lang: Lang, alert: &Warning) -> Utterance {
     let what = alert_with_limit(lang, alert);
     Utterance::new(lang.pick(
         format!("{what} in {distance}"),
-        format!("{what} en {distance}"),
+        format!("{what} a {distance}"),
     ))
 }
 
@@ -219,10 +220,10 @@ fn action(lang: Lang, maneuver: &Maneuver) -> String {
         Turn::Depart | Turn::Straight => ("go straight on", "sigue recto"),
         Turn::SlightLeft => ("bear left", "gira ligeramente a la izquierda"),
         Turn::Left => ("turn left", "gira a la izquierda"),
-        Turn::SharpLeft => ("turn sharp left", "gira cerrado a la izquierda"),
+        Turn::SharpLeft => ("turn sharp left", "gira bruscamente a la izquierda"),
         Turn::SlightRight => ("bear right", "gira ligeramente a la derecha"),
         Turn::Right => ("turn right", "gira a la derecha"),
-        Turn::SharpRight => ("turn sharp right", "gira cerrado a la derecha"),
+        Turn::SharpRight => ("turn sharp right", "gira bruscamente a la derecha"),
         Turn::UTurnLeft | Turn::UTurnRight => ("make a U-turn", "cambia de sentido"),
         Turn::KeepLeft => ("keep left", "mantente a la izquierda"),
         Turn::KeepRight => ("keep right", "mantente a la derecha"),
@@ -365,7 +366,7 @@ fn kind_of(name: &str) -> Option<(&'static str, Option<&'static str>)> {
 }
 
 /// The name without the abbreviations of maps, which a voice would spell out.
-fn in_full(name: &str) -> String {
+fn in_full(name: &str, in_spain: bool) -> String {
     const STARTS: [(&str, &str); 14] = [
         ("Av.", "Avenue"),
         ("Bd", "Boulevard"),
@@ -382,22 +383,37 @@ fn in_full(name: &str) -> String {
         ("Sq.", "Square"),
         ("Mnt", "Montée"),
     ];
+    const SPANISH_STARTS: [(&str, &str); 11] = [
+        ("Av.", "Avenida"),
+        ("Avda.", "Avenida"),
+        ("Avda", "Avenida"),
+        ("Pl.", "Plaza"),
+        ("Pza.", "Plaza"),
+        ("C.", "Calle"),
+        ("C/", "Calle"),
+        ("Ctra.", "Carretera"),
+        ("P.º", "Paseo"),
+        ("Pº", "Paseo"),
+        ("Cam.", "Camino"),
+    ];
     const ENDS: [(&str, &str); 4] = [
         ("Str.", "Straße"),
         ("str.", "straße"),
         ("Pl.", "Platz"),
         ("pl.", "platz"),
     ];
-    for (short, long) in ENDS {
-        if let Some(start) = name.strip_suffix(short) {
-            return format!("{start}{long}");
+    let starts = if in_spain {
+        &SPANISH_STARTS[..]
+    } else {
+        for (short, long) in ENDS {
+            if let Some(start) = name.strip_suffix(short) {
+                return format!("{start}{long}");
+            }
         }
-    }
-    // Spain shortens the same words, and a Spanish voice reads them well as they are.
-    let is_spanish = [" del ", " de los ", " de las ", "ñ"];
+        &STARTS[..]
+    };
     if let Some((first, rest)) = name.split_once(' ')
-        && !is_spanish.iter().any(|sign| name.contains(sign))
-        && let Some((_, long)) = STARTS.iter().find(|(short, _)| *short == first)
+        && let Some((_, long)) = starts.iter().find(|(short, _)| *short == first)
     {
         return format!("{long} {rest}");
     }

@@ -9,7 +9,7 @@ use super::tracker::{Pose, Tracker};
 use super::voice::Voice;
 use super::warnings::{Section, Warning, Warnings};
 use crate::alert::Alert;
-use crate::geo::Fix;
+use crate::geo::{Fix, LatLon, World};
 use crate::lang::Lang;
 use crate::map::SpeedLimit;
 use crate::route::{Route, Turn};
@@ -88,6 +88,7 @@ impl Navigator {
     /// bends of the road without a route.
     pub fn on_fix(&mut self, fix: &Fix, roads: &[RoadSegment]) {
         self.tracker.on_fix(fix, roads);
+        self.voice.in_spain = is_in_spain(fix.position);
     }
 
     pub fn on_bike_speed(&mut self, now_ms: u64, kmh: f32) {
@@ -106,6 +107,11 @@ impl Navigator {
             self.warnings.update(now_ms, &course, pose.speed_mps, limit);
         }
         Some(pose)
+    }
+
+    /// Metres along the route from which to draw it.
+    pub fn route_from(&self, now_ms: u64, position: World) -> Option<f64> {
+        self.tracker.route_from(now_ms, position)
     }
 
     pub fn guidance(&self, now_ms: u64) -> Guidance<'_> {
@@ -155,4 +161,13 @@ impl Navigator {
         let speed = self.tracker.speed_mps(now_ms);
         Some(self.plan.as_ref()?.outlook(along, speed))
     }
+}
+
+/// Roughly, and with Portugal, which shortens its street names like Spain.
+fn is_in_spain(position: LatLon) -> bool {
+    let LatLon { lat, lon } = position;
+    let pyrenees = 43.5 - 0.2 * (lon + 1.8).max(0.0);
+    let mainland = (35.0..pyrenees).contains(&lat) && (-10.0..4.5).contains(&lon);
+    let canaries = (27.0..30.0).contains(&lat) && (-19.0..-13.0).contains(&lon);
+    mainland || canaries
 }
