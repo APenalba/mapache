@@ -85,16 +85,14 @@ final class DashLink {
     }
 }
 
-/// One conversation with the dash: a thread reads and another one writes, so that acknowledgements
-/// are read while a picture is being drawn or sent.
+/// One conversation with the dash, on a thread of its own.
 private final class DashSession: NSObject, StreamDelegate, @unchecked Sendable {
     private let session: EASession
     private let input: InputStream
     private let output: OutputStream
     private let core: Trazada
     private let ended: @MainActor @Sendable () -> Void
-    private let reader = Wake()
-    private let writer = Wake()
+    private let wake = Wake()
 
     private let lock = NSLock()
     private var reason: String?
@@ -109,64 +107,56 @@ private final class DashSession: NSObject, StreamDelegate, @unchecked Sendable {
         self.ended = ended
     }
 
-    /// The threads hold on to the session until both have finished.
+    /// The thread holds on to the session until it has finished.
     func start() {
-        let threads = DispatchGroup()
-        for (name, work) in [("dash.read", read), ("dash.write", write)] {
-            threads.enter()
-            let thread = Thread {
-                work()
-                threads.leave()
+        let thread = Thread {
+            self.run()
+            DispatchQueue.main.async {
+                self.core.dashClosed(nowMs: Clock.nowMs)
+                LogFile.shared.add("link", "closed: \(self.reason ?? "")")
+                MainActor.assumeIsolated { self.ended() }
             }
-            thread.name = name
-            thread.qualityOfService = .userInteractive
-            thread.start()
         }
-        threads.notify(queue: .main) {
-            self.core.dashClosed(nowMs: Clock.nowMs)
-            LogFile.shared.add("link", "closed: \(self.reason ?? "")")
-            MainActor.assumeIsolated { self.ended() }
-        }
+        thread.name = "dash"
+        thread.qualityOfService = .userInteractive
+        thread.start()
     }
 
     func end(_ reason: String) {
         lock.withLock { if self.reason == nil { self.reason = reason } }
-        reader.signal()
-        writer.signal()
+        wake.signal()
     }
 
     private var isOver: Bool { lock.withLock { reason != nil } }
-    private var isOpen: Bool { lock.withLock { opened == 2 } }
+    private var isOpen: Bool { opened == 2 }
 
-    private func read() {
-        reader.attach()
+    private func run() {
+        wake.attach()
         attach(input)
-        while !isOver { reader.wait(seconds: 60) }
-        detach(input)
-    }
-
-    private func write() {
-        writer.attach()
         attach(output)
         let start = Clock.nowMs
         while !isOver, !isOpen {
             if Clock.nowMs > start + 4000 { end("the streams did not open") }
-            writer.wait(seconds: 0.5)
+            wake.wait(seconds: 0.5)
         }
         LogFile.shared.add("link", "streams open: \(isOpen), \(Clock.nowMs - start) ms")
-        sendMessages()
+        talk()
         // What is already on its way may leave: cutting it short can hang the dash.
-        Thread.sleep(forTimeInterval: 0.2)
+        let drained = Clock.nowMs + 200
+        while Clock.nowMs < drained { wake.wait(seconds: 0.05) }
+        detach(input)
         detach(output)
     }
 
-    private func sendMessages() {
+    private func talk() {
         var message = Data()
         var sent = 0
         var movedAt = Clock.nowMs
         var checkedAt = movedAt
         var smallest = Int.max
         while !isOver {
+            // Acknowledgements first: they decide what is sent next.
+            wake.wait(seconds: 0)
             let now = Clock.nowMs
             if now >= checkedAt + 500 {
                 checkedAt = now
@@ -175,7 +165,7 @@ private final class DashSession: NSObject, StreamDelegate, @unchecked Sendable {
             if sent == message.count {
                 let next = core.nextWrite(nowMs: now)
                 guard let data = next.data, !data.isEmpty else {
-                    writer.wait(seconds: Double(max(1, next.askAgainMs)) / 1000)
+                    wake.wait(seconds: Double(max(1, next.askAgainMs)) / 1000)
                     continue
                 }
                 message = data
@@ -184,7 +174,7 @@ private final class DashSession: NSObject, StreamDelegate, @unchecked Sendable {
             }
             guard output.hasSpaceAvailable else {
                 if now > movedAt + 8000 { return end("the dash takes no more data") }
-                writer.wait(seconds: 0.1)
+                wake.wait(seconds: 0.1)
                 continue
             }
             let count = message.withUnsafeBytes { bytes in
@@ -196,7 +186,7 @@ private final class DashSession: NSObject, StreamDelegate, @unchecked Sendable {
             if count == 0 {
                 // It said there was room. No event will come, so ask again shortly.
                 if now > movedAt + 8000 { return end("the dash takes no more data") }
-                writer.wait(seconds: 0.005)
+                wake.wait(seconds: 0.005)
                 continue
             }
             if count < message.count - sent, count < smallest {
@@ -211,8 +201,7 @@ private final class DashSession: NSObject, StreamDelegate, @unchecked Sendable {
     func stream(_ stream: Stream, handle event: Stream.Event) {
         switch event {
         case .openCompleted:
-            lock.withLock { opened += 1 }
-            writer.signal()
+            opened += 1
         case .hasBytesAvailable:
             receive()
         case .errorOccurred:
@@ -220,7 +209,7 @@ private final class DashSession: NSObject, StreamDelegate, @unchecked Sendable {
         case .endEncountered:
             end("the dash hung up")
         default:
-            // Room to write: this event alone has already woken the writer.
+            // Room to write: this event alone has already woken the thread.
             break
         }
     }
@@ -231,7 +220,6 @@ private final class DashSession: NSObject, StreamDelegate, @unchecked Sendable {
             let count = input.read(&buffer, maxLength: buffer.count)
             guard count > 0 else { break }
             core.dashReceived(nowMs: Clock.nowMs, data: Data(buffer[..<count]))
-            writer.signal()
         }
     }
 

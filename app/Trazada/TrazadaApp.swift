@@ -24,7 +24,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         let reason = options?[.location] != nil ? "location" : "other"
-        Engine.shared.start(reason: "launch, \(application.applicationState.name), \(reason)")
+        Engine.shared.wake("launch, \(application.applicationState.name), \(reason)")
         return true
     }
 }
