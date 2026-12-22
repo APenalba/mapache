@@ -1,0 +1,10 @@
+[package]
+name = "trazada-sim"
+description = "A simulated dash and ride, to try Trazada without the motorcycle"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+trazada-core = { path = "../../core" }
+zune-jpeg = "0.5"
