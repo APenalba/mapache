@@ -4,6 +4,7 @@ pub mod alert;
 pub mod draw;
 pub mod geo;
 pub mod http;
+pub mod jpeg;
 pub mod lang;
 pub mod link;
 pub mod map;
