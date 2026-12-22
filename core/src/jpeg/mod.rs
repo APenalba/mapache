@@ -1,7 +1,7 @@
 //! Baseline JPEG for one job: small, flat-coloured maps over a slow link.
 //!
 //! Every choice serves size: quantisation weighs each coefficient against its real cost in bits,
-//! Huffman tables are made for each picture, and one quantisation table serves all components.
+//! Huffman tables are made for each picture, and all components share the same quantisation steps.
 //!
 //! Flat areas come out exact, whatever the strength, if Y, Cb and Cr of their colour are
 //! multiples of 4. Shapes in pure white or black get cleaner edges than in near-white or near-black.
@@ -27,7 +27,7 @@ const MCUS: usize = MCUS_PER_ROW * (HEIGHT / 16);
 /// Four luma blocks, one Cb and one Cr.
 const BLOCKS_PER_MCU: usize = 6;
 
-/// Table ids as in the DHT segment, in the order of `Encoder::counts`.
+/// Table ids as in the DHT segments, in the order of `Encoder::counts`.
 const HUFFMAN_IDS: [u8; 4] = [0x00, 0x10, 0x01, 0x11];
 
 /// A Huffman symbol and the raw bits after it, whose number is the low half of the symbol.
@@ -215,23 +215,27 @@ impl Encoder {
         segment(out, 0xE0, |out| {
             out.extend(b"JFIF\0\x01\x01\0\0\x01\0\x01\0\0")
         });
-        segment(out, 0xDB, |out| {
-            out.push(0);
-            out.extend(quantisation_table(strength));
-        });
+        // One table would do, and one segment for all the Huffman tables, but this is the layout the
+        // real dash is known to accept. It costs some 80 bytes.
+        for id in 0..2 {
+            segment(out, 0xDB, |out| {
+                out.push(id);
+                out.extend(quantisation_table(strength));
+            });
+        }
         segment(out, 0xC0, |out| {
             out.push(8);
             out.extend((HEIGHT as u16).to_be_bytes());
             out.extend((WIDTH as u16).to_be_bytes());
-            out.extend([3, 1, 0x22, 0, 2, 0x11, 0, 3, 0x11, 0]);
+            out.extend([3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1]);
         });
-        segment(out, 0xC4, |out| {
-            for (id, table) in HUFFMAN_IDS.iter().zip(&tables) {
+        for (id, table) in HUFFMAN_IDS.iter().zip(&tables) {
+            segment(out, 0xC4, |out| {
                 out.push(*id);
                 out.extend(table.lengths);
                 out.extend(&table.symbols);
-            }
-        });
+            });
+        }
         segment(out, 0xDA, |out| {
             out.extend([3, 1, 0x00, 2, 0x11, 3, 0x11, 0, 63, 0])
         });
