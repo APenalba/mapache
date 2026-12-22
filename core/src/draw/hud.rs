@@ -6,17 +6,19 @@
 
 use tiny_skia::{PathBuilder, Transform};
 
-use super::canvas::{Align, Canvas, Colour, WIDTH};
+use super::canvas::{Align, Canvas, Colour, HEIGHT, WIDTH};
 use crate::alert::AlertKind;
 use crate::route::Turn;
 
 const CARD: Colour = Colour(0x000000);
 const INK: Colour = Colour(0xFFFFFF);
-const DIM_INK: Colour = Colour(0xB4BEC8);
 const RED: Colour = Colour(0xD8232A);
 const BLUE: Colour = Colour(0x1E63D0);
 const AMBER: Colour = Colour(0xF0A000);
 const CARD_HEIGHT: f32 = 64.0;
+/// The rider is drawn at x 256.
+const WIDEST_CARD: f32 = 240.0;
+const RULE: Colour = Colour(0x5A646E);
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Hud {
@@ -26,7 +28,7 @@ pub struct Hud {
     pub arrival: String,
     pub limit_kmh: Option<u8>,
     pub street: String,
-    /// Over the limit: shown as a red edge, seen without reading.
+    /// Over the limit: shown as a red frame, seen without reading.
     pub speeding: bool,
     /// Something the rider should know, such as a lost GPS signal.
     pub notice: Option<String>,
@@ -51,14 +53,18 @@ pub struct AlertCard {
 }
 
 pub fn draw(canvas: &mut Canvas, hud: &Hud) {
+    if hud.speeding {
+        // Whole blocks of the JPEG, which stay sharp and cost next to nothing.
+        let (width, height) = (WIDTH as f32, HEIGHT as f32);
+        canvas.rect(0.0, 0.0, width, 8.0, RED);
+        canvas.rect(0.0, 0.0, 8.0, height, RED);
+        canvas.rect(width - 8.0, 0.0, 8.0, height, RED);
+    }
     if let Some(card) = &hud.turn {
         turn_card(canvas, card);
     }
     if let Some(card) = &hud.alert {
         alert_card(canvas, card);
-    }
-    if hud.speeding {
-        canvas.rect(0.0, 0.0, WIDTH as f32, 5.0, RED);
     }
     if !hud.arrival.is_empty() {
         let width = canvas.text_width(&hud.arrival, 20.0) + 16.0;
@@ -77,8 +83,9 @@ pub fn draw(canvas: &mut Canvas, hud: &Hud) {
     if let Some(notice) = &hud.notice {
         let notice = canvas.fitting(notice, 22.0, 330.0);
         let width = canvas.text_width(&notice, 22.0) + 24.0;
-        canvas.rect(262.0 - width / 2.0, 72.0, width, 32.0, AMBER);
-        canvas.text(&notice, 262.0, 96.0, 22.0, Align::Centre, CARD);
+        // Beside the road ahead, not over it.
+        canvas.rect(464.0 - width, 80.0, width, 32.0, AMBER);
+        canvas.text(&notice, 452.0, 104.0, 22.0, Align::Right, CARD);
     }
 }
 
@@ -88,12 +95,12 @@ fn turn_card(canvas: &mut Canvas, card: &TurnCard) {
         _ => None,
     };
     let badge = if exit.is_some() { 48.0 } else { 0.0 };
-    // An alert takes the other side of the picture.
-    let road = canvas.fitting(&card.road, 20.0, 176.0 - badge);
-    let text = canvas
-        .text_width(&card.distance, 38.0)
-        .max(canvas.text_width(&road, 20.0));
-    let then = if card.then.is_some() { 40.0 } else { 0.0 };
+    let then = if card.then.is_some() { 44.0 } else { 0.0 };
+    // The road straight ahead stays in sight, so the name gives way.
+    let distance = canvas.text_width(&card.distance, 38.0);
+    let room = (WIDEST_CARD - 82.0 - badge - then).max(distance);
+    let road = canvas.fitting(&card.road, 21.0, room);
+    let text = distance.max(canvas.text_width(&road, 21.0));
     // Whole blocks of the JPEG stay flat, which costs next to nothing.
     let width = ((70.0 + text + badge + then + 12.0) / 16.0).ceil() * 16.0;
     canvas.rect(0.0, 0.0, width, CARD_HEIGHT, CARD);
@@ -111,7 +118,7 @@ fn turn_card(canvas: &mut Canvas, card: &TurnCard) {
         Align::Left,
         INK,
     );
-    canvas.text(&road, 70.0, 56.0, 20.0, Align::Left, DIM_INK);
+    canvas.text(&road, 70.0, 56.0, 21.0, Align::Left, INK);
     if let Some(exit) = exit {
         // The exit to take is as important as the distance.
         let (x, size) = (70.0 + text + 30.0, 34.0);
@@ -120,24 +127,30 @@ fn turn_card(canvas: &mut Canvas, card: &TurnCard) {
         canvas.text(&exit.to_string(), x, baseline, size, Align::Centre, CARD);
     }
     if let Some(then) = card.then {
-        turn_arrow(canvas, then, width - 26.0, 22.0, 0.55);
+        canvas.rect(width - 48.0, 8.0, 2.0, CARD_HEIGHT - 16.0, RULE);
+        turn_arrow(canvas, then, width - 24.0, 32.0, 0.6);
     }
 }
 
 fn alert_card(canvas: &mut Canvas, card: &AlertCard) {
-    let width = 160.0;
+    let limit = card.limit_kmh.filter(|_| is_camera(card.kind));
+    let width = if limit.is_some() { 208.0 } else { 160.0 };
     let left = WIDTH as f32 - width;
-    canvas.rect(left, 0.0, width, CARD_HEIGHT, CARD);
-    let (x, y) = (left + 34.0, 32.0);
-    match card.limit_kmh {
-        Some(limit) if is_camera(card.kind) => limit_sign(canvas, x, y, 27.0, limit),
-        _ => alert_icon(canvas, card.kind, x, y, 26.0),
+    let is_too_fast = card
+        .average_kmh
+        .zip(limit)
+        .is_some_and(|(average, limit)| average > limit.into());
+    let ground = if is_too_fast { RED } else { CARD };
+    canvas.rect(left, 0.0, width, CARD_HEIGHT, ground);
+    alert_icon(canvas, card.kind, left + 34.0, 32.0, 26.0);
+    if let Some(limit) = limit {
+        limit_sign(canvas, WIDTH as f32 - 30.0, 32.0, 22.0, limit);
     }
-    let x = left + 70.0;
+    let x = left + 68.0;
     match card.average_kmh {
         Some(average) => {
-            canvas.text(&format!("Ø {average}"), x, 32.0, 30.0, Align::Left, INK);
-            canvas.text(&card.distance, x, 55.0, 20.0, Align::Left, DIM_INK);
+            canvas.text(&average.to_string(), x, 32.0, 32.0, Align::Left, INK);
+            canvas.text(&card.distance, x, 55.0, 20.0, Align::Left, INK);
         }
         None => canvas.text(&card.distance, x, 43.0, 30.0, Align::Left, INK),
     }
@@ -277,7 +290,7 @@ fn roundabout(canvas: &mut Canvas, degrees: Option<i16>, place: Transform) {
     let out = f32::from(degrees.unwrap_or(0));
     let radius = 13.0;
     if let Some(ring) = PathBuilder::from_circle(0.0, 0.0, radius) {
-        canvas.stroke(&ring, Colour(0x5A646E), 6.0, place);
+        canvas.stroke(&ring, RULE, 6.0, place);
     }
     // Traffic goes round counter-clockwise: from the bottom, by the right, to the way out.
     let sweep = (180.0 - out).clamp(20.0, 340.0);

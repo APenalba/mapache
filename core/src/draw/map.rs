@@ -26,10 +26,13 @@ pub struct Palette {
     middle: Colour,
     major: Colour,
     motorway: Colour,
+    tunnel: Colour,
     route: Colour,
     slow: Colour,
     jam: Colour,
     rider: Colour,
+    /// The rider without GPS.
+    estimated: Colour,
     outline: Colour,
 }
 
@@ -43,26 +46,30 @@ pub const NIGHT: Palette = Palette {
     middle: Colour(0x45535E),
     major: Colour(0x606F7A),
     motorway: Colour(0x7D8B97),
+    tunnel: Colour(0x2E3442),
     route: Colour(0x3098FD),
     slow: Colour(0xFBA118),
     jam: Colour(0xE73A2D),
     rider: Colour(0xFFFFFF),
+    estimated: Colour(0x7D8B97),
     outline: Colour(0x000000),
 };
 
 pub const DAY: Palette = Palette {
-    ground: Colour(0xE3EBE9),
-    water: Colour(0xA8CCE7),
-    forest: Colour(0xCDE0CA),
-    built_up: Colour(0xDBE3E1),
+    ground: Colour(0xCED7D4),
+    water: Colour(0x9CC0DB),
+    forest: Colour(0xBDD0BA),
+    built_up: Colour(0xC6CFCC),
     minor: Colour(0xF7F8F7),
     middle: Colour(0xFFFFFF),
     major: Colour(0xFBE69D),
     motorway: Colour(0xFEC668),
+    tunnel: Colour(0xDCDCDC),
     route: Colour(0x1562D8),
     slow: Colour(0xF18703),
     jam: Colour(0xD0201B),
     rider: Colour(0x0E151B),
+    estimated: Colour(0x7D8B97),
     outline: Colour(0xFFFFFF),
 };
 
@@ -260,18 +267,20 @@ fn roads(
     project: &impl Fn(World) -> (f32, f32),
 ) {
     let zoom = zoom_factor(view.camera.metres_per_pixel);
-    // Roads of the same look go into one path, least important first.
-    let mut looks: BTreeMap<(RoadClass, bool), Lines> = BTreeMap::new();
+    // Roads of the same look go into one path, least important first and tunnels below them all.
+    let mut looks: BTreeMap<(bool, RoadClass, bool), Lines> = BTreeMap::new();
     for cell in &view.cells {
-        for road in cell.roads.iter().filter(|road| !road.tunnel) {
-            let lines = looks.entry((road.class, !road.link)).or_default();
+        for road in &cell.roads {
+            let look = (!road.tunnel, road.class, !road.link);
+            let lines = looks.entry(look).or_default();
             lines.add(cell.line(road), false, project);
         }
     }
-    for ((class, is_main), lines) in looks {
+    for ((is_open, class, is_main), lines) in looks {
         if let Some((colour, width)) = road_style(class, palette)
             && let Some(path) = lines.finish()
         {
+            let colour = if is_open { colour } else { palette.tunnel };
             let width = if is_main { width } else { width * 0.7 };
             canvas.stroke(&path, colour, width * zoom, Transform::identity());
         }
@@ -325,7 +334,7 @@ fn rider(canvas: &mut Canvas, estimated: bool, palette: &Palette) {
     arrow.close();
     if let Some(arrow) = arrow.finish() {
         let inside = if estimated {
-            palette.middle
+            palette.estimated
         } else {
             palette.rider
         };
