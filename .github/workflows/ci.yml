@@ -60,7 +60,8 @@ jobs:
           retention-days: 14
       - if: inputs.screenshots
         run: scripts/screenshots.sh
-      - if: inputs.screenshots && !cancelled()
+        timeout-minutes: 15
+      - if: inputs.screenshots && always()
         uses: actions/upload-artifact@v7
         with:
           name: screenshots
