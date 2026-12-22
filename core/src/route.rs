@@ -87,6 +87,32 @@ impl Route {
         self.along_m.last().copied().unwrap_or(0.0)
     }
 
+    /// The position `along_m` metres from the start.
+    pub fn at(&self, along_m: f32) -> Option<World> {
+        let next = self.along_m.partition_point(|m| *m <= along_m);
+        let (Some(from), Some(to)) = (
+            self.points.get(next.saturating_sub(1)),
+            self.points.get(next),
+        ) else {
+            return self.points.last().copied();
+        };
+        let (start, end) = (*self.along_m.get(next.checked_sub(1)?)?, self.along_m[next]);
+        let part = f64::from((along_m - start) / (end - start).max(0.01));
+        let (east, south) = to.offset_from(*from);
+        Some(from.moved_by(east * part, south * part))
+    }
+
+    /// The line between two distances from the start.
+    pub fn stretch(&self, from_m: f32, to_m: f32) -> Vec<World> {
+        let inside = self.along_m.partition_point(|m| *m <= from_m)
+            ..self.along_m.partition_point(|m| *m < to_m);
+        let mut line = Vec::with_capacity(inside.len() + 2);
+        line.extend(self.at(from_m));
+        line.extend_from_slice(self.points.get(inside).unwrap_or_default());
+        line.extend(self.at(to_m));
+        line
+    }
+
     /// Builds `along_m` from the points.
     pub fn measure(points: &[World]) -> Vec<f32> {
         let mut total = 0.0;
