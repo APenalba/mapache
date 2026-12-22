@@ -138,7 +138,7 @@ fn main() {
             }
             while let Some(effect) = engine.next_effect() {
                 match effect {
-                    Effect::Speak { parts, .. } => {
+                    Effect::Speak(parts) => {
                         let text: String = parts
                             .iter()
                             .map(|(text, language)| match language {

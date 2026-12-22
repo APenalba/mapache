@@ -41,6 +41,8 @@ pub struct Trip {
 
 pub struct News {
     pub route: Option<Arc<Route>>,
+    /// The route goes along the same roads as before.
+    pub is_same: bool,
     pub saved_minutes: Option<u32>,
     pub log: String,
 }
@@ -139,6 +141,7 @@ impl Trip {
         self.is_waiting = false;
         let mut news = News {
             route: None,
+            is_same: false,
             saved_minutes: None,
             log: String::new(),
         };
@@ -184,6 +187,7 @@ impl Trip {
                     news.saved_minutes = Some(saved / 60);
                     fastest
                 } else {
+                    news.is_same = true;
                     same
                 }
             }

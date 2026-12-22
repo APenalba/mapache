@@ -238,6 +238,42 @@ fn close_turns_are_spoken_in_time_and_together() {
 }
 
 #[test]
+fn fresh_traffic_does_not_repeat_what_was_said() {
+    let points = path(&[(0.0, 0.0), (0.0, 800.0), (400.0, 800.0)]);
+    let turns = |along_m| {
+        [
+            (along_m, Turn::Right, ""),
+            (along_m + 400.0, Turn::Arrive, ""),
+        ]
+    };
+    let mut navigator = Navigator::new(Lang::Es);
+    navigator.set_route(&route(&points, &turns(800.0)));
+    let ride = ride(&points, TOWN, &[]);
+    let fixes = fixes(&ride, 4.0, &mut Noise::new(3));
+    let from_here = path(&[(0.0, 540.0), (0.0, 800.0), (400.0, 800.0)]);
+    let mut fresh = Some(route(&from_here, &turns(260.0)));
+    let mut said = Vec::new();
+    play(&mut navigator, &ride, &fixes, |navigator, moment, _| {
+        if let Some(fresh) = fresh.take_if(|_| moment.along_m > 560.0) {
+            navigator.renew_route(moment.time_ms, &fresh);
+            let guidance = navigator.guidance(moment.time_ms);
+            assert_eq!(guidance.route, Some(RouteState::OnRoute));
+        }
+        said.extend(navigator.next_announcement(moment.time_ms));
+    });
+    let texts: Vec<_> = said.iter().map(|said| said.text.as_str()).collect();
+    assert_eq!(
+        texts,
+        [
+            "En 300 metros, gira a la derecha",
+            "Ahora, a la derecha",
+            "En 300 metros, llegarás a tu destino",
+            "Has llegado"
+        ]
+    );
+}
+
+#[test]
 fn only_alerts_for_this_side_of_the_road_are_told_and_once() {
     let points = path(&[(0.0, 0.0), (6000.0, 0.0)]);
     let alerts = [

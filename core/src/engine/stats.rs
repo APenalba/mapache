@@ -23,6 +23,11 @@ impl Stats {
         self.sizes.clear();
     }
 
+    /// The dash accepted us, so nobody else has it.
+    pub fn greeted(&mut self) {
+        self.failures.clear();
+    }
+
     pub fn closed(&mut self, now_ms: u64, was_ready: bool) {
         self.bike_kmh = None;
         if was_ready {

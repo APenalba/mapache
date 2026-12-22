@@ -82,6 +82,29 @@ impl Tracker {
         self.choose_anchor();
     }
 
+    /// Goes on along another version of the route, if the bike is on both.
+    pub fn renew(&mut self, route: &Route) -> bool {
+        let renewed = self.on_route().and_then(|(old, along_m)| {
+            let line = Arc::new(Line::from_route(route)?);
+            let query = Query {
+                position: old.at(along_m),
+                sigma_m: 1.0,
+                course: None,
+                // It was asked for from about here.
+                expected: (0.0, 150.0),
+            };
+            let found = line.find(0.0, line.length_m(), &query)?;
+            (found.aside_m < 20.0).then_some((line, found.along_m))
+        });
+        let (Some((line, along_m)), Some((old, progress))) = (renewed, &mut self.progress) else {
+            return false;
+        };
+        progress.change_line(line.clone(), along_m);
+        *old = line;
+        self.choose_anchor();
+        true
+    }
+
     /// Takes a fix and the roads around it. The farther these reach, the farther
     /// [`Tracker::course`] sees without a route.
     pub fn on_fix(&mut self, fix: &Fix, roads: &[RoadSegment]) {

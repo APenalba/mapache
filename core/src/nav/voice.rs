@@ -32,6 +32,13 @@ impl Voice {
         self.arrived = false;
     }
 
+    /// The next manoeuvre has another index now.
+    pub fn renumber(&mut self, from: usize, to: usize) {
+        self.spoken = self
+            .spoken
+            .and_then(|(index, stage)| Some((to + index.checked_sub(from)?, stage)));
+    }
+
     /// The speaker went quiet. Without this the length of each sentence is guessed.
     pub fn finished(&mut self, now_ms: u64) {
         self.busy_until_ms = now_ms + (PAUSE_S * 500.0) as u64;

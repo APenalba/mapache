@@ -75,6 +75,11 @@ impl Progress {
         }
     }
 
+    pub fn change_line(&mut self, line: Arc<Line>, along_m: f64) {
+        (self.line, self.along_m) = (line, along_m);
+        self.elsewhere = None;
+    }
+
     pub fn on_fix(&mut self, seen: &Seen) {
         match self.state {
             RouteState::Joining => self.join(seen),

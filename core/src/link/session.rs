@@ -155,8 +155,12 @@ impl Session {
         self.outgoing.pop_front()
     }
 
+    pub fn is_shown(&self) -> bool {
+        self.ready && !self.hidden
+    }
+
     pub fn wants_picture(&mut self, now_ms: u64) -> bool {
-        self.ready && !self.hidden && self.pace.has_room(now_ms)
+        self.is_shown() && self.pace.has_room(now_ms)
     }
 
     /// Wraps a JPEG for the dash and counts it as sent. Header and picture have to go out in one
@@ -296,14 +300,18 @@ impl Session {
             (from_dash::SHOW, _) => match first {
                 Some(3) => Event::ListOpened(ListKind::Favourites),
                 Some(4) => Event::ListOpened(ListKind::Fuel),
-                _ => {
+                Some(1) | None if self.ready => {
                     (self.hidden, self.has_answered) = (false, false);
                     self.set_up();
                     Event::Shown
                 }
+                _ => Event::Unknown {
+                    command: frame.command,
+                    payload: frame.payload,
+                },
             },
             (from_dash::HIDE, _) => match first {
-                Some(3 | 4) => return,
+                Some(content) if content != 1 => return,
                 _ => {
                     self.hidden = true;
                     self.outgoing.clear();
@@ -354,7 +362,7 @@ impl Session {
     }
 
     fn when_ready(&mut self, send: impl FnOnce(&mut Self)) {
-        if self.ready && !self.hidden {
+        if self.is_shown() {
             send(self);
         }
     }

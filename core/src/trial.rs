@@ -271,8 +271,11 @@ impl Trial {
                 format!("{size} bytes, {in_flight} in flight: {per_second:.1}/s, {took_ms:.0} ms")
             }
             Step::Spinner => {
-                let best = self.best_in_flight(answer == Some(true));
-                self.findings.push(Finding::InFlight(best as u8));
+                // Without an answer, or without pictures to judge by, nothing is risked.
+                let best = self.best_in_flight(answer != Some(false));
+                if self.speeds.iter().any(|speed| speed.per_second > 0.0) {
+                    self.findings.push(Finding::InFlight(best as u8));
+                }
                 format!("spinner: {reply}; best with {best} in flight")
             }
             Step::Street => {
@@ -288,6 +291,8 @@ impl Trial {
                     self.findings.push(Finding::NativeTurns(Some(layout)));
                     self.steps
                         .retain(|other| !matches!(other, Step::Turn { layout: l } if *l > layout));
+                } else if self.steps.get(self.current + 1) == Some(&Step::Buttons) {
+                    self.findings.push(Finding::NativeTurns(None));
                 }
                 format!("native turn, layout {layout}: {reply}")
             }
@@ -410,7 +415,8 @@ mod tests {
             [
                 Finding::InFlight(2),
                 Finding::NativeStreet(true),
-                Finding::NativeLimit(false)
+                Finding::NativeLimit(false),
+                Finding::NativeTurns(None)
             ]
         );
         assert_eq!(trial.report().len(), trial.count());
