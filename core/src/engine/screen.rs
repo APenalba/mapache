@@ -14,7 +14,7 @@ const ZOOM_STEP: f64 = 1.35;
 const NEAR_TURN_M: f64 = 250.0;
 /// Further away, the turn after the next one only distracts.
 const THEN_WITHIN_M: f64 = 500.0;
-const BARE_NOTICE_MS: u64 = 15_000;
+const BARE_NOTICE_MS: u64 = 8_000;
 const MARKERS_WITHIN_M: f64 = 2500.0;
 
 /// Everything a picture needs, so that drawing it holds up nothing else.

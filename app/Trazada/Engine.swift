@@ -65,6 +65,7 @@ final class Engine {
         let setup = Setup(
             seed: Data((0..<32).map { _ in UInt8.random(in: .min ... .max) }),
             mapPath: Bundle.main.path(forResource: "luxembourg", ofType: "pack"),
+            mapFolder: Store.maps.path(percentEncoded: false),
             saved: Store.load("core.json"), language: language)
         #if DEBUG
             core = Demo.screen == nil ? Trazada(setup: setup) : DemoCore(setup: setup)
@@ -183,6 +184,31 @@ final class Engine {
         } else {
             go(toLink: values["q"] ?? "")
         }
+    }
+
+    // MARK: The map to download
+
+    func showRegions() {
+        core.showRegions()
+        work()
+    }
+
+    /// Looks at every file, so not on the main thread.
+    nonisolated func regions() async -> [Region] {
+        await core.regions()
+    }
+
+    var isDownloadStuck: Bool { core.isDownloadStuck(nowMs: Clock.nowMs) }
+
+    func download(region: Region) {
+        log("map", "download \(region.id), \(region.kept) of \(region.count) pieces are here")
+        core.downloadRegion(id: region.id)
+        work()
+    }
+
+    func remove(region: Region) {
+        log("map", "remove \(region.id)")
+        core.removeRegion(id: region.id)
     }
 
     func startTest() {

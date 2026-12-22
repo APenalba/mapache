@@ -78,6 +78,17 @@
         }
       }
     },
+    "Cancel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancelar"
+          }
+        }
+      }
+    },
     "Change" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -243,6 +254,39 @@
         }
       }
     },
+    "Download" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descargar"
+          }
+        }
+      }
+    },
+    "Downloaded" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descargada"
+          }
+        }
+      }
+    },
+    "Downloading the map of this area" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descargando el mapa de esta zona"
+          }
+        }
+      }
+    },
     "Drawn by the dash itself" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -353,6 +397,17 @@
         }
       }
     },
+    "Included" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Incluido"
+          }
+        }
+      }
+    },
     "It draws the map around you while the phone is locked in your pocket. When the motorcycle goes off, so does the GPS." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -441,6 +496,17 @@
         }
       }
     },
+    "Luxembourg and 80 km around" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Luxemburgo y 80 km alrededor"
+          }
+        }
+      }
+    },
     "Map colours" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -459,6 +525,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Datos del mapa: © colaboradores de OpenStreetMap"
+          }
+        }
+      }
+    },
+    "Maps" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mapas"
           }
         }
       }
@@ -525,6 +602,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sin respuesta"
+          }
+        }
+      }
+    },
+    "No connection. It goes on when there is one." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin conexión. Sigue cuando la haya."
           }
         }
       }
@@ -980,6 +1068,17 @@
         }
       }
     },
+    "The map has no speed limits or fixed cameras here" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aquí el mapa no tiene límites ni radares fijos"
+          }
+        }
+      }
+    },
     "The map is on the dash" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -998,6 +1097,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Después, pulsa Cambiar a Permitir siempre"
+          }
+        }
+      }
+    },
+    "There is no map of this area yet. It needs a connection." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aún no hay mapa de esta zona. Hace falta conexión."
           }
         }
       }
@@ -1108,6 +1218,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "¿A dónde vamos?"
+          }
+        }
+      }
+    },
+    "With the map come the speed limits and the fixed cameras. Trazada downloads by itself what is around you and along your route. Download a region here to have it without a connection." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Con el mapa vienen los límites de velocidad y los radares fijos. Trazada descarga sola lo que hay a tu alrededor y en tu ruta. Descarga aquí una región para tenerla sin conexión."
           }
         }
       }

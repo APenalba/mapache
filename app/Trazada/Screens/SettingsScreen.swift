@@ -19,6 +19,9 @@ struct SettingsScreen: View {
                         Text("Night").tag(Appearance.night)
                     }
                 }
+                Section {
+                    NavigationLink("Maps") { MapsScreen() }
+                }
                 Section("Avoid") {
                     Toggle("Tolls", isOn: $engine.options.avoidTolls)
                     Toggle("Motorways", isOn: $engine.options.avoidMotorways)
