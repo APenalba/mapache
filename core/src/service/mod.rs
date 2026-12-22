@@ -6,6 +6,7 @@
 mod bend;
 mod google;
 mod photon;
+pub mod shared;
 mod turns;
 mod valhalla;
 
