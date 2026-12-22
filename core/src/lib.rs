@@ -2,6 +2,7 @@
 
 pub mod alert;
 pub mod draw;
+pub mod engine;
 pub mod geo;
 pub mod http;
 pub mod jpeg;

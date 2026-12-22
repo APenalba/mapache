@@ -1,0 +1,653 @@
+//! Joins everything: what comes from the dash, the GPS and the network goes in, and what to send,
+//! ask and say comes out.
+
+mod painter;
+mod screen;
+mod search;
+mod stats;
+mod sun;
+mod trip;
+
+use std::collections::{HashMap, VecDeque};
+
+use crate::alert::{Alert, AlertKind};
+use crate::geo::{Fix, LatLon};
+use crate::http::{Request, Response};
+use crate::lang::Lang;
+use crate::link::{Event, ListKind, Session};
+use crate::map::{Atlas, CellId, Pack};
+use crate::nav::{Navigator, Pose, roads_near};
+use crate::route::{Avoid, Place};
+use crate::service::shared::{self, Shared};
+use crate::trial::{Finding, Trial};
+use crate::waze::Waze;
+
+pub use painter::Painter;
+pub use screen::Scene;
+use search::Search;
+pub use search::SearchState;
+use stats::Stats;
+pub use trip::{Trip, TripState};
+
+/// Alerts farther than this do not matter yet.
+const ALERTS_WITHIN_M: f64 = 20_000.0;
+/// Without a fix for this long, the position is not worth much.
+const FIX_LOST_MS: u64 = 4000;
+/// Short links lead to another link and that one to the place. More hops are a loop.
+const MAX_HOPS: u8 = 4;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Appearance {
+    Automatic,
+    Day,
+    Night,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Options {
+    pub speak: bool,
+    pub appearance: Appearance,
+    pub avoid: Avoid,
+    pub waze: bool,
+    pub native_street: bool,
+    pub native_limit: bool,
+    /// The layout of the dash's own turn message, once the rider has seen it work.
+    pub native_turns: Option<u8>,
+    pub pictures_in_flight: usize,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            speak: true,
+            appearance: Appearance::Automatic,
+            avoid: Avoid::default(),
+            waze: true,
+            native_street: true,
+            native_limit: true,
+            native_turns: None,
+            pictures_in_flight: 2,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct SavedPlaces {
+    pub home: Option<Place>,
+    pub work: Option<Place>,
+    pub favourites: Vec<Place>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Effect {
+    Speak {
+        text: String,
+        urgent: bool,
+    },
+    Chime,
+    Save(Vec<u8>),
+    Remember(Place),
+    /// The guided test found better options.
+    Adopt(Options),
+    Log(String),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DashState {
+    Absent,
+    Connecting,
+    Waiting,
+    Showing,
+    Contested,
+}
+
+/// What a request in flight is for.
+enum Purpose {
+    Trip,
+    Search,
+    Link { hops: u8 },
+    Waze,
+    Map(Option<CellId>),
+}
+
+pub struct Call {
+    pub id: u32,
+    pub request: Request,
+    pub follow_redirects: bool,
+}
+
+pub struct Engine {
+    lang: Lang,
+    options: Options,
+    places: SavedPlaces,
+    session: Option<Session>,
+    stats: Stats,
+    navigator: Navigator,
+    fix: Option<Fix>,
+    /// Seconds since 1970 when the clock of `now_ms` started, and the local offset from UTC.
+    clock: Option<(i64, i32)>,
+    atlas: Atlas,
+    waze: Waze,
+    waze_account: Option<Vec<u8>>,
+    alerts: Vec<Alert>,
+    /// Where and with which reports `alerts` was put together.
+    alerts_from: Option<(LatLon, u64, bool)>,
+    trip: Option<Trip>,
+    search: Search,
+    link: Option<(Request, u8)>,
+    calls: HashMap<u32, Purpose>,
+    last_call: u32,
+    trial: Option<Trial>,
+    view: screen::View,
+    speaking_until_ms: u64,
+    effects: VecDeque<Effect>,
+}
+
+impl Engine {
+    pub fn new(seed: [u8; 16], lang: Lang, map: Option<Pack>, saved: Option<&[u8]>) -> Self {
+        Self {
+            lang,
+            options: Options::default(),
+            places: SavedPlaces::default(),
+            session: None,
+            stats: Stats::default(),
+            navigator: Navigator::new(lang),
+            fix: None,
+            clock: None,
+            atlas: Atlas::new(map),
+            waze: Waze::new(seed, saved),
+            waze_account: saved.map(Into::into),
+            alerts: vec![],
+            alerts_from: None,
+            trip: None,
+            search: Search::default(),
+            link: None,
+            calls: HashMap::new(),
+            last_call: 0,
+            trial: None,
+            view: screen::View::default(),
+            speaking_until_ms: 0,
+            effects: VecDeque::new(),
+        }
+    }
+
+    pub fn set_options(&mut self, options: Options) {
+        if options.avoid != self.options.avoid
+            && let Some(trip) = &mut self.trip
+        {
+            trip.ask_again();
+        }
+        self.options = options;
+    }
+
+    pub fn set_places(&mut self, places: SavedPlaces) {
+        self.places = places;
+    }
+
+    pub fn next_effect(&mut self) -> Option<Effect> {
+        self.effects.pop_front()
+    }
+
+    fn log(&mut self, line: impl Into<String>) {
+        self.effects.push_back(Effect::Log(line.into()));
+    }
+
+    // The dash
+
+    pub fn dash_opened(&mut self, now_ms: u64) {
+        self.session = Some(Session::new(now_ms));
+        self.stats.opened(now_ms);
+        self.log("dash: link opened");
+    }
+
+    /// Also when it could not be opened at all.
+    pub fn dash_closed(&mut self, now_ms: u64) {
+        let was_ready = self
+            .session
+            .take()
+            .is_some_and(|session| session.is_ready());
+        self.stats.closed(now_ms, was_ready);
+        self.trial = None;
+        self.log(format!("dash: link closed, greeted: {was_ready}"));
+    }
+
+    pub fn dash_received(&mut self, now_ms: u64, bytes: &[u8]) {
+        let Some(session) = &mut self.session else {
+            return;
+        };
+        session.receive(now_ms, bytes);
+        let events: Vec<_> = std::iter::from_fn(|| session.next_event()).collect();
+        for event in events {
+            self.handle(now_ms, event);
+        }
+    }
+
+    pub fn dash_is_dead(&self, now_ms: u64) -> bool {
+        let session = self.session.as_ref();
+        session.is_some_and(|session| session.is_dead(now_ms))
+    }
+
+    pub fn dash_state(&self, now_ms: u64) -> DashState {
+        match &self.session {
+            _ if self.stats.is_contested(now_ms) => DashState::Contested,
+            None => DashState::Absent,
+            Some(session) if !session.is_ready() => DashState::Connecting,
+            Some(session) if session.is_hidden() || !self.stats.is_shown(now_ms) => {
+                DashState::Waiting
+            }
+            Some(_) => DashState::Showing,
+        }
+    }
+
+    fn handle(&mut self, now_ms: u64, event: Event) {
+        match event {
+            Event::PictureShown { took_ms } => {
+                self.stats.picture_shown(now_ms, took_ms);
+                if let Some(trial) = &mut self.trial {
+                    trial.picture_shown(now_ms, took_ms);
+                }
+                return;
+            }
+            Event::BikeSpeed { kmh } => {
+                self.stats.bike_kmh = Some(kmh);
+                return self.navigator.on_bike_speed(now_ms, kmh);
+            }
+            _ => self.log(format!("dash: {event:?}")),
+        }
+        match event {
+            Event::ZoomIn | Event::ZoomOut => {
+                let closer = event == Event::ZoomIn;
+                match &mut self.trial {
+                    Some(trial) => trial.zoomed(now_ms, closer),
+                    None => self.view.zoom(if closer { 1 } else { -1 }),
+                }
+            }
+            Event::GoHome => self.go_to_saved(now_ms, self.places.home.clone()),
+            Event::GoWork => self.go_to_saved(now_ms, self.places.work.clone()),
+            Event::StopRoute => self.stop(),
+            Event::ListOpened(list) => {
+                if let Some(trial) = &mut self.trial {
+                    trial.list_opened();
+                }
+                self.show_list(list);
+            }
+            Event::ListChoice { index, .. } => {
+                self.go_to_saved(now_ms, self.places.favourites.get(index).cloned());
+            }
+            _ => {}
+        }
+    }
+
+    fn show_list(&mut self, list: ListKind) {
+        let Some(session) = &mut self.session else {
+            return;
+        };
+        let here = self.fix.map(|fix| fix.position);
+        let entries = self.places.favourites.iter().map(|place| {
+            let distance = here.map_or(0.0, |here| here.distance_to(place.position));
+            (place.name.as_str(), (distance / 1000.0) as f32)
+        });
+        match list {
+            ListKind::Favourites => session.show_list(list, entries),
+            ListKind::Fuel => session.show_list(list, []),
+        }
+    }
+
+    /// The next message for the dash other than a picture.
+    pub fn next_message(&mut self) -> Option<Vec<u8>> {
+        self.session.as_mut()?.next_message()
+    }
+
+    /// What to draw next, when the dash has room for another picture.
+    pub fn next_scene(&mut self, now_ms: u64) -> Option<Scene> {
+        let in_flight = self.trial_in_flight();
+        let session = self.session.as_mut()?;
+        session.pace.window = in_flight.unwrap_or(self.options.pictures_in_flight);
+        if !session.wants_picture(now_ms) {
+            return None;
+        }
+        let target = session.pace.target_size();
+        Some(self.scene(now_ms, target))
+    }
+
+    /// What the dash would show, for the phone's own screen.
+    pub fn preview_scene(&mut self, now_ms: u64) -> Scene {
+        self.scene(now_ms, 0)
+    }
+
+    /// Wraps a picture that was drawn for [`Engine::next_scene`].
+    pub fn picture(&mut self, now_ms: u64, jpeg: &[u8]) -> Option<Vec<u8>> {
+        let session = self.session.as_mut()?;
+        self.stats.picture_sent(jpeg.len());
+        Some(session.picture(now_ms, jpeg))
+    }
+
+    // The world
+
+    pub fn located(&mut self, fix: Fix, unix_s: i64, utc_offset_s: i32) {
+        self.clock = Some((unix_s - (fix.time_ms / 1000) as i64, utc_offset_s));
+        self.fix = Some(fix);
+        let cells = self.atlas.around(fix.position);
+        let roads = roads_near(
+            cells.iter().map(|cell| &**cell),
+            fix.position.to_world(),
+            400.0,
+        );
+        self.navigator.on_fix(&fix, &roads);
+    }
+
+    /// Call it about once a second and after every answer, until it returns `None`.
+    pub fn next_call(&mut self, now_ms: u64) -> Option<Call> {
+        self.tick(now_ms);
+        let (purpose, request) = self.next_request(now_ms)?;
+        self.last_call = self.last_call.wrapping_add(1);
+        let follow_redirects = !matches!(purpose, Purpose::Link { .. });
+        self.calls.insert(self.last_call, purpose);
+        Some(Call {
+            id: self.last_call,
+            request,
+            follow_redirects,
+        })
+    }
+
+    fn next_request(&mut self, now_ms: u64) -> Option<(Purpose, Request)> {
+        if let Some((request, hops)) = self.link.take() {
+            return Some((Purpose::Link { hops }, request));
+        }
+        let near = self.fix.map(|fix| fix.position);
+        if let Some(request) = self.search.poll(now_ms, near, self.lang) {
+            return Some((Purpose::Search, request));
+        }
+        let fix = self.fix?;
+        if let Some(trip) = &mut self.trip {
+            let state = self.navigator.guidance(now_ms).route;
+            if let Some(request) = trip.poll(now_ms, &fix, state, self.options.avoid, self.lang) {
+                return Some((Purpose::Trip, request));
+            }
+        }
+        if let Some((cell, request)) = self.atlas.poll(now_ms) {
+            return Some((Purpose::Map(cell), request));
+        }
+        let is_riding = self.session.is_some() || self.trip.is_some();
+        if self.options.waze
+            && is_riding
+            && let Some(request) = self.waze.poll(now_ms, &fix)
+        {
+            return Some((Purpose::Waze, request));
+        }
+        None
+    }
+
+    pub fn answered(&mut self, now_ms: u64, id: u32, response: &Response) {
+        let Some(purpose) = self.calls.remove(&id) else {
+            return;
+        };
+        match purpose {
+            Purpose::Trip => self.trip_answered(now_ms, response),
+            Purpose::Search => {
+                self.search.answered(now_ms, response);
+                if let Some(place) = self.search.take_destination() {
+                    self.go(now_ms, place);
+                }
+            }
+            Purpose::Link { hops } => self.link_answered(now_ms, hops, response),
+            Purpose::Map(cell) => self.atlas.answered(now_ms, cell, response),
+            Purpose::Waze => {
+                self.waze.on_response(now_ms, response);
+                let account = self.waze.saved_account();
+                if account.is_some() && account != self.waze_account {
+                    self.waze_account.clone_from(&account);
+                    self.effects.extend(account.map(Effect::Save));
+                }
+                let count = self.waze.alerts().len();
+                let line = format!("waze: {count} alerts, {:?}", self.waze.status());
+                self.log(line);
+            }
+        }
+    }
+
+    fn trip_answered(&mut self, now_ms: u64, response: &Response) {
+        let (Some(trip), Some(fix)) = (&mut self.trip, self.fix) else {
+            return;
+        };
+        let along_m = self.navigator.guidance(now_ms).outlook;
+        let remaining_m = along_m.map(|outlook| outlook.remaining_m as f32);
+        let news = trip.answered(now_ms, &fix, remaining_m, response);
+        if let Some(route) = &news.route {
+            self.navigator.set_route(route);
+        }
+        self.log(news.log);
+        if let Some(minutes) = news.saved_minutes {
+            let text = self.lang.pick(
+                format!("Faster route, you save {minutes} minutes"),
+                format!("Hay una ruta más rápida, ahorras {minutes} minutos"),
+            );
+            self.say(now_ms, text, false);
+        }
+    }
+
+    fn tick(&mut self, now_ms: u64) {
+        self.collect_alerts();
+        self.run_trial(now_ms);
+        if self.navigator.pose(now_ms).is_some() {
+            if self.navigator.take_chime() {
+                self.effects.push_back(Effect::Chime);
+            }
+            if now_ms >= self.speaking_until_ms {
+                if self.speaking_until_ms > 0 {
+                    self.navigator.announcement_finished(self.speaking_until_ms);
+                    self.speaking_until_ms = 0;
+                }
+                if let Some(said) = self.navigator.next_announcement(now_ms) {
+                    self.say(now_ms, said.text, true);
+                }
+            }
+        }
+        if self.navigator.guidance(now_ms).route == Some(crate::nav::RouteState::Arrived)
+            && self.trip.as_mut().is_some_and(|trip| trip.arrived(now_ms))
+        {
+            self.stop();
+        }
+        if let Some(line) = self.stats.report(now_ms) {
+            let session = self.session.as_ref();
+            let (lost, damaged) = session.map_or((0, 0), |s| (s.pace.lost, s.damaged_frames()));
+            let age_ms = self.fix.map_or(0, |fix| now_ms.saturating_sub(fix.time_ms));
+            self.log(format!(
+                "{line}, lost {lost}, damaged {damaged}, fix {age_ms} ms old"
+            ));
+        }
+    }
+
+    fn say(&mut self, now_ms: u64, text: String, urgent: bool) {
+        // Close enough for spacing announcements: some 14 characters a second.
+        self.speaking_until_ms = now_ms + 600 + text.chars().count() as u64 * 70;
+        if self.options.speak {
+            self.effects.push_back(Effect::Speak { text, urgent });
+        }
+    }
+
+    /// Fixed cameras and reports near the rider, put together again when either changes.
+    fn collect_alerts(&mut self) {
+        let Some(fix) = self.fix else {
+            return;
+        };
+        let (revision, has_route) = (self.waze.revision(), self.trip.is_some());
+        if self.alerts_from.is_some_and(|(place, seen, route)| {
+            (seen, route) == (revision, has_route) && place.distance_to(fix.position) < 3000.0
+        }) {
+            return;
+        }
+        self.alerts_from = Some((fix.position, revision, has_route));
+        let here = fix.position.to_world();
+        // Old closures of side streets stay in Waze for years. On a route they mean something.
+        let reports = self.waze.alerts().iter();
+        let reports = reports.filter(|alert| has_route || alert.kind != AlertKind::RoadClosed);
+        self.alerts = self
+            .atlas
+            .cameras()
+            .iter()
+            .chain(reports)
+            .filter(|alert| alert.position.distance_to(here) < ALERTS_WITHIN_M)
+            .cloned()
+            .collect();
+        self.navigator.set_alerts(&self.alerts);
+    }
+
+    // The rider
+
+    pub fn search(&mut self, text: &str) {
+        self.search.type_text(text);
+    }
+
+    pub fn search_state(&self) -> SearchState<'_> {
+        self.search.state()
+    }
+
+    pub fn go(&mut self, now_ms: u64, place: Place) {
+        self.log("trip: new destination");
+        self.navigator.clear_route();
+        self.effects.push_back(Effect::Remember(place.clone()));
+        self.trip = Some(Trip::new(now_ms, place));
+    }
+
+    fn go_to_saved(&mut self, now_ms: u64, place: Option<Place>) {
+        if let Some(place) = place {
+            self.go(now_ms, place);
+        }
+    }
+
+    /// Whether the text has a place in it. It may take a moment to find out where.
+    pub fn go_to_link(&mut self, now_ms: u64, text: &str) -> bool {
+        match shared::read(text) {
+            Some(found) => {
+                self.follow_link(now_ms, 0, found);
+                true
+            }
+            None => false,
+        }
+    }
+
+    fn link_answered(&mut self, now_ms: u64, hops: u8, response: &Response) {
+        match shared::expanded(response) {
+            Ok(found) => self.follow_link(now_ms, hops + 1, found),
+            Err(failure) => self.log(format!("link: {failure:?}")),
+        }
+    }
+
+    fn follow_link(&mut self, now_ms: u64, hops: u8, found: Shared) {
+        match found {
+            Shared::Place(place) => self.go(now_ms, place),
+            Shared::Search { text, .. } => self.search.go_to_first(&text),
+            Shared::Expand(request) if hops < MAX_HOPS => self.link = Some((request, hops)),
+            Shared::Expand(_) => self.log("link: too many hops"),
+        }
+    }
+
+    pub fn choose_route(&mut self, index: usize) {
+        if let Some(route) = self.trip.as_mut().and_then(|trip| trip.choose(index)) {
+            self.navigator.set_route(&route);
+        }
+    }
+
+    pub fn stop(&mut self) {
+        self.trip = None;
+        self.navigator.clear_route();
+        self.log("trip: stopped");
+    }
+
+    pub fn zoom(&mut self, steps: i8) {
+        self.view.zoom(steps.into());
+    }
+
+    pub fn trip(&self) -> Option<&Trip> {
+        self.trip.as_ref()
+    }
+
+    pub fn navigator(&self) -> &Navigator {
+        &self.navigator
+    }
+
+    pub fn waze_status(&self) -> Option<&crate::waze::Status> {
+        self.options.waze.then(|| self.waze.status())
+    }
+
+    pub fn has_position(&self, now_ms: u64) -> bool {
+        self.fix
+            .is_some_and(|fix| now_ms.saturating_sub(fix.time_ms) < FIX_LOST_MS)
+    }
+
+    pub fn bike_kmh(&self) -> Option<f32> {
+        self.stats.bike_kmh
+    }
+
+    pub fn pictures_per_second(&self, now_ms: u64) -> f32 {
+        self.stats.pictures_per_second(now_ms)
+    }
+
+    pub fn picture_bytes(&self) -> usize {
+        self.stats.picture_bytes()
+    }
+
+    pub fn lang(&self) -> Lang {
+        self.lang
+    }
+
+    /// Seconds since 1970 at `now_ms`.
+    pub fn unix_s(&self, now_ms: u64) -> Option<i64> {
+        Some(self.clock?.0 + (now_ms / 1000) as i64)
+    }
+
+    // The guided test
+
+    pub fn start_trial(&mut self, now_ms: u64) {
+        self.trial = Some(Trial::new(now_ms, self.lang));
+    }
+
+    pub fn trial(&self) -> Option<&Trial> {
+        self.trial.as_ref()
+    }
+
+    pub fn answer_trial(&mut self, now_ms: u64, yes: bool) {
+        if let Some(trial) = &mut self.trial {
+            trial.answer(now_ms, yes);
+        }
+    }
+
+    pub fn stop_trial(&mut self) {
+        self.trial = None;
+    }
+
+    fn trial_in_flight(&self) -> Option<usize> {
+        let trial = self.trial.as_ref().filter(|trial| !trial.is_over())?;
+        Some(trial.setup().in_flight)
+    }
+
+    fn run_trial(&mut self, now_ms: u64) {
+        let Some(trial) = &mut self.trial else {
+            return;
+        };
+        let before = trial.report().len();
+        trial.tick(now_ms);
+        let findings = trial.take_findings();
+        let lines: Vec<_> = trial.report()[before.min(self.stats.trial_lines)..].to_vec();
+        self.stats.trial_lines = trial.report().len();
+        for line in lines {
+            self.log(format!("test: {line}"));
+        }
+        for finding in &findings {
+            match *finding {
+                Finding::NativeStreet(works) => self.options.native_street = works,
+                Finding::NativeLimit(works) => self.options.native_limit = works,
+                Finding::NativeTurns(layout) => self.options.native_turns = layout,
+                Finding::InFlight(count) => self.options.pictures_in_flight = count.into(),
+            }
+        }
+        if !findings.is_empty() {
+            self.effects.push_back(Effect::Adopt(self.options.clone()));
+        }
+    }
+
+    fn pose(&mut self, now_ms: u64) -> Option<Pose> {
+        self.navigator.pose(now_ms)
+    }
+}
