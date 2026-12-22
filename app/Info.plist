@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+		<string>external-accessory</string>
+		<string>location</string>
+	</array>
+	<key>UISupportedExternalAccessoryProtocols</key>
+	<array>
+		<string>com.garmin.navilite.data</string>
+	</array>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Trazada draws the map around you on the dash, also with the phone locked in your pocket.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Trazada draws the map around you on the dash.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Trazada talks to the dash of your motorcycle.</string>
+</dict>
+</plist>

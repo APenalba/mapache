@@ -1,0 +1,5 @@
+/target
+/app/Generated
+/app/build
+xcuserdata/
+.DS_Store

@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Builds the Rust core for iPhone and simulator, with its Swift bindings, into app/Generated.
+# A static library needs no Apple linker, so this runs on Linux as well as on a Mac.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+out=app/Generated
+rm -rf "$out"
+mkdir -p "$out/iphoneos" "$out/iphonesimulator"
+
+for pair in aarch64-apple-ios:iphoneos aarch64-apple-ios-sim:iphonesimulator; do
+  target=${pair%%:*}
+  cargo rustc -p trazada-ffi --lib --release --target "$target" --crate-type staticlib
+  cp "target/$target/release/libtrazada_ffi.a" "$out/${pair##*:}/"
+done
+
+cargo build -p trazada-ffi --features bindgen
+library=target/debug/libtrazada_ffi.so
+[ -f "$library" ] || library=${library%.so}.dylib
+bindgen=target/debug/uniffi-bindgen
+"$bindgen" --swift-sources "$library" "$out"
+"$bindgen" --headers "$library" "$out"
+"$bindgen" --modulemap --module-name trazada_ffiFFI --modulemap-filename module.modulemap "$library" "$out"

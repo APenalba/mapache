@@ -1,0 +1,22 @@
+[package]
+name = "trazada-ffi"
+description = "Swift bindings for trazada-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "trazada_ffi"
+crate-type = ["cdylib", "staticlib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bindgen.rs"
+required-features = ["bindgen"]
+
+[features]
+bindgen = ["uniffi/cli"]
+
+[dependencies]
+trazada-core = { path = "../core" }
+uniffi = "0.33"
