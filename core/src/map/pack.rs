@@ -142,7 +142,8 @@ impl Pack {
         &self.attribution
     }
 
-    /// Fixed cameras, also those of the countries around the map.
+    /// Fixed cameras, also those of the countries around the map. The id of a section's end is
+    /// that of its start plus one; some French sections have only a start.
     pub fn cameras(&self) -> &[Alert] {
         &self.cameras
     }

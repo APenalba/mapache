@@ -241,3 +241,132 @@ fn camera(camera: &Alert) -> Vec<u8> {
     });
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::build::{Area, Place, Road, drafts};
+    use trazada_core::{
+        geo::LatLon,
+        map::{AreaKind, Cell, CellId, Level, Pack, PlaceKind, RoadClass},
+    };
+
+    /// A road across four cells, over a lake that covers the corner where they meet.
+    fn file() -> (Vec<u8>, CellId, Vec<World>) {
+        let middle = CellId::at(Level::Detail, LatLon::new(49.6, 6.1).to_world());
+        let meeting = middle.origin();
+        let line = [
+            (-1500.0, -700.0),
+            (-3.0, -20.0),
+            (240.0, 90.0),
+            (900.0, 1000.0),
+        ];
+        let line = line.map(|(east, south)| meeting.moved_by(east, south));
+        let around = [
+            (-400.0, -300.0),
+            (500.0, -300.0),
+            (500.0, 200.0),
+            (-400.0, 300.0),
+        ];
+        let roads = [Road {
+            style: Style {
+                class: RoadClass::Primary,
+                link: false,
+                oneway: false,
+                tunnel: false,
+                bridge: true,
+                roundabout: false,
+                limits: [(90, false), (255, true)],
+            },
+            label: ("Rue de la Gare".into(), "N 7".into()),
+            nodes: line.iter().copied().enumerate().collect(),
+        }];
+        let areas = [Area {
+            kind: AreaKind::Water,
+            rings: vec![
+                around
+                    .map(|(east, south)| meeting.moved_by(east, south))
+                    .to_vec(),
+            ],
+        }];
+        let places = [Place {
+            position: meeting.moved_by(50.0, 50.0),
+            kind: PlaceKind::Village,
+            population: 1000,
+            name: "Käerch".into(),
+        }];
+        let levels = [Level::Detail, Level::Overview].map(|level| {
+            let id = CellId::at(level, meeting);
+            let bounds = [(id.x - 1, id.y - 1), (id.x + 1, id.y + 1)];
+            (drafts(level, bounds, &roads, &areas, &places), bounds)
+        });
+        let file = pack(Contents {
+            build_date: 20260101,
+            north_west: line[0],
+            south_east: line[3],
+            attribution: "© nobody",
+            cameras: &[],
+            levels,
+        });
+        (file, middle, line.to_vec())
+    }
+
+    fn cells(pack: &Pack, middle: CellId) -> Vec<Cell> {
+        let corners = [(1, 1), (0, 1), (1, 0), (0, 0)];
+        let ids = corners.map(|(x, y)| CellId {
+            level: Level::Detail,
+            x: middle.x - x,
+            y: middle.y - y,
+        });
+        ids.into_iter().filter_map(|id| pack.cell(id)).collect()
+    }
+
+    #[test]
+    fn roads_that_cross_cells_join_up() {
+        let (file, middle, line) = file();
+        let cells = cells(&Pack::open(file).unwrap(), middle);
+        assert_eq!(cells.len(), 4);
+        let mut pieces = Vec::new();
+        for cell in &cells {
+            for road in &cell.roads {
+                assert_eq!(road.name.as_deref(), Some("Rue de la Gare"));
+                assert_eq!(road.limits[0].unwrap().kmh, Some(90));
+                assert!(road.limits[1].is_some_and(|l| l.kmh.is_none() && l.assumed));
+                pieces.push(cell.line(road).to_vec());
+            }
+        }
+        pieces.sort_by_key(|piece| piece[0].x);
+        assert!(pieces.len() >= 3);
+        for pair in pieces.windows(2) {
+            assert_eq!(pair[0].last(), pair[1].first());
+        }
+        let ends = [pieces[0][0], *pieces[pieces.len() - 1].last().unwrap()];
+        assert!(ends[0].distance_to(line[0]) < 0.5 && ends[1].distance_to(line[3]) < 0.5);
+
+        assert!(cells.iter().all(|cell| cell.areas.len() == 1));
+        assert_eq!(&*cells[3].places[0].name, "Käerch");
+    }
+
+    #[test]
+    fn a_damaged_file_is_refused_or_read_but_never_panics() {
+        let (file, middle, _) = file();
+        for length in 0..file.len() {
+            if let Some(pack) = Pack::open(file[..length].to_vec()) {
+                cells(&pack, middle);
+            }
+        }
+        for at in 0..file.len() {
+            for value in [0, 1, 0x7f, 0x80, 0xff] {
+                let mut damaged = file.clone();
+                damaged[at] = value;
+                if let Some(pack) = Pack::open(damaged) {
+                    for cell in cells(&pack, middle) {
+                        cell.roads
+                            .iter()
+                            .for_each(|road| assert!(cell.line(road).len() <= cell.points.len()));
+                    }
+                }
+            }
+        }
+    }
+}

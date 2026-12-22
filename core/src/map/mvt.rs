@@ -442,8 +442,8 @@ mod tests {
         let cell = decode(ID, &tile).unwrap();
         let origin = ID.origin();
         let at = |x: u32, y: u32| World {
-            x: origin.x + (x * 8 << 6),
-            y: origin.y + (y * 8 << 6),
+            x: origin.x + ((x * 8) << 6),
+            y: origin.y + ((y * 8) << 6),
         };
         assert_eq!(cell.line(&cell.roads[0]), [at(0, 10), at(256, 10)]);
         for end in 0..tile.len() {

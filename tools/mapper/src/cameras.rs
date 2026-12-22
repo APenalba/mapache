@@ -148,6 +148,48 @@ fn controlled(osm: &Osm, control: &Control) -> Vec<Alert> {
 /// One list without repeated cameras. An official one takes the place, which volunteers measure
 /// better, and whatever else it lacks from the nearest one on OpenStreetMap.
 pub fn merge(official: Vec<Alert>, volunteers: Vec<Alert>) -> Vec<Alert> {
+    let (official_sections, official) = split_sections(official);
+    let (sections, volunteers) = split_sections(volunteers);
+    let mut merged = merge_cameras(official, volunteers);
+    merged.extend(merge_sections(official_sections, sections));
+    merged
+}
+
+fn split_sections(cameras: Vec<Alert>) -> (Vec<Alert>, Vec<Alert>) {
+    let is_end = |kind| matches!(kind, AlertKind::SectionStart | AlertKind::SectionEnd);
+    cameras.into_iter().partition(|camera| is_end(camera.kind))
+}
+
+/// Sections stay whole: both ends come from the same list. The French one only has a point for
+/// each, so it gives way to any section with two ends.
+fn merge_sections(official: Vec<Alert>, volunteers: Vec<Alert>) -> Vec<Alert> {
+    const SAME_M: f64 = 500.0;
+    let same = |a: &Alert, b: &Alert| {
+        let opposite = a.heading_deg.zip(b.heading_deg).is_some_and(opposite);
+        !opposite && a.position.distance_to(b.position) < SAME_M
+    };
+    let (points, whole): (Vec<Alert>, Vec<Alert>) = official
+        .into_iter()
+        .partition(|end| end.heading_deg.is_none());
+    let repeated: HashSet<u64> = volunteers
+        .iter()
+        .filter(|end| {
+            whole
+                .iter()
+                .any(|other| other.kind == end.kind && same(end, other))
+        })
+        .map(|end| end.id & !1)
+        .collect();
+    let mut sections = whole;
+    let volunteers = volunteers.into_iter();
+    sections.extend(volunteers.filter(|end| !repeated.contains(&(end.id & !1))));
+    let alone = |point: &Alert| !sections.iter().any(|end| same(point, end));
+    let alone: Vec<Alert> = points.into_iter().filter(alone).collect();
+    sections.extend(alone);
+    sections
+}
+
+fn merge_cameras(official: Vec<Alert>, volunteers: Vec<Alert>) -> Vec<Alert> {
     const SAME_M: f64 = 150.0;
     const REPEATED_M: f64 = 60.0;
     let mut pairs = Vec::new();
@@ -267,4 +309,53 @@ fn distance_to(position: World, [a, b]: [World; 2]) -> f64 {
     let ((px, py), (bx, by)) = (position.offset_from(a), b.offset_from(a));
     let along = ((px * bx + py * by) / (bx * bx + by * by)).clamp(0.0, 1.0);
     (px - along * bx).hypot(py - along * by)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_camera_in_two_lists_is_one_camera() {
+        let centre = LatLon::new(49.6, 6.1).to_world();
+        let kind = AlertKind::SpeedCamera;
+        let official = |east: f64| Alert {
+            limit_kmh: Some(90),
+            ..alert(Source::France, 1, kind, centre.moved_by(east, 0.0))
+        };
+        let volunteer = |id, east: f64, heading| Alert {
+            heading_deg: heading,
+            ..alert(Source::Node, id, kind, centre.moved_by(east, 0.0))
+        };
+        let merged = merge(
+            vec![official(0.0)],
+            vec![
+                volunteer(1, 80.0, Some(10.0)),
+                // The same one again, the one for the other direction, and a different one.
+                volunteer(2, 95.0, None),
+                volunteer(3, 100.0, Some(190.0)),
+                volunteer(4, 400.0, None),
+            ],
+        );
+        let ids: Vec<u64> = merged.iter().map(|camera| camera.id & 0xff).collect();
+        assert_eq!(ids, [1, 3, 4]);
+        assert_eq!(merged[0].position, volunteer(1, 80.0, None).position);
+        assert_eq!(merged[0].heading_deg, Some(10.0));
+        assert_eq!(merged[0].limit_kmh, Some(90));
+    }
+
+    #[test]
+    fn a_section_keeps_both_ends_of_one_list() {
+        let start = LatLon::new(49.6, 6.1).to_world();
+        let end = start.moved_by(3000.0, 0.0);
+        let french = alert(Source::France, 8, AlertKind::SectionStart, end);
+        let known = section(Source::Relation, 5, start, end);
+        let merged = merge(vec![french.clone()], known.to_vec());
+        assert_eq!(merged, known);
+
+        let official = section(Source::Luxembourg, 6, start.moved_by(300.0, 0.0), end);
+        let back = section(Source::Luxembourg, 7, end, start);
+        let official = [official, back].concat();
+        assert_eq!(merge(official.clone(), known.to_vec()), official);
+    }
 }
