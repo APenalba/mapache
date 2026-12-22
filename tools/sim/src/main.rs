@@ -6,6 +6,7 @@
 //! seconds. The options, with times in seconds since the start:
 //!
 //! - `seconds`, `kmh`, `from`: length of the ride, cruising speed and metre of the route to start at.
+//! - `hour`: local time in June, to see the colours of day and night.
 //! - `tunnel=40..70`: no GPS in between.
 //! - `drop=80`: the link to the dash breaks.
 //! - `instead=other.json`: the rider takes this other route to the same place.
@@ -31,13 +32,14 @@ use trazada_core::service::Provider;
 const STEP_MS: u64 = 5;
 /// The app waits this long before it opens a broken link again.
 const RECONNECT_MS: u64 = 1500;
-/// 2026-06-21 at 21:30 in Luxembourg.
-const START_UNIX_S: i64 = 1_782_070_200;
+/// 2026-06-21 at 0:00 in Luxembourg.
+const MIDNIGHT_UNIX_S: i64 = 1_781_992_800;
 
 struct Options {
     seconds: f32,
     cruise_kmh: f32,
     from_m: f32,
+    hour: f32,
     tunnel: Range<f32>,
     drop: Option<f32>,
     instead: Option<String>,
@@ -50,6 +52,7 @@ impl Options {
             seconds: 120.0,
             cruise_kmh: 80.0,
             from_m: 0.0,
+            hour: 12.0,
             tunnel: 0.0..0.0,
             drop: None,
             instead: None,
@@ -61,6 +64,7 @@ impl Options {
                 "seconds" => options.seconds = value.parse().ok()?,
                 "kmh" => options.cruise_kmh = value.parse().ok()?,
                 "from" => options.from_m = value.parse().ok()?,
+                "hour" => options.hour = value.parse().ok()?,
                 "tunnel" => {
                     let (start, end) = value.split_once("..")?;
                     options.tunnel = start.parse().ok()?..end.parse().ok()?;
@@ -104,6 +108,7 @@ fn main() {
     engine.go(0, destination);
     let end_ms = (options.seconds * 1000.0) as u64;
     let mut errors = vec![];
+    let start_unix_s = MIDNIGHT_UNIX_S + (options.hour * 3600.0) as i64;
     let mut drop_ms = options.drop.map(|at| (at * 1000.0) as u64);
     let mut now_ms = 0;
     while now_ms < end_ms && !rider.has_arrived() {
@@ -121,7 +126,7 @@ fn main() {
         if now_ms.is_multiple_of(1000) && now_ms > 1000 {
             let fix = rider.fix(now_ms, 4.0);
             if !options.tunnel.contains(&(now_ms as f32 / 1000.0)) {
-                engine.located(fix, START_UNIX_S + (now_ms / 1000) as i64, 7200);
+                engine.located(fix, start_unix_s + (now_ms / 1000) as i64, 7200);
             }
             dash.say(now_ms + 300, 65, &[0, (rider.speed * 3.6) as u8, 0]);
         }
