@@ -9,13 +9,40 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        area: [luxembourg, iberia, provence, france-south, france-west, france-east]
     permissions:
       contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install stable --profile minimal
       - uses: Swatinem/rust-cache@v2
-      - run: scripts/build-map.sh luxembourg.pack
-      - run: gh release upload map luxembourg.pack --clobber
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - if: matrix.area == 'luxembourg'
+        run: |
+          scripts/build-map.sh luxembourg luxembourg.pack
+          gh release upload map luxembourg.pack --clobber
+      - if: matrix.area != 'luxembourg'
+        run: |
+          scripts/build-map.sh ${{ matrix.area }} blocks
+          gh release upload map blocks/*.pack --clobber
+
+  # What the app offers to download.
+  regions:
+    needs: build
+    if: "!cancelled()"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal
+      - uses: Swatinem/rust-cache@v2
+      - run: |
+          scripts/list-regions.sh regions.json
+          gh release upload map regions.json --clobber
