@@ -3,6 +3,7 @@
 pub mod alert;
 pub mod geo;
 pub mod http;
+pub mod link;
 pub mod route;
 
 pub fn version() -> &'static str {
