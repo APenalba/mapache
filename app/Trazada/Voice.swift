@@ -119,10 +119,11 @@ final class Voice: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable {
         return best ?? AVSpeechSynthesisVoice(language: usual)
     }
 
-    /// Two short rising notes, as a WAV file.
+    /// Two short rising notes, as a WAV file. The silence before them is for Bluetooth helmets,
+    /// which swallow the first moment of a sound.
     private static func chimeSound() -> Data {
         let rate = 22_050
-        var samples: [Int16] = []
+        var samples = [Int16](repeating: 0, count: rate / 4)
         for note in [988.0, 1319.0] {
             let count = rate * 14 / 100
             for i in 0..<count {

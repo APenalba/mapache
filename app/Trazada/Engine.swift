@@ -54,6 +54,7 @@ final class Engine {
     @ObservationIgnored private var awakeUntil: UInt64 = 0
     @ObservationIgnored private var speed = 0.0
     @ObservationIgnored private var hasLoggedPlace = false
+    @ObservationIgnored private var unfinished: UnfinishedTrip?
     private var turnLayout: UInt8 {
         get { UInt8(clamping: UserDefaults.standard.integer(forKey: "turnLayout")) }
         set { UserDefaults.standard.set(Int(newValue), forKey: "turnLayout") }
@@ -86,6 +87,7 @@ final class Engine {
         log("app", "start, version \(version), iOS \(UIDevice.current.systemVersion)")
         core.setOptions(options: options)
         sharePlaces()
+        resumeTrip()
         conditions.start()
         dash.onPresence = { [weak self] in
             self?.stayAwake(seconds: 20)
@@ -221,6 +223,7 @@ final class Engine {
         dash.look()
         work()
         status = core.status(nowMs: now)
+        keepTrip()
 
         let isRiding = status.trip != nil && speed > 3
         if dash.isPresent || isVisible || isRiding { usedAt = now }
@@ -269,6 +272,8 @@ final class Engine {
                 Store.save(data, as: "core.json")
             case .remember(let place):
                 places.remember(place)
+            case .linkFailed:
+                linkFailed = true
             case .adopt(let found):
                 turnLayout = found.nativeTurns ?? turnLayout
                 options = found
@@ -276,6 +281,39 @@ final class Engine {
                 log("core", line)
             }
         }
+    }
+
+    /// iOS may end the app during a stop. The trip then goes on when the motorcycle is back.
+    private func resumeTrip() {
+        #if DEBUG
+            guard Demo.screen == nil else { return }
+        #endif
+        guard let trip: UnfinishedTrip = Store.load(UnfinishedTrip.file) else { return }
+        guard abs(trip.date.timeIntervalSinceNow) < UnfinishedTrip.lifetime else {
+            return Store.remove(UnfinishedTrip.file)
+        }
+        unfinished = trip
+        core.go(nowMs: Clock.nowMs, place: trip.destination)
+        log("app", "goes on with the trip of before")
+    }
+
+    private func keepTrip() {
+        #if DEBUG
+            guard Demo.screen == nil else { return }
+        #endif
+        guard let destination = status.trip?.destination else {
+            if unfinished != nil { Store.remove(UnfinishedTrip.file) }
+            unfinished = nil
+            return
+        }
+        // Written again now and then, so that a long ride does not grow old.
+        let isKept = unfinished.map {
+            $0.destination == destination && $0.date.timeIntervalSinceNow > -600
+        }
+        guard isKept != true else { return }
+        let trip = UnfinishedTrip(destination: destination, date: .now)
+        unfinished = trip
+        Store.save(trip, as: UnfinishedTrip.file)
     }
 
     private func sharePlaces() {

@@ -430,6 +430,17 @@
         }
       }
     },
+    "Looking for the place in the link" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscando el lugar del enlace"
+          }
+        }
+      }
+    },
     "Map colours" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -452,13 +463,13 @@
         }
       }
     },
-    "More pictures in flight move the map more smoothly. If the dash shows a spinner, use fewer." : {
+    "More pictures at a time move the map more smoothly. If the dash shows a spinner, use fewer." : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Con más imágenes en vuelo el mapa se mueve más fluido. Si en la moto sale un círculo girando, usa menos."
+            "value" : "Con más imágenes a la vez el mapa se mueve más fluido. Si en la moto sale un círculo girando, usa menos."
           }
         }
       }
@@ -595,13 +606,13 @@
         }
       }
     },
-    "Pictures in flight" : {
+    "Pictures at a time" : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Imágenes en vuelo"
+            "value" : "Imágenes a la vez"
           }
         }
       }
@@ -854,7 +865,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Para la ruta"
+            "value" : "Detener la ruta"
           }
         }
       }
@@ -866,6 +877,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nombre de la calle"
+          }
+        }
+      }
+    },
+    "Switch off what the dash shows wrong. The guided test sets this for you." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desactiva lo que la moto muestre mal. La prueba guiada lo ajusta por ti."
           }
         }
       }
@@ -1075,17 +1097,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Avisos de Waze"
-          }
-        }
-      }
-    },
-    "Switch off what the dash shows wrong. The guided test sets this for you." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desactiva lo que la moto muestre mal. La prueba guiada lo ajusta por ti."
           }
         }
       }

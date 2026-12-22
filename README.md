@@ -15,13 +15,13 @@ These are the pictures themselves, byte for byte as the dash gets them.
 ## What it does
 
 - Starts by itself when you switch the bike on. Nothing to touch.
-- Routes with live traffic, a new one three seconds after a missed turn, and a quiet offer when a faster one appears.
+- Routes with live traffic, a new one three seconds after a missed turn, and a change of road when that saves more than three minutes.
 - Spoken directions in Spanish or English over your music, which goes down while it talks.
 - Fixed cameras, average-speed sections and the alerts of Waze, only those on your side of the road.
-- Speed limits, day and night colours, zoom from the handlebar, and favourites from the menu of the bike.
+- Speed limits, day and night colours, zoom from the handlebar, favourites and petrol stations from the menus of the bike.
 - "Take me home with Trazada": Siri, shortcuts, and links shared from Google Maps, Apple Maps or Waze.
 - In a tunnel it goes on with the speed the bike reports.
-- An offline map of Luxembourg and 80 km around it. Elsewhere the map comes from the network.
+- An offline map of Luxembourg and 80 km around it. Elsewhere the map comes from the network, without speed limits or fixed cameras.
 
 **Status:** everything runs against a simulated dash built from the recorded behaviour of a real one. The first real ride is still to come.
 

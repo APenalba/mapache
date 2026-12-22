@@ -24,6 +24,10 @@ enum Store {
         }
     }
 
+    static func remove(_ name: String) {
+        try? FileManager.default.removeItem(at: folder.appending(path: name))
+    }
+
     static func save(_ value: some Encodable, as name: String) {
         do {
             try JSONEncoder().encode(value).write(
@@ -33,6 +37,14 @@ enum Store {
             LogFile.shared.add("store", "\(name) cannot be written: \(error)")
         }
     }
+}
+
+struct UnfinishedTrip: Codable {
+    static let file = "trip.json"
+    static let lifetime: TimeInterval = 3 * 3600
+
+    let destination: PlaceInfo
+    let date: Date
 }
 
 struct Places: Codable, Equatable {

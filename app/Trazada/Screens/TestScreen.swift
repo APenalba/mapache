@@ -43,6 +43,9 @@ struct TestScreen: View {
                 Label("Waiting for the dash", systemImage: "power")
                     .font(.title3)
                     .foregroundStyle(.secondary)
+            } else if engine.status.dash == .waiting {
+                Label("Press HOME on the motorcycle", systemImage: "house")
+                    .font(.title3.weight(.semibold))
             }
             bigButton("Start", tint: .accentColor) { engine.startTest() }
                 .disabled(!isReady)
