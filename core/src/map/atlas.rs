@@ -1,9 +1,9 @@
 //! Hands out cells from wherever they are, and keeps the recent ones.
 
-use super::{Cell, CellId, Level, Pack, mvt};
+use super::{BlockId, Cell, CellId, Level, Pack, Shelf, blocks::Blocks, mvt, turn::Turn};
 use crate::{
     alert::Alert,
-    geo::LatLon,
+    geo::{LatLon, World},
     http::{Failure, Request, Response},
 };
 use std::{collections::HashMap, sync::Arc};
@@ -19,14 +19,14 @@ const AT_ONCE: usize = 2;
 const FORGOTTEN_AFTER: u64 = 16;
 const MATCHING_RADIUS_M: f64 = 500.0;
 
-/// How long to wait for an answer, and after a failure that may pass or one that will not.
 const PATIENCE_MS: u64 = 30_000;
-const SHORT_PAUSE_MS: u64 = 15_000;
-const LONG_PAUSE_MS: u64 = 10 * 60_000;
 
 #[derive(Default)]
 pub struct Atlas {
     pack: Option<Pack>,
+    blocks: Blocks,
+    /// Changes with the cameras.
+    revision: u64,
     slots: HashMap<CellId, Slot>,
     /// Counts the calls to `cells`, to tell recent slots from old ones.
     calls: u64,
@@ -41,53 +41,61 @@ struct Slot {
     turn: Turn,
 }
 
-/// When something may be asked for.
-#[derive(Clone, Copy, Default)]
-struct Turn {
-    asked: bool,
-    not_before: u64,
-}
-
-impl Turn {
-    fn ask(now_ms: u64) -> Self {
-        Self {
-            asked: true,
-            not_before: now_ms + PATIENCE_MS,
-        }
-    }
-
-    fn after(result: &Result<(), Failure>, now_ms: u64) -> Self {
-        let pause = match result {
-            Ok(()) => 0,
-            Err(Failure::Unreachable) => SHORT_PAUSE_MS,
-            Err(_) => LONG_PAUSE_MS,
-        };
-        Self {
-            asked: false,
-            not_before: now_ms + pause,
-        }
-    }
-
-    fn in_flight(self, now_ms: u64) -> bool {
-        self.asked && self.not_before > now_ms
-    }
+/// Something to download.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Download {
+    TileList,
+    Tile(CellId),
+    Block(BlockId),
 }
 
 impl Atlas {
-    pub fn new(pack: Option<Pack>) -> Self {
+    /// Without a shelf there are no blocks.
+    pub fn new(pack: Option<Pack>, shelf: Option<Box<dyn Shelf>>) -> Self {
         Self {
             pack,
+            blocks: shelf.map(Blocks::new).unwrap_or_default(),
             ..Self::default()
         }
     }
 
-    pub fn pack(&self) -> Option<&Pack> {
-        self.pack.as_ref()
+    /// Call it with every position, for the blocks around it.
+    pub fn rider_at(&mut self, position: LatLon, unix_s: i64) {
+        for id in self.blocks.rider_at(position.to_world(), unix_s) {
+            self.opened(id);
+        }
+    }
+
+    /// Where the rider will be later on.
+    pub fn route_along(&mut self, points: impl Iterator<Item = World>) {
+        self.blocks.route_along(points);
+    }
+
+    /// What was drawn from tiles there comes from the block from now on.
+    fn opened(&mut self, id: BlockId) {
+        self.revision += 1;
+        self.slots
+            .retain(|cell, _| BlockId::at(cell.origin()) != id);
     }
 
     /// Fixed cameras, wherever they are.
-    pub fn cameras(&self) -> &[Alert] {
-        self.pack.as_ref().map_or(&[], Pack::cameras)
+    pub fn cameras(&self) -> Vec<&Alert> {
+        let pack = self.pack.as_ref();
+        // Those on the ground of the pack are there too, perhaps with another id.
+        let is_new = |camera: &&Alert| {
+            let cell = CellId::at(Level::Overview, camera.position);
+            pack.is_none_or(|pack| !pack.covers(cell))
+        };
+        let mut cameras: Vec<&Alert> = self.blocks.cameras().filter(is_new).collect();
+        cameras.extend(pack.map_or(&[][..], Pack::cameras));
+        cameras.sort_unstable_by_key(|camera| camera.id);
+        cameras.dedup_by_key(|camera| camera.id);
+        cameras
+    }
+
+    /// Changes when there may be other cameras.
+    pub fn revision(&self) -> u64 {
+        self.revision
     }
 
     /// Those of the cells that are at hand. The others are left for [`Atlas::poll`] to fetch.
@@ -96,7 +104,9 @@ impl Atlas {
         let mut found = Vec::with_capacity(ids.len());
         for &id in ids {
             let slot = self.slots.entry(id).or_insert_with(|| Slot {
-                cell: self.pack.as_ref().and_then(|p| p.cell(id)).map(Arc::new),
+                cell: (self.pack.as_ref().and_then(|pack| pack.cell(id)))
+                    .or_else(|| self.blocks.cell(id))
+                    .map(Arc::new),
                 ..Slot::default()
             });
             slot.used = self.calls;
@@ -122,16 +132,35 @@ impl Atlas {
         self.cells(&ids.map(|(x, y)| CellId { level, x, y }).collect::<Vec<_>>())
     }
 
-    /// The next download to make: a cell, or without one the list of tiles. Give the answer to
-    /// [`Atlas::answered`].
-    pub fn poll(&mut self, now_ms: u64) -> Option<(Option<CellId>, Request)> {
+    /// The next download to make. Give the answer to [`Atlas::answered`].
+    pub fn poll(&mut self, now_ms: u64) -> Option<(Download, Request)> {
+        let pack = self.pack.as_ref();
+        let is_needed = |id: BlockId| {
+            let [(x, y), (end_x, end_y)] = id.cells();
+            let level = Level::Overview;
+            let mut corners = [
+                (x, y),
+                (end_x - 1, y),
+                (x, end_y - 1),
+                (end_x - 1, end_y - 1),
+            ]
+            .into_iter();
+            !corners.all(|(x, y)| pack.is_some_and(|pack| pack.covers(CellId { level, x, y })))
+        };
+        if let Some((id, request)) = self.blocks.poll(now_ms, is_needed) {
+            return Some((Download::Block(id), request));
+        }
+        self.poll_tiles(now_ms)
+    }
+
+    fn poll_tiles(&mut self, now_ms: u64) -> Option<(Download, Request)> {
         let waiting = |slot: &&Slot| slot.turn.in_flight(now_ms);
         if self.slots.values().filter(waiting).count() >= AT_ONCE {
             return None;
         }
         let recent = self.calls.saturating_sub(FORGOTTEN_AFTER);
         let missing = self.slots.iter_mut().filter(|(_, slot)| {
-            slot.cell.is_none() && slot.used >= recent && slot.turn.not_before <= now_ms
+            slot.cell.is_none() && slot.used >= recent && slot.turn.is_due(now_ms)
         });
         let (&id, slot) = missing.max_by_key(|(_, slot)| slot.used)?;
         let request = |url| Request {
@@ -139,32 +168,43 @@ impl Atlas {
             ..Request::default()
         };
         if let Some(url) = &self.tile_url {
-            slot.turn = Turn::ask(now_ms);
-            return Some((Some(id), request(tile_url(url, id))));
+            slot.turn = Turn::ask(now_ms, PATIENCE_MS);
+            return Some((Download::Tile(id), request(tile_url(url, id))));
         }
-        if self.list.not_before > now_ms {
+        if !self.list.is_due(now_ms) {
             return None;
         }
-        self.list = Turn::ask(now_ms);
-        Some((None, request(TILE_LIST.to_owned())))
+        self.list = Turn::ask(now_ms, PATIENCE_MS);
+        Some((Download::TileList, request(TILE_LIST.to_owned())))
     }
 
-    pub fn answered(&mut self, now_ms: u64, id: Option<CellId>, response: &Response) {
-        let body = response.success();
-        let Some(id) = id else {
-            let url = body.and_then(|body| listed_url(body).ok_or(Failure::Unexpected("list")));
-            self.list = Turn::after(&url.clone().map(drop), now_ms);
-            self.tile_url = url.ok();
-            return;
-        };
+    pub fn answered(&mut self, now_ms: u64, download: Download, response: &Response) {
+        match download {
+            Download::TileList => {
+                let url = response.success();
+                let url = url.and_then(|body| listed_url(body).ok_or(Failure::Unexpected("list")));
+                self.list = Turn::after(&url.clone().map(drop), now_ms);
+                self.tile_url = url.ok();
+            }
+            Download::Tile(id) => self.tile_answered(now_ms, id, response),
+            Download::Block(id) => {
+                if self.blocks.answered(now_ms, id, response) {
+                    self.opened(id);
+                }
+            }
+        }
+    }
+
+    fn tile_answered(&mut self, now_ms: u64, id: CellId, response: &Response) {
         if response.status == 404 {
             // Newer tiles have replaced these. The list knows where they are.
             self.tile_url = None;
         }
-        // Without a slot the rider has left the place meanwhile.
+        // Without a slot the rider has left the place meanwhile, or has a block of it.
         if let Some(slot) = self.slots.get_mut(&id) {
-            let cell =
-                body.and_then(|body| mvt::decode(id, body).ok_or(Failure::Unexpected("tile")));
+            let cell = response
+                .success()
+                .and_then(|body| mvt::decode(id, body).ok_or(Failure::Unexpected("tile")));
             slot.turn = Turn::after(&cell.as_ref().map(drop).map_err(Clone::clone), now_ms);
             slot.cell = cell.ok().map(Arc::new);
         }
@@ -190,6 +230,7 @@ fn listed_url(json: &[u8]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::map::turn::LONG_PAUSE_MS;
 
     fn answer(status: u16, body: &str) -> Response {
         Response {
@@ -201,7 +242,7 @@ mod tests {
 
     #[test]
     fn tiles_that_were_replaced_are_found_again() {
-        let mut atlas = Atlas::new(None);
+        let mut atlas = Atlas::new(None, None);
         let id = CellId::at(Level::Detail, LatLon::new(40.4169, -3.7035).to_world());
         assert!(atlas.cells(&[id]).is_empty());
 
@@ -209,11 +250,11 @@ mod tests {
             let json = r#"{"tiles":["https://example.org/V/{z}/{x}/{y}.pbf"]}"#;
             answer(200, &json.replace('V', version))
         };
-        assert_eq!(atlas.poll(0).unwrap().0, None);
+        assert_eq!(atlas.poll(0).unwrap().0, Download::TileList);
         assert!(atlas.poll(0).is_none(), "one list is enough");
-        atlas.answered(100, None, &list("old"));
+        atlas.answered(100, Download::TileList, &list("old"));
         let (asked, request) = atlas.poll(100).unwrap();
-        assert_eq!(asked, Some(id));
+        assert_eq!(asked, Download::Tile(id));
         assert_eq!(
             request.url,
             format!("https://example.org/old/14/{}/{}.pbf", id.x, id.y)
@@ -222,8 +263,8 @@ mod tests {
         atlas.answered(200, asked, &answer(404, ""));
         assert!(atlas.poll(300).is_none(), "not again at once");
         let later = 200 + LONG_PAUSE_MS;
-        assert_eq!(atlas.poll(later).unwrap().0, None);
-        atlas.answered(later, None, &list("new"));
+        assert_eq!(atlas.poll(later).unwrap().0, Download::TileList);
+        atlas.answered(later, Download::TileList, &list("new"));
         let (asked, request) = atlas.poll(later).unwrap();
         assert!(request.url.contains("/new/"));
         // An empty tile is an answer: there is nothing there.

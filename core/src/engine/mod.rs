@@ -16,7 +16,7 @@ use crate::geo::{Fix, LatLon};
 use crate::http::{Request, Response};
 use crate::lang::Lang;
 use crate::link::{Event, ListKind, Session};
-use crate::map::{Atlas, CellId, Pack};
+use crate::map::{Atlas, Download, Pack, Shelf};
 use crate::nav::{Navigator, Pose, RouteState, Utterance, roads_near};
 use crate::route::{Avoid, Place};
 use crate::service::shared::{self, Shared};
@@ -113,7 +113,7 @@ enum Purpose {
         hops: u8,
     },
     Waze,
-    Map(Option<CellId>),
+    Map(Download),
 }
 
 pub struct Call {
@@ -136,8 +136,8 @@ pub struct Engine {
     waze: Waze,
     waze_account: Option<Vec<u8>>,
     alerts: Vec<Alert>,
-    /// Where and with which reports `alerts` was put together.
-    alerts_from: Option<(LatLon, u64, bool)>,
+    /// Where and with which cameras and reports `alerts` was put together.
+    alerts_from: Option<(LatLon, [u64; 2], bool)>,
     trip: Option<Trip>,
     trip_number: u32,
     search: Search,
@@ -152,7 +152,14 @@ pub struct Engine {
 }
 
 impl Engine {
-    pub fn new(seed: [u8; 16], lang: Lang, map: Option<Pack>, saved: Option<&[u8]>) -> Self {
+    /// `shelf` is where the map beyond `map` is kept, and without it there is none.
+    pub fn new(
+        seed: [u8; 16],
+        lang: Lang,
+        map: Option<Pack>,
+        shelf: Option<Box<dyn Shelf>>,
+        saved: Option<&[u8]>,
+    ) -> Self {
         Self {
             lang,
             options: Options::default(),
@@ -162,7 +169,7 @@ impl Engine {
             navigator: Navigator::new(lang),
             fix: None,
             clock: None,
-            atlas: Atlas::new(map),
+            atlas: Atlas::new(map, shelf),
             waze: Waze::new(seed, saved),
             waze_account: saved.map(Into::into),
             alerts: vec![],
@@ -355,6 +362,7 @@ impl Engine {
     pub fn located(&mut self, fix: Fix, unix_s: i64, utc_offset_s: i32) {
         self.clock = Some((unix_s - (fix.time_ms / 1000) as i64, utc_offset_s));
         self.fix = Some(fix);
+        self.atlas.rider_at(fix.position, unix_s);
         let cells = self.atlas.around(fix.position);
         let roads = roads_near(
             cells.iter().map(|cell| &**cell),
@@ -396,8 +404,8 @@ impl Engine {
                 return Some((Purpose::Trip(self.trip_number), request));
             }
         }
-        if let Some((cell, request)) = self.atlas.poll(now_ms) {
-            return Some((Purpose::Map(cell), request));
+        if let Some((download, request)) = self.atlas.poll(now_ms) {
+            return Some((Purpose::Map(download), request));
         }
         let is_riding = self.session.is_some() || self.trip.is_some();
         if self.options.waze
@@ -433,7 +441,7 @@ impl Engine {
                 }
             }
             Purpose::Link { hops } => self.link_answered(now_ms, hops, response),
-            Purpose::Map(cell) => self.atlas.answered(now_ms, cell, response),
+            Purpose::Map(download) => self.atlas.answered(now_ms, download, response),
             Purpose::Waze => {
                 self.waze.on_response(now_ms, response);
                 let account = self.waze.saved_account();
@@ -475,7 +483,7 @@ impl Engine {
     }
 
     fn tick(&mut self, now_ms: u64) {
-        self.collect_alerts();
+        self.collect_alerts(now_ms);
         self.run_trial(now_ms);
         if self.navigator.pose(now_ms).is_some() {
             if self.navigator.take_chime() {
@@ -523,17 +531,26 @@ impl Engine {
     }
 
     /// Fixed cameras and reports near the rider, put together again when either changes.
-    fn collect_alerts(&mut self) {
+    fn collect_alerts(&mut self, now_ms: u64) {
         let Some(fix) = self.fix else {
             return;
         };
-        let (revision, has_route) = (self.waze.revision(), self.trip.is_some());
+        let revision = [self.atlas.revision(), self.waze.revision()];
+        let route = self.trip.as_ref().and_then(Trip::route);
+        let has_route = route.is_some();
         if self.alerts_from.is_some_and(|(place, seen, route)| {
             (seen, route) == (revision, has_route) && place.distance_to(fix.position) < 3000.0
         }) {
             return;
         }
         self.alerts_from = Some((fix.position, revision, has_route));
+        if let Some(route) = route {
+            let outlook = self.navigator.guidance(now_ms).outlook;
+            let length_m = route.length_m();
+            let along_m = outlook.map_or(0.0, |outlook| length_m - outlook.remaining_m as f32);
+            let ahead = route.stretch(along_m, length_m);
+            self.atlas.route_along(ahead.into_iter());
+        }
         let here = fix.position.to_world();
         // Old closures of side streets stay in Waze for years. On a route they mean something.
         let reports = self.waze.alerts().iter();
@@ -541,7 +558,7 @@ impl Engine {
         self.alerts = self
             .atlas
             .cameras()
-            .iter()
+            .into_iter()
             .chain(reports)
             .filter(|alert| alert.position.distance_to(here) < ALERTS_WITHIN_M)
             .cloned()

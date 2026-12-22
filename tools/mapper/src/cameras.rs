@@ -1,4 +1,4 @@
-//! Fixed cameras: the official lists of Luxembourg and France, and OpenStreetMap.
+//! Fixed cameras: the official lists of Luxembourg, France and Catalonia, and OpenStreetMap.
 
 use crate::{
     build::{Road, Style},
@@ -18,6 +18,7 @@ enum Source {
     France,
     Node,
     Relation,
+    Catalonia,
 }
 
 fn alert(source: Source, id: u64, kind: AlertKind, position: World) -> Alert {
@@ -92,6 +93,54 @@ pub fn france(csv: &[u8]) -> Vec<Alert> {
         })
     });
     cameras.collect()
+}
+
+/// The table of the Catalan traffic service: road, kilometre, limit and UTM coordinates. Its sections
+/// have other columns, some without decimal commas, and are left to OpenStreetMap.
+pub fn catalonia(table: &str) -> Vec<Alert> {
+    let cameras = table.lines().enumerate().filter_map(|(line, text)| {
+        let number = |text: &str| text.replace(',', ".").parse::<f64>().ok();
+        let mut fields = text.split_whitespace().rev();
+        let (north, east) = (number(fields.next()?)?, number(fields.next()?)?);
+        let limit = fields.next()?.parse().ok()?;
+        let _kilometre = number(fields.next()?)?;
+        let in_catalonia =
+            (250_000.0..540_000.0).contains(&east) && (4_480_000.0..4_760_000.0).contains(&north);
+        in_catalonia.then(|| Alert {
+            limit_kmh: Some(limit),
+            ..alert(
+                Source::Catalonia,
+                line as u64,
+                AlertKind::SpeedCamera,
+                from_utm(31, east, north).to_world(),
+            )
+        })
+    });
+    cameras.collect()
+}
+
+/// The inverse of the UTM projection in the northern half of the world (Snyder, 1987).
+fn from_utm(zone: u8, east: f64, north: f64) -> LatLon {
+    const RADIUS: f64 = 6_378_137.0;
+    const E2: f64 = 0.006_694_38;
+    const SCALE: f64 = 0.9996;
+    let arc = north / SCALE / (RADIUS * (1.0 - E2 / 4.0 - 3.0 * E2 * E2 / 64.0));
+    let root = (1.0 - E2).sqrt();
+    let e1 = (1.0 - root) / (1.0 + root);
+    // Where the same distance along the central meridian ends.
+    let foot = arc + 1.5 * e1 * (2.0 * arc).sin() + 21.0 / 16.0 * e1 * e1 * (4.0 * arc).sin();
+    let (sin, cos, tan) = (foot.sin(), foot.cos(), foot.tan());
+    let across = RADIUS / (1.0 - E2 * sin * sin).sqrt();
+    let along = across * (1.0 - E2) / (1.0 - E2 * sin * sin);
+    let d = (east - 500_000.0) / (across * SCALE);
+    let (t, c) = (tan * tan, E2 / (1.0 - E2) * cos * cos);
+    let lat = foot
+        - across * tan / along * (d.powi(2) / 2.0 - (5.0 + 3.0 * t + 10.0 * c) * d.powi(4) / 24.0);
+    let lon = (d - (1.0 + 2.0 * t + c) * d.powi(3) / 6.0) / cos;
+    LatLon::new(
+        lat.to_degrees(),
+        lon.to_degrees() + f64::from(zone) * 6.0 - 183.0,
+    )
 }
 
 pub fn openstreetmap(osm: &Osm) -> Vec<Alert> {
@@ -314,6 +363,19 @@ fn distance_to(position: World, [a, b]: [World; 2]) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_the_catalan_table() {
+        // A camera, with the place OpenStreetMap has for it, and a section.
+        let table = "Via  PK  Velocitat  X  Y\n\
+                     A-2         597,45      120         416250,5113 4586903,1977\n\
+                     C-17        37,79-41,0  80          462228682   462463775\n";
+        let cameras = catalonia(table);
+        assert_eq!(cameras.len(), 1);
+        assert_eq!(cameras[0].limit_kmh, Some(120));
+        let there = LatLon::new(41.4293, 1.9976);
+        assert!(cameras[0].position.distance_to(there.to_world()) < 20.0);
+    }
 
     #[test]
     fn a_camera_in_two_lists_is_one_camera() {

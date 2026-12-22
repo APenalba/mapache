@@ -149,11 +149,26 @@ pub fn drafts(
         (bounds[0].0..bounds[1].0).contains(&cell.0) && (bounds[0].1..bounds[1].1).contains(&cell.1)
     };
     let finish = finish(level);
+    let [first, end] = bounds.map(|cell| corner(cell, CELL_UNITS));
+    let margin = 2 * CELL_UNITS;
+    let is_near = |points: &mut dyn Iterator<Item = World>| {
+        let (mut least, mut most) = ([i32::MAX; 2], [i32::MIN; 2]);
+        for point in points {
+            let point = rounded(point, unit_shift(level));
+            for axis in 0..2 {
+                least[axis] = least[axis].min(point[axis]);
+                most[axis] = most[axis].max(point[axis]);
+            }
+        }
+        (0..2).all(|i| most[i] >= first[i] - margin && least[i] <= end[i] + margin)
+    };
+    let near = |road: &&Road| is_near(&mut road.nodes.iter().map(|node| node.1));
+    let roads = roads.iter().filter(near);
 
     let lines: Vec<Line> = match level {
-        Level::Detail => roads.iter().map(Line::from).collect(),
+        Level::Detail => roads.map(Line::from).collect(),
         Level::Overview => {
-            let lines = roads.iter().filter_map(|road| {
+            let lines = roads.filter_map(|road| {
                 Some(Line {
                     style: road.style.overview()?,
                     label: (String::new(), road.label.1.clone()),
@@ -191,7 +206,11 @@ pub fn drafts(
         (AreaKind::Forest, Some(finish.forest)),
         (AreaKind::Water, None),
     ] {
-        let areas: Vec<&Area> = areas.iter().filter(|area| area.kind == kind).collect();
+        let areas: Vec<&Area> = areas
+            .iter()
+            .filter(|area| area.kind == kind)
+            .filter(|area| is_near(&mut area.rings.iter().flatten().copied()))
+            .collect();
         let shift = shift + AREA_STEP.ilog2();
         let margin = cover
             .as_ref()
