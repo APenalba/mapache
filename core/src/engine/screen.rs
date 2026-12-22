@@ -14,6 +14,7 @@ const ZOOM_STEP: f64 = 1.35;
 const NEAR_TURN_M: f64 = 250.0;
 /// Further away, the turn after the next one only distracts.
 const THEN_WITHIN_M: f64 = 500.0;
+const BARE_NOTICE_MS: u64 = 15_000;
 const MARKERS_WITHIN_M: f64 = 2500.0;
 
 /// Everything a picture needs, so that drawing it holds up nothing else.
@@ -248,6 +249,8 @@ impl Engine {
             Some(lang.pick("Finding the way", "Calculando ruta"))
         } else if estimated {
             Some(lang.pick("No GPS", "Sin GPS"))
+        } else if now_ms < self.told_bare_ms + BARE_NOTICE_MS && self.told_bare_ms > 0 {
+            Some(lang.pick("No limits or cameras here", "Aquí sin límites ni radares"))
         } else {
             None
         };

@@ -202,6 +202,8 @@ impl Shelf for NoShelf {
     }
 
     fn write(&self, _: &str, _: &[u8]) {}
+
+    fn remove(&self, _: &str) {}
 }
 
 fn block(folder: &Path, url: &str) -> Option<Response> {

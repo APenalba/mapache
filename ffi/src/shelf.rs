@@ -21,4 +21,8 @@ impl Shelf for Folder {
             .and_then(|()| fs::write(&unfinished, bytes))
             .and_then(|()| fs::rename(&unfinished, self.0.join(name)));
     }
+
+    fn remove(&self, name: &str) {
+        let _ = fs::remove_file(self.0.join(name));
+    }
 }
