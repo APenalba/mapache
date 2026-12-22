@@ -97,21 +97,28 @@ impl Progress {
         start.travelled_m += seen.moved_m;
         let travelled = start.travelled_m;
         // A round trip passes here again at its end, so the beginning is preferred.
-        let expected = (travelled, 150.0 + travelled);
-        let query = |course| Query {
+        let query = |course, expected| Query {
             position: seen.position,
             sigma_m: seen.sigma_m,
             course,
             expected,
         };
-        let (from, to) = (0.0, self.line.length_m());
-        let Some(nearest) = self.line.find(from, to, &query(None)) else {
+        let whole = query(None, (travelled, 150.0 + travelled));
+        let Some(rough) = self.line.find(0.0, self.line.length_m(), &whole) else {
+            return;
+        };
+        // That preference pulls the place back, far from the start by more than a street.
+        let expected = (rough.along_m, 150.0);
+        let (from, to) = (rough.along_m - 300.0, rough.along_m + 300.0);
+        let Some(nearest) = self.line.find(from, to, &query(None, expected)) else {
             return;
         };
         self.along_m = nearest.along_m;
 
         if seen.speed > 2.0
-            && let Some(found) = self.line.find(from, to, &query(seen.course_with_sigma()))
+            && let Some(found) =
+                self.line
+                    .find(from, to, &query(seen.course_with_sigma(), expected))
             && found.aside_m < 1.5 * seen.sigma_m
             && found.turned_deg < 40.0
         {

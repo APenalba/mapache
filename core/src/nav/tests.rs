@@ -224,7 +224,7 @@ fn close_turns_are_spoken_in_time_and_together() {
     assert_eq!(
         texts,
         [
-            "Radar de 90 en 300 metros",
+            "Radar de 90 a 300 metros",
             "En 300 metros, gira a la derecha por la rue de Hollerich",
             "Ahora, a la derecha, y después, a la izquierda",
             "Ahora, a la izquierda",
@@ -294,7 +294,7 @@ fn only_alerts_for_this_side_of_the_road_are_told_and_once() {
             .map(|(_, text)| text.as_str())
             .filter(|text| *text != "Has llegado")
             .collect();
-        assert_eq!(texts, ["Policía en un kilómetro"], "route: {with_route}");
+        assert_eq!(texts, ["Policía a un kilómetro"], "route: {with_route}");
     }
 }
 
@@ -369,4 +369,29 @@ fn the_street_does_not_change_at_crossings_nor_beside_another_road() {
             assert_eq!(road.name(), "main");
         }
     }
+}
+
+#[test]
+fn a_route_that_comes_on_the_move_starts_where_the_bike_is() {
+    let points = path(&[(0.0, 0.0), (0.0, 800.0), (400.0, 800.0)]);
+    let turns = [
+        (30.0, Turn::Left, "Pl. Mayor"),
+        (800.0, Turn::Right, "Av. de América"),
+        (1200.0, Turn::Arrive, ""),
+    ];
+    let mut route = Some(route(&points, &turns));
+    let mut navigator = Navigator::new(Lang::Es);
+    let ride = ride(&points, TOWN, &[]);
+    let fixes = fixes(&ride, 4.0, &mut Noise::new(3));
+    let mut said = Vec::new();
+    play(&mut navigator, &ride, &fixes, |navigator, moment, _| {
+        if let Some(route) = route.take_if(|_| moment.along_m > 400.0) {
+            navigator.set_route(&route);
+        }
+        said.extend(navigator.next_announcement(moment.time_ms));
+    });
+    assert_eq!(
+        said[0].text,
+        "En 300 metros, gira a la derecha por la Avenue de América"
+    );
 }

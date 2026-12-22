@@ -13,6 +13,8 @@ const PAUSE_S: f64 = 0.7;
 #[derive(Default)]
 pub struct Voice {
     pub lang: Lang,
+    /// Streets are named in Spanish here.
+    pub in_spain: bool,
     busy_until_ms: u64,
     /// The last manoeuvre spoken of, by index, and how close it was then.
     spoken: Option<(usize, Stage)>,
@@ -142,7 +144,7 @@ impl Voice {
         let announced = self.is_said(next.index, Stage::Far);
         self.spoken = Some((next.index, stage));
         if stage != Stage::Now {
-            return phrases::ahead(self.lang, next.maneuver, next.distance_m);
+            return phrases::ahead(self.lang, self.in_spain, next.maneuver, next.distance_m);
         }
         let then = outlook.then.as_ref().filter(|then| {
             let gap = then.distance_m - next.distance_m;
@@ -156,6 +158,7 @@ impl Voice {
         }
         phrases::now(
             self.lang,
+            self.in_spain,
             next.maneuver,
             then.map(|t| t.maneuver),
             announced,

@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use super::KMH;
-use super::line::{Line, Query};
+use super::line::{Line, Match, Query};
 use super::motion::Motion;
 use super::odometer::Odometer;
 use super::progress::{Progress, RouteState, Seen};
@@ -79,6 +79,19 @@ impl Tracker {
             let line = Arc::new(line);
             (line.clone(), Progress::new(line))
         });
+        // On the move the bike is already some way along it, and the first turns are behind.
+        if let (Some((_, progress)), Some(free), Some(last)) =
+            (&mut self.progress, &self.free, self.last_fix_ms)
+        {
+            let speed = self.odometer.speed_at(last);
+            progress.on_fix(&Seen {
+                position: free.position,
+                sigma_m: BEST_ACCURACY_M,
+                course: (speed > COURSE_MPS).then_some(free.heading),
+                speed,
+                moved_m: 0.0,
+            });
+        }
         self.choose_anchor();
     }
 
@@ -205,6 +218,15 @@ impl Tracker {
         }
     }
 
+    /// Where the route is worth drawing from: the bike's place on it, or the closest one after
+    /// leaving it, to find the way back without a new route.
+    pub fn route_from(&self, now_ms: u64, position: World) -> Option<f64> {
+        self.along_m(now_ms).or_else(|| {
+            let (line, _) = self.progress.as_ref()?;
+            closest(line, position).map(|found| (found.along_m - 1000.0).max(0.0))
+        })
+    }
+
     /// The road ahead, for choosing alerts.
     pub fn course(&self, now_ms: u64) -> Option<Course> {
         if let Some(along_m) = self.along_m(now_ms)
@@ -318,6 +340,12 @@ impl Tracker {
 
 /// How far along `line` the closest point is, unless it is too far to be on this road.
 fn nearest(line: &Line, position: World) -> Option<f64> {
+    closest(line, position)
+        .filter(|found| found.aside_m < 20.0)
+        .map(|found| found.along_m)
+}
+
+fn closest(line: &Line, position: World) -> Option<Match> {
     let query = Query {
         position,
         sigma_m: 1.0,
@@ -325,8 +353,6 @@ fn nearest(line: &Line, position: World) -> Option<f64> {
         expected: (0.0, f64::INFINITY),
     };
     line.find(0.0, line.length_m(), &query)
-        .filter(|found| found.aside_m < 20.0)
-        .map(|found| found.along_m)
 }
 
 impl Free {
