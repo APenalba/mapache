@@ -18,6 +18,13 @@ struct MainScreen: View {
                     DashPicture()
                         .listRowInsets(EdgeInsets())
                     LinkState(status: engine.status)
+                    if engine.status.openingLink {
+                        HStack(spacing: 12) {
+                            ProgressView()
+                            Text("Looking for the place in the link")
+                        }
+                        .frame(minHeight: 60)
+                    }
                     if engine.permission != .authorizedAlways || !engine.seesWholePosition {
                         PermissionWarning()
                     }

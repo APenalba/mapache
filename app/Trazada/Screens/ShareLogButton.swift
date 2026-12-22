@@ -16,7 +16,9 @@ struct ShareLogButton: View {
             Task {
                 let url = await LogFile.shared.export()
                 let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
-                log = Log(url: url, hasPlaces: text.contains(" position: first one"))
+                // The oldest lines go first, so any of these tells that there was a ride.
+                let signs = [" position: first one", " voice: ", " core: trip"]
+                log = Log(url: url, hasPlaces: signs.contains { text.contains($0) })
             }
         } label: {
             if isBig {

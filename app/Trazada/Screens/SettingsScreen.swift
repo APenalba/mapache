@@ -45,12 +45,13 @@ struct SettingsScreen: View {
                 Section {
                     Stepper(value: $engine.options.picturesInFlight, in: 1...3) {
                         LabeledContent(
-                            "Pictures in flight", value: "\(engine.options.picturesInFlight)")
+                            "Pictures at a time", value: "\(engine.options.picturesInFlight)")
                     }
                     Button("Guided test of the dash") { isTesting = true }
                 } footer: {
-                    Text("More pictures in flight move the map more smoothly. If the dash shows a spinner, use fewer.")
+                    Text("More pictures at a time move the map more smoothly. If the dash shows a spinner, use fewer.")
                 }
+                Section { ShareLogButton() }
                 Section {
                     Text("Map data © OpenStreetMap contributors")
                     Text("Trazada is a personal project. It is not made, approved or supported by Yamaha, Garmin, Google or Waze.")
