@@ -1,0 +1,122 @@
+//! Distance travelled, from speeds that arrive once a second and late.
+
+use std::collections::VecDeque;
+
+/// A change of speed is expected to go on for this long after the last reading.
+const TREND_MS: f64 = 900.0;
+/// Part of the change that usually does go on.
+const TREND: f64 = 0.7;
+/// Without any reading for this long, the bike is taken as stopped.
+const SILENCE_MS: u64 = 120_000;
+const MAX_READINGS: usize = 2000;
+const STANDING_MPS: f64 = 0.6;
+
+#[derive(Default)]
+pub struct Odometer {
+    /// Time and speed, ordered by time.
+    readings: VecDeque<(u64, f64)>,
+    /// The last two speeds as the bike gave them.
+    bike: [(u64, f64); 2],
+    /// True speed divided by what the bike says, and from how many comparisons.
+    bike_scale: Option<(f64, f64)>,
+}
+
+impl Odometer {
+    pub fn gps_speed(&mut self, time_ms: u64, mps: f64) {
+        self.compare(time_ms, mps);
+        self.insert(time_ms, if mps < STANDING_MPS { 0.0 } else { mps });
+    }
+
+    pub fn bike_speed(&mut self, now_ms: u64, mps: f64) {
+        self.bike = [self.bike[1], (now_ms, mps)];
+        let scale = self.bike_scale.map_or(1.0, |(scale, _)| scale);
+        self.insert(now_ms, mps * scale);
+    }
+
+    /// Bikes show a little more than the true speed. A fix tells about a moment that is past, so
+    /// it is compared with what the bike said around then.
+    fn compare(&mut self, time_ms: u64, gps: f64) {
+        let [(before, slow), (after, fast)] = self.bike;
+        if !(before..=after).contains(&time_ms) || after - before > 2500 || after == before {
+            return;
+        }
+        let share = (time_ms - before) as f64 / (after - before) as f64;
+        let bike = slow + (fast - slow) * share;
+        if gps > 6.0 && bike > 6.0 {
+            let ratio = (gps / bike).clamp(0.85, 1.05);
+            let (scale, count) = self.bike_scale.unwrap_or((ratio, 0.0));
+            let count = (count + 1.0).min(60.0);
+            self.bike_scale = Some((scale + (ratio - scale) / count, count));
+        }
+    }
+
+    fn insert(&mut self, time_ms: u64, mps: f64) {
+        let index = self.readings.partition_point(|&(time, _)| time <= time_ms);
+        self.readings.insert(index, (time_ms, mps));
+        if self.readings.len() > MAX_READINGS {
+            self.readings.pop_front();
+        }
+    }
+
+    /// Forgets readings that no distance from `time_ms` on needs.
+    pub fn forget_before(&mut self, time_ms: u64) {
+        while self
+            .readings
+            .get(1)
+            .is_some_and(|&(time, _)| time + 1500 < time_ms)
+        {
+            self.readings.pop_front();
+        }
+    }
+
+    /// Metres per second gained each second, lately.
+    fn trend(&self) -> f64 {
+        let Some(&(last, speed)) = self.readings.back() else {
+            return 0.0;
+        };
+        self.readings
+            .iter()
+            .rev()
+            .find(|(time, _)| last - time >= 800)
+            .filter(|(time, _)| last - time < 2500)
+            .map_or(0.0, |(time, before)| {
+                (TREND * (speed - before) / (last - time) as f64 * 1000.0).clamp(-6.0, 3.0)
+            })
+    }
+
+    /// Between readings the speed changes evenly. After the last one the trend goes on for a while.
+    pub fn speed_at(&self, time_ms: u64) -> f64 {
+        let after = self.readings.partition_point(|&(time, _)| time <= time_ms);
+        match (
+            after.checked_sub(1).and_then(|i| self.readings.get(i)),
+            self.readings.get(after),
+        ) {
+            (Some(&(t0, v0)), Some(&(t1, v1))) => {
+                v0 + (v1 - v0) * (time_ms - t0) as f64 / (t1 - t0) as f64
+            }
+            (Some(&(last, speed)), None) => {
+                let ahead = time_ms - last;
+                if ahead > SILENCE_MS {
+                    0.0
+                } else {
+                    (speed + self.trend() * (ahead as f64).min(TREND_MS) / 1000.0).max(0.0)
+                }
+            }
+            (None, first) => first.map_or(0.0, |&(_, speed)| speed),
+        }
+    }
+
+    /// Metres travelled between two moments.
+    pub fn distance(&self, from_ms: u64, to_ms: u64) -> f64 {
+        const STEP_MS: u64 = 100;
+        let to_ms = to_ms.min(from_ms.saturating_add(SILENCE_MS));
+        let mut total = 0.0;
+        let mut time = from_ms;
+        while time < to_ms {
+            let step = STEP_MS.min(to_ms - time);
+            total += self.speed_at(time + step / 2) * step as f64 / 1000.0;
+            time += step;
+        }
+        total
+    }
+}
