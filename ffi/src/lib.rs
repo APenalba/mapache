@@ -4,7 +4,14 @@
 //! a picture (a few milliseconds). All calls are safe from any thread. `now_ms` is one monotonic
 //! clock that keeps counting while the phone sleeps.
 
-use std::sync::Arc;
+mod convert;
+
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use trazada_core::engine::{self, Engine, Painter};
+use trazada_core::http::Response;
+use trazada_core::lang::Lang;
+use trazada_core::map::Pack;
 
 uniffi::setup_scaffolding!();
 
@@ -31,7 +38,8 @@ pub struct Options {
     /// Let the dash draw these by itself instead of drawing them in the picture.
     pub native_street: bool,
     pub native_limit: bool,
-    pub native_turns: bool,
+    /// Which layout of its turn message the dash understood in the guided test.
+    pub native_turns: Option<u8>,
     /// Pictures sent ahead of their acknowledgement: 1 to 3.
     pub pictures_in_flight: u8,
 }
@@ -81,6 +89,8 @@ pub struct HttpAnswer {
     pub status: u16,
     pub headers: Vec<Header>,
     pub body: Vec<u8>,
+    /// Where redirects ended.
+    pub url: String,
 }
 
 #[derive(uniffi::Record)]
@@ -102,12 +112,16 @@ pub enum Effect {
     Save {
         data: Vec<u8>,
     },
-    /// A destination was chosen on the dash or arrived by link: remember it as recent.
+    /// A new destination, wherever it was chosen: keep it among the recent ones.
     Remember {
         place: PlaceInfo,
     },
     Log {
         line: String,
+    },
+    /// The guided test found out what this dash can do: use these options from now on.
+    Adopt {
+        options: Options,
     },
 }
 
@@ -185,7 +199,6 @@ pub struct Trip {
     pub remaining_s: u32,
     /// Seconds since 1970.
     pub arrival_unix_s: i64,
-    pub delay_s: u32,
     /// "In 300 m, right onto Rue de Hollerich."
     pub next: String,
     pub routes: Vec<RouteChoice>,
@@ -210,97 +223,182 @@ pub struct TestStep {
     /// The step waits for an answer: yes with zoom in on the handlebar or [`Trazada::answer_test`].
     pub question: bool,
     pub remaining_s: u16,
-    /// Filled at the end: what was found, one line each.
+    pub is_over: bool,
+    /// What was found so far, one line each.
     pub findings: Vec<String>,
 }
 
 #[derive(uniffi::Object)]
-pub struct Trazada {}
+pub struct Trazada {
+    engine: Mutex<Engine>,
+    /// Apart from the engine, so that drawing never delays what the dash says.
+    painter: Mutex<Painter>,
+}
 
 #[uniffi::export]
-#[allow(unused_variables)]
 impl Trazada {
     #[uniffi::constructor]
     pub fn new(setup: Setup) -> Arc<Self> {
-        Arc::new(Self {})
+        let mut seed = [0; 16];
+        for (byte, random) in seed.iter_mut().zip(setup.seed) {
+            *byte = random;
+        }
+        let map = setup.map_path.and_then(|path| std::fs::read(path).ok());
+        let lang = Lang::from_code(&setup.language);
+        let engine = Engine::new(seed, lang, map.and_then(Pack::open), setup.saved.as_deref());
+        Arc::new(Self {
+            engine: Mutex::new(engine),
+            painter: Mutex::default(),
+        })
     }
 
-    pub fn set_options(&self, options: Options) {}
-    pub fn set_saved_places(&self, places: SavedPlaces) {}
+    pub fn set_options(&self, options: Options) {
+        self.engine().set_options(options.into());
+    }
+
+    pub fn set_saved_places(&self, places: SavedPlaces) {
+        self.engine().set_places(places.into());
+    }
 
     // The dash
 
-    pub fn dash_opened(&self, now_ms: u64) {}
-    pub fn dash_received(&self, now_ms: u64, data: Vec<u8>) {}
-    pub fn dash_closed(&self, now_ms: u64) {}
+    pub fn dash_opened(&self, now_ms: u64) {
+        self.engine().dash_opened(now_ms);
+    }
+
+    pub fn dash_received(&self, now_ms: u64, data: Vec<u8>) {
+        self.engine().dash_received(now_ms, &data);
+    }
+
+    /// Also when the session could not be opened at all.
+    pub fn dash_closed(&self, now_ms: u64) {
+        self.engine().dash_closed(now_ms);
+    }
+
     /// The next message for the dash. Draws and packs a picture when it is time for one.
     pub fn next_write(&self, now_ms: u64) -> Write {
+        let mut engine = self.engine();
+        if let Some(message) = engine.next_message() {
+            return Write {
+                data: Some(message),
+                ask_again_ms: 0,
+            };
+        }
+        let scene = engine.next_scene(now_ms);
+        drop(engine);
+        let Some(scene) = scene else {
+            return Write {
+                data: None,
+                ask_again_ms: 50,
+            };
+        };
+        let mut painter = lock(&self.painter);
+        let picture = painter.next(now_ms, &scene);
+        let data = picture.and_then(|jpeg| self.engine().picture(now_ms, jpeg));
+        // Nothing moved: look again at a pace that costs little.
         Write {
-            data: None,
-            ask_again_ms: 100,
+            ask_again_ms: if data.is_some() { 0 } else { 60 },
+            data,
         }
     }
+
     /// The dash has been silent for too long: close the session and open it again.
     pub fn dash_is_dead(&self, now_ms: u64) -> bool {
-        false
+        self.engine().dash_is_dead(now_ms)
     }
 
     // The world
 
-    pub fn located(&self, location: Location) {}
-    /// Call about once a second, also without news.
-    pub fn next_call(&self, now_ms: u64) -> Option<HttpCall> {
-        None
+    pub fn located(&self, location: Location) {
+        let (unix_s, utc_offset_s) = (location.unix_s, location.utc_offset_s);
+        self.engine().located(location.into(), unix_s, utc_offset_s);
     }
-    pub fn answered(&self, now_ms: u64, id: u32, answer: HttpAnswer) {}
+
+    /// Call about once a second, also without news, until it returns nothing.
+    pub fn next_call(&self, now_ms: u64) -> Option<HttpCall> {
+        self.engine().next_call(now_ms).map(Into::into)
+    }
+
+    pub fn answered(&self, now_ms: u64, id: u32, answer: HttpAnswer) {
+        self.engine().answered(now_ms, id, &Response::from(answer));
+    }
+
     pub fn next_effect(&self) -> Option<Effect> {
-        None
+        self.engine().next_effect().map(Into::into)
     }
 
     // The rider
 
     /// Searches while typing. An empty text clears the results.
-    pub fn search(&self, now_ms: u64, text: String) {}
-    pub fn search_results(&self) -> SearchResults {
-        SearchResults {
-            text: String::new(),
-            places: vec![],
-            searching: false,
-            failed: false,
-        }
+    pub fn search(&self, text: String) {
+        self.engine().search(&text);
     }
-    pub fn go(&self, now_ms: u64, place: PlaceInfo) {}
+
+    pub fn search_results(&self) -> SearchResults {
+        self.engine().search_state().into()
+    }
+
+    pub fn go(&self, now_ms: u64, place: PlaceInfo) {
+        self.engine().go(now_ms, place.into());
+    }
+
     /// Understands links and text shared from Google Maps, Apple Maps and Waze.
     pub fn go_to_link(&self, now_ms: u64, text: String) -> bool {
-        false
+        self.engine().go_to_link(now_ms, &text)
     }
-    pub fn choose_route(&self, now_ms: u64, index: u8) {}
-    pub fn stop(&self, now_ms: u64) {}
-    pub fn zoom(&self, now_ms: u64, steps: i8) {}
+
+    pub fn choose_route(&self, index: u8) {
+        self.engine().choose_route(index.into());
+    }
+
+    pub fn stop(&self) {
+        self.engine().stop();
+    }
+
+    pub fn zoom(&self, steps: i8) {
+        self.engine().zoom(steps);
+    }
+
     pub fn status(&self, now_ms: u64) -> Status {
-        Status {
-            dash: DashState::Absent,
-            has_position: false,
-            street: String::new(),
-            speed_kmh: None,
-            limit_kmh: None,
-            trip: None,
-            alert: None,
-            traffic: ServiceState::Off,
-            waze: ServiceState::Off,
-            pictures_per_second: 0.0,
-            picture_bytes: 0,
-            test: None,
-        }
+        convert::status(&self.engine(), now_ms)
     }
+
     /// The picture on the dash, as a JPEG. Without a dash it is drawn for the phone.
     pub fn preview(&self, now_ms: u64) -> Option<Vec<u8>> {
-        None
+        let mut engine = self.engine();
+        let is_on_dash = engine.dash_state(now_ms) == engine::DashState::Showing;
+        let scene = (!is_on_dash).then(|| engine.preview_scene(now_ms));
+        drop(engine);
+        let mut painter = lock(&self.painter);
+        let jpeg = match &scene {
+            Some(scene) => painter.preview(now_ms, scene),
+            None => painter.shown(),
+        };
+        (!jpeg.is_empty()).then(|| jpeg.to_vec())
     }
 
     // The guided test
 
-    pub fn start_test(&self, now_ms: u64) {}
-    pub fn answer_test(&self, now_ms: u64, yes: bool) {}
-    pub fn stop_test(&self, now_ms: u64) {}
+    pub fn start_test(&self, now_ms: u64) {
+        self.engine().start_trial(now_ms);
+    }
+
+    pub fn answer_test(&self, now_ms: u64, yes: bool) {
+        self.engine().answer_trial(now_ms, yes);
+    }
+
+    pub fn stop_test(&self) {
+        self.engine().stop_trial();
+    }
+}
+
+impl Trazada {
+    fn engine(&self) -> MutexGuard<'_, Engine> {
+        lock(&self.engine)
+    }
+}
+
+/// A panic in one call must not take the map away from the rider in all the following ones.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
