@@ -9,7 +9,7 @@ on:
     inputs:
       runner:
         description: macOS runner label
-        default: macos-26
+        default: macos-26-intel
       screenshots:
         description: Photograph the screens in the simulator
         type: boolean
@@ -27,7 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: rustup toolchain install stable --profile minimal -c clippy -c rustfmt -t aarch64-apple-ios -t aarch64-apple-ios-sim
+      - run: rustup toolchain install stable --profile minimal -c clippy -c rustfmt -t aarch64-apple-ios -t aarch64-apple-ios-sim -t x86_64-apple-ios
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
       - run: cargo clippy --all-targets -- -D warnings
@@ -40,11 +40,11 @@ jobs:
           retention-days: 3
 
   app:
-    # Mac runners are scarce: pull requests only check the core.
+    # Mac runners are scarce, those with Apple chips above all: pull requests only check the core.
     if: github.event_name != 'pull_request'
     needs: core
-    runs-on: ${{ inputs.runner || 'macos-26' }}
-    timeout-minutes: 30
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -60,7 +60,7 @@ jobs:
           retention-days: 14
       - if: inputs.screenshots
         run: scripts/screenshots.sh
-        timeout-minutes: 15
+        timeout-minutes: 40
       - if: inputs.screenshots && always()
         uses: actions/upload-artifact@v7
         with:

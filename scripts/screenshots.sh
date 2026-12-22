@@ -15,7 +15,7 @@ app=io.github.apenalba.trazada
 sim boot "$phone" || true
 
 xcodebuild -project Trazada.xcodeproj -target Trazada -configuration Debug -sdk iphonesimulator \
-  -arch arm64 SYMROOT="$PWD/build" CODE_SIGN_IDENTITY=- -quiet
+  -arch "$(uname -m)" SYMROOT="$PWD/build" CODE_SIGN_IDENTITY=- -quiet
 
 limit=300 sim bootstatus "$phone" -b >/dev/null
 until limit=150 sim install "$phone" build/Debug-iphonesimulator/Trazada.app; do
