@@ -91,19 +91,6 @@ pub fn pack(mut contents: Contents) -> Vec<u8> {
     header.extend([north_west.x, north_west.y, south_east.x, south_east.y]);
     header.extend(sections.iter().map(|section| section.len() as u32));
     file.extend(header.into_iter().flat_map(u32::to_le_bytes));
-    for (name, section) in [
-        "attribution",
-        "styles",
-        "labels",
-        "cameras",
-        "detail",
-        "overview",
-    ]
-    .iter()
-    .zip(&sections)
-    {
-        eprintln!("  {name}: {} bytes", section.len());
-    }
     file.extend(sections.concat());
     file
 }

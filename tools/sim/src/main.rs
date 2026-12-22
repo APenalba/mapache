@@ -9,6 +9,7 @@
 //! - `hour`: local time in June, to see the colours of day and night.
 //! - `tunnel=40..70`: no GPS in between.
 //! - `drop=80`: the link to the dash breaks.
+//! - `blocks=folder`: the map beyond the pack, as if it came from the network.
 //! - `instead=other.json`: the rider takes this other route to the same place.
 //! - `link=busy`: the slowest link known, instead of the quickest.
 
@@ -17,7 +18,7 @@ mod ride;
 
 use std::fs;
 use std::ops::Range;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use dash::{Dash, LinkModel};
@@ -25,7 +26,7 @@ use ride::Rider;
 use trazada_core::engine::{Effect, Engine, Painter};
 use trazada_core::http::Response;
 use trazada_core::lang::Lang;
-use trazada_core::map::Pack;
+use trazada_core::map::{Pack, Shelf};
 use trazada_core::route::Place;
 use trazada_core::service::Provider;
 
@@ -42,6 +43,7 @@ struct Options {
     hour: f32,
     tunnel: Range<f32>,
     drop: Option<f32>,
+    blocks: Option<PathBuf>,
     instead: Option<String>,
     link: LinkModel,
 }
@@ -55,6 +57,7 @@ impl Options {
             hour: 12.0,
             tunnel: 0.0..0.0,
             drop: None,
+            blocks: None,
             instead: None,
             link: LinkModel::QUICK,
         };
@@ -70,6 +73,7 @@ impl Options {
                     options.tunnel = start.parse().ok()?..end.parse().ok()?;
                 }
                 "drop" => options.drop = Some(value.parse().ok()?),
+                "blocks" => options.blocks = Some(value.into()),
                 "instead" => options.instead = Some(value.into()),
                 "link" if value == "busy" => options.link = LinkModel::BUSY,
                 _ => return None,
@@ -99,7 +103,7 @@ fn main() {
     let mut rider = Rider::new(routes[0].clone(), options.cruise_kmh);
     rider.along_m = options.from_m;
 
-    let mut engine = Engine::new([7; 16], Lang::Es, Some(map), None);
+    let mut engine = Engine::new([7; 16], Lang::Es, Some(map), Some(Box::new(NoShelf)), None);
     let mut painter = Painter::default();
     let mut dash = Dash::switched_on(0, options.link);
     let mut drawing = vec![];
@@ -133,7 +137,12 @@ fn main() {
         if now_ms.is_multiple_of(250) {
             while let Some(call) = engine.next_call(now_ms) {
                 let is_route = call.request.url.contains("directions");
-                let answer = is_route.then(|| answers.next()).flatten();
+                let answer = match &options.blocks {
+                    Some(blocks) if call.request.url.ends_with(".pack") => {
+                        block(blocks, &call.request.url)
+                    }
+                    _ => is_route.then(|| answers.next()).flatten(),
+                };
                 engine.answered(now_ms, call.id, &answer.unwrap_or_default());
             }
             while let Some(effect) = engine.next_effect() {
@@ -178,6 +187,30 @@ fn main() {
 fn usage() -> ! {
     eprintln!("usage: trazada-sim <map.pack> <route.json> <output folder> [option=value]...");
     std::process::exit(2);
+}
+
+/// The map comes from the network each time.
+struct NoShelf;
+
+impl Shelf for NoShelf {
+    fn has(&self, _: &str) -> bool {
+        false
+    }
+
+    fn read(&self, _: &str) -> Option<Vec<u8>> {
+        None
+    }
+
+    fn write(&self, _: &str, _: &[u8]) {}
+}
+
+fn block(folder: &Path, url: &str) -> Option<Response> {
+    let body = fs::read(folder.join(url.rsplit('/').next()?));
+    Some(Response {
+        status: if body.is_ok() { 200 } else { 404 },
+        body: body.unwrap_or_default(),
+        ..Response::default()
+    })
 }
 
 fn answer(path: &String) -> Response {

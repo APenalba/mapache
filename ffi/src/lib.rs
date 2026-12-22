@@ -7,13 +7,14 @@
 
 mod convert;
 mod faults;
+mod shelf;
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use trazada_core::engine::{self, Engine, Painter};
 use trazada_core::http::Response;
 use trazada_core::lang::Lang;
-use trazada_core::map::Pack;
+use trazada_core::map::{Pack, Shelf};
 
 uniffi::setup_scaffolding!();
 
@@ -23,6 +24,8 @@ pub struct Setup {
     pub seed: Vec<u8>,
     /// Path of the offline map, if there is one.
     pub map_path: Option<String>,
+    /// Where to keep the map of everywhere else. The system may empty it at any time.
+    pub map_folder: String,
     /// What [`Effect::Save`] handed over the last time.
     pub saved: Option<Vec<u8>>,
     /// Two-letter code. Spanish and English are known, anything else means English.
@@ -260,7 +263,14 @@ impl Trazada {
         }
         let map = setup.map_path.and_then(|path| std::fs::read(path).ok());
         let lang = Lang::from_code(&setup.language);
-        let engine = Engine::new(seed, lang, map.and_then(Pack::open), setup.saved.as_deref());
+        let shelf: Box<dyn Shelf> = Box::new(shelf::Folder(setup.map_folder.into()));
+        let engine = Engine::new(
+            seed,
+            lang,
+            map.and_then(Pack::open),
+            Some(shelf),
+            setup.saved.as_deref(),
+        );
         Arc::new(Self {
             engine: Mutex::new(engine),
             painter: Mutex::default(),

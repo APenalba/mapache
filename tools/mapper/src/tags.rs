@@ -166,6 +166,7 @@ pub enum Country {
     France,
     Belgium,
     Germany,
+    Spain,
 }
 
 impl Country {
@@ -176,6 +177,7 @@ impl Country {
             "FR" => Some(Self::France),
             "BE" => Some(Self::Belgium),
             "DE" => Some(Self::Germany),
+            "ES" => Some(Self::Spain),
             _ => None,
         }
     }
@@ -191,16 +193,19 @@ impl Country {
         Some(match (zone, self) {
             (Zone::Living, Germany) => Some(7),
             (Zone::Living, _) => Some(20),
+            // One lane each way means 30, and those with more are seldom small streets.
+            (Zone::Urban, Spain) if road.class == RoadClass::Minor => Some(30),
             (Zone::Urban, _) => Some(50),
             (Zone::Motorway, Germany) => None,
-            (Zone::Motorway, Belgium) => Some(120),
+            (Zone::Motorway, Belgium | Spain) => Some(120),
             (Zone::Motorway, _) => Some(130),
             (Zone::Rural, Germany) if expressway => None,
             (Zone::Rural, Germany) => Some(100),
             (Zone::Rural, France) if expressway => Some(110),
             (Zone::Rural, France) => Some(80),
             (Zone::Rural, Belgium) if expressway => Some(120),
-            (Zone::Rural, Belgium | Luxembourg) => Some(90),
+            (Zone::Rural, Spain) if expressway => Some(100),
+            (Zone::Rural, Belgium | Luxembourg | Spain) => Some(90),
         })
     }
 }
