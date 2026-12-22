@@ -32,7 +32,7 @@ shoot() {
 }
 
 mkdir -p build/screenshots
-sim location "$phone" set 49.6117,6.1319 || true
+sim location "$phone" start --speed=8 49.6000,6.1335 49.6117,6.1319 49.6186,6.1418 || true
 shoot welcome es light
 sim privacy "$phone" grant location-always "$app"
 for screen in main search trip settings test; do shoot "$screen" es light; done
