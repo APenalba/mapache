@@ -12,6 +12,8 @@ use crate::trial::turn_message;
 const ZOOM_STEP: f64 = 1.35;
 /// Closer than this to a turn, the view moves in.
 const NEAR_TURN_M: f64 = 250.0;
+/// Further away, the turn after the next one only distracts.
+const THEN_WITHIN_M: f64 = 500.0;
 const MARKERS_WITHIN_M: f64 = 2500.0;
 
 /// Everything a picture needs, so that drawing it holds up nothing else.
@@ -187,7 +189,11 @@ impl Engine {
                     Some(exit) => format!("{exit} · {}", next.maneuver.road),
                     None => next.maneuver.road.clone(),
                 },
-                then: outlook.then.as_ref().map(|step| step.maneuver.turn),
+                then: outlook
+                    .then
+                    .as_ref()
+                    .filter(|_| next.distance_m < THEN_WITHIN_M)
+                    .map(|step| step.maneuver.turn),
             })
         });
         let alert = match (&guidance.section, guidance.alert) {

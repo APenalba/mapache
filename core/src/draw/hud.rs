@@ -165,9 +165,16 @@ pub fn alert_icon(canvas: &mut Canvas, kind: AlertKind, x: f32, y: f32, radius: 
     };
     match kind {
         // A camera seen from the side: body and lens.
-        SpeedCamera | RedLightCamera | SectionStart | SectionEnd | MobileCamera => {
+        SpeedCamera | SectionStart | SectionEnd | MobileCamera => {
             polygon(&[(-14.0, -9.0), (6.0, -9.0), (6.0, 9.0), (-14.0, 9.0)]);
             polygon(&[(8.0, -3.0), (16.0, -9.0), (16.0, 9.0), (8.0, 3.0)]);
+        }
+        RedLightCamera => {
+            canvas.rect(x - 8.0 * k, y - 18.0 * k, 16.0 * k, 36.0 * k, INK);
+            for lamp in [-11.0, 0.0, 11.0] {
+                canvas.disc(x, y + lamp * k, 4.4 * k, ground);
+            }
+            return;
         }
         Police => {
             canvas.text("P", x, y + 13.0 * k, 38.0 * k, Align::Centre, INK);
