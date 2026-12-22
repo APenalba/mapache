@@ -262,7 +262,9 @@ impl Tracker {
     /// Where to draw the bike now. Meant to be called for every picture.
     pub fn pose(&mut self, now_ms: u64) -> Option<Pose> {
         let last_fix = self.last_fix_ms?;
-        let estimated = now_ms.saturating_sub(last_fix) > FIX_LOST_MS;
+        // Fixes also stop coming for a bike that stands still, and then nothing is lost.
+        let estimated = now_ms.saturating_sub(last_fix) > FIX_LOST_MS
+            && self.odometer.speed_at(now_ms) > COURSE_MPS;
         // A few late readings may still change the last seconds.
         if now_ms.saturating_sub(self.travelled.0) > 6000 {
             let settled = now_ms - 3000;
