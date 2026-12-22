@@ -1,0 +1,44 @@
+# Architecture
+
+Trazada is a Rust core that does everything it can, and a thin Swift app that does what only iOS can.
+
+```
+ GPS, network, voice,          ┌────────── core (Rust) ──────────┐
+ storage, screens              │ service   routes, places, links │
+        │                      │ waze      alerts of other riders│
+  app (Swift) ──── ffi ────────│ map       offline pack, tiles   │
+        │                      │ nav       position, guidance    │
+ ExternalAccessory             │ draw/jpeg pictures              │
+        │                      │ link      the dash's protocol   │
+     the dash                  └────────── engine joins them ────┘
+```
+
+## The core has no input or output
+
+It never opens a socket, reads a clock or starts a thread. `Engine` is given bytes from the dash, a position once a second, answers from the network and the time. It gives back messages for the dash, requests to make and things to say. So a whole ride runs on a PC in seconds, and `tools/sim` does exactly that: it plays the part of the dash, checks every byte as strictly as the real one, and saves each picture.
+
+`ffi` wraps the engine for Swift with UniFFI. The painter has its own lock, so that drawing never delays an answer to the dash.
+
+## The dash
+
+The bike shows whatever JPEG arrives, 480×240, over a Bluetooth accessory session. After a short handshake each picture is acknowledged with its number. Two travel at once: with one the link idles, with more the delay grows.
+
+A picture takes a fixed time plus a time per byte, and both change while riding. `link::pace` measures the rate the dash really achieves and moves the size of the next picture between 2 and 3.6 KB to reach 24 a second.
+
+To fit there, the picture is designed for the encoder: few flat colours that survive quantisation exactly, panels aligned to its blocks, no detail that cannot be read while moving. `jpeg` then weighs every coefficient against its cost in bits. When the bike stops, one sharp picture replaces the last one.
+
+## The position
+
+A phone's GPS speaks once a second and late. `nav::Tracker` keeps the bike moving in between, along the route or the matched road, and corrects without jumps. In a tunnel it goes on with the speed the bike itself reports.
+
+## The map
+
+`tools/mapper` turns OpenStreetMap into one file of 11 MB, split in cells that decode in microseconds. Outside of it `map::Atlas` asks OpenFreeMap for tiles and turns them into the same cells. Coordinates are Web Mercator in 32-bit integers, about a centimetre each.
+
+## Services that may fail
+
+Google gives routes and places the way its own web page does, and Waze gives alerts. Neither is an official interface, so both can stop at any time. A refusal makes the next attempt wait longer, Valhalla and Photon take over from Google, and the map, the fixed cameras and the guidance do not need any of them.
+
+## Finding out on the bike
+
+What nobody has documented about this dash is behind a switch. A guided test inside the app tries each of those things, asks the rider what appeared and sets the switches.
