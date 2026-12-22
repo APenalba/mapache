@@ -8,6 +8,7 @@ pub mod jpeg;
 pub mod lang;
 pub mod link;
 pub mod map;
+pub mod nav;
 pub mod route;
 pub mod service;
 pub mod trial;
