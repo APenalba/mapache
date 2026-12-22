@@ -1,0 +1,145 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Connect ${applicationName} to the dash" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Connect ${applicationName} to the dash"
+            ]
+          }
+        },
+        "es" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Conecta ${applicationName} con la moto"
+            ]
+          }
+        }
+      }
+    },
+    "Open a link in ${applicationName}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Open a link in ${applicationName}"
+            ]
+          }
+        },
+        "es" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Abre un enlace en ${applicationName}",
+              "Abrir enlace en ${applicationName}"
+            ]
+          }
+        }
+      }
+    },
+    "Stop the route in ${applicationName}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Stop the route in ${applicationName}",
+              "${applicationName}, stop the route"
+            ]
+          }
+        },
+        "es" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Para la ruta de ${applicationName}",
+              "${applicationName}, para la ruta",
+              "Para la ruta en ${applicationName}"
+            ]
+          }
+        }
+      }
+    },
+    "Take me home with ${applicationName}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Take me home with ${applicationName}",
+              "${applicationName}, take me home"
+            ]
+          }
+        },
+        "es" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Llévame a casa con ${applicationName}",
+              "${applicationName}, llévame a casa",
+              "Vamos a casa con ${applicationName}"
+            ]
+          }
+        }
+      }
+    },
+    "Take me to ${place} with ${applicationName}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Take me to ${place} with ${applicationName}",
+              "Take me to a favourite with ${applicationName}"
+            ]
+          }
+        },
+        "es" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Llévame a ${place} con ${applicationName}",
+              "Llévame a un favorito con ${applicationName}",
+              "${applicationName}, llévame a ${place}"
+            ]
+          }
+        }
+      }
+    },
+    "Take me to work with ${applicationName}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Take me to work with ${applicationName}",
+              "${applicationName}, take me to work"
+            ]
+          }
+        },
+        "es" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Llévame al trabajo con ${applicationName}",
+              "${applicationName}, llévame al trabajo",
+              "Vamos al trabajo con ${applicationName}"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}
