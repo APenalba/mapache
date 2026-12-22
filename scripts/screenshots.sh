@@ -39,6 +39,18 @@ shoot welcome es light
 sim privacy "$phone" grant location-always "$app"
 for screen in main search trip settings test; do shoot "$screen" es light; done
 shoot main en light
+
+# A real trip, with real services: left unfinished as if iOS had closed the app at a petrol station.
+sim terminate "$phone" "$app" || true
+data="$(xcrun simctl get_app_container "$phone" "$app" data)/Library/Application Support"
+since_2001=$(($(date +%s) - 978307200))
+echo "{\"date\":$since_2001,\"destination\":{\"name\":\"Vianden\",\"detail\":\"\",\"latitude\":49.9350,\"longitude\":6.2023}}" \
+  >"$data/trip.json"
+sim launch "$phone" "$app" -AppleLanguages "(es)" -AppleLocale es_ES || true
+sleep 25
+sim io "$phone" screenshot build/screenshots/ride-es-light.png || true
+cp "$data"/log*.txt build/screenshots/ || true
+
 sim ui "$phone" appearance dark
 for screen in main trip test; do shoot "$screen" es dark; done
 cp ~/Library/Logs/DiagnosticReports/Trazada* build/screenshots/ 2>/dev/null || true
