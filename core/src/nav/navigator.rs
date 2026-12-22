@@ -11,6 +11,7 @@ use super::warnings::{Section, Warning, Warnings};
 use crate::alert::Alert;
 use crate::geo::Fix;
 use crate::lang::Lang;
+use crate::map::SpeedLimit;
 use crate::route::Route;
 
 #[derive(Default)]
@@ -79,7 +80,10 @@ impl Navigator {
     pub fn pose(&mut self, now_ms: u64) -> Option<Pose> {
         let pose = self.tracker.pose(now_ms)?;
         let limit = self.limit_kmh();
-        self.is_speeding = self.speeding.update(pose.speed_mps, limit);
+        // A reproach needs a real sign, not a guess from the kind of road.
+        let is_signed = self.limit().is_some_and(|limit| !limit.assumed);
+        let signed = limit.filter(|_| is_signed);
+        self.is_speeding = self.speeding.update(pose.speed_mps, signed);
         if let Some(course) = self.tracker.course(now_ms) {
             self.warnings.update(now_ms, &course, pose.speed_mps, limit);
         }
@@ -120,8 +124,12 @@ impl Navigator {
         self.warnings.take_chime()
     }
 
+    fn limit(&self) -> Option<SpeedLimit> {
+        self.tracker.road()?.limit()
+    }
+
     fn limit_kmh(&self) -> Option<u8> {
-        self.tracker.road()?.limit()?.kmh
+        self.limit()?.kmh
     }
 
     fn outlook(&self, now_ms: u64) -> Option<Outlook<'_>> {
