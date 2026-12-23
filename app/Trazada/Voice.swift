@@ -24,12 +24,22 @@ final class Voice: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable {
             guard let self else { return }
             queue.async { self.voices = [:] }
         }
+        NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification, object: nil, queue: nil
+        ) { [weak self] note in
+            let kind = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            guard let self, kind == AVAudioSession.InterruptionType.began.rawValue else { return }
+            queue.async {
+                // What a phone call cuts short would keep all that comes after waiting.
+                self.synthesizer.stopSpeaking(at: .immediate)
+                self.isActive = false
+            }
+        }
     }
 
     func speak(_ parts: [Spoken]) {
         queue.async { [self] in
             guard activate() else { return }
-            // A phone call leaves it paused, and what comes after would wait forever.
             if synthesizer.isPaused { synthesizer.stopSpeaking(at: .immediate) }
             for (index, part) in parts.enumerated() {
                 let utterance = AVSpeechUtterance(string: part.text)
