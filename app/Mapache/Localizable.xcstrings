@@ -78,6 +78,17 @@
         }
       }
     },
+    "Balanced" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Equilibrada"
+          }
+        }
+      }
+    },
     "Cancel" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -232,13 +243,13 @@
         }
       }
     },
-    "Do it once, parked and with the ignition on." : {
+    "Do it parked and with the ignition on." : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hazla una vez, con la moto parada y el contacto puesto."
+            "value" : "Hazla con la moto parada y el contacto dado."
           }
         }
       }
@@ -283,17 +294,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Descargando el mapa de esta zona"
-          }
-        }
-      }
-    },
-    "Drawn by the dash itself" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lo dibuja la propia moto"
           }
         }
       }
@@ -397,6 +397,17 @@
         }
       }
     },
+    "In 200 metres, turn right" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En 200 metros, gira a la derecha"
+          }
+        }
+      }
+    },
     "Included" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -441,6 +452,17 @@
         }
       }
     },
+    "It shows what your dash covers of the picture and whether its own view with turns only works." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enseña qué parte de la imagen tapa la moto y si funciona su propia vista de solo giros."
+          }
+        }
+      }
+    },
     "It takes a couple of seconds." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -452,13 +474,13 @@
         }
       }
     },
-    "It tries what this dash can do and asks you what you see. The answers become settings. The last step is five minutes with the phone locked." : {
+    "It takes about four minutes with the phone in your hand. It asks for a photo and a video of the dash: send them with the log." : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Prueba lo que sabe hacer esta pantalla y te pregunta qué ves. Con tus respuestas se ajusta sola. El último paso son cinco minutos con el móvil bloqueado."
+            "value" : "Dura unos cuatro minutos, con el móvil en la mano. Te pide una foto y un vídeo de la pantalla de la moto: mándalos con el registro."
           }
         }
       }
@@ -492,6 +514,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Buscando el lugar del enlace"
+          }
+        }
+      }
+    },
+    "Loud" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alto"
+          }
+        }
+      }
+    },
+    "Loudest" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muy alto"
           }
         }
       }
@@ -558,17 +602,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mapas"
-          }
-        }
-      }
-    },
-    "More pictures at a time move the map more smoothly. If the dash shows a spinner, use fewer." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Con más imágenes a la vez el mapa se mueve más fluido. Si en la moto sale un círculo girando, usa menos."
           }
         }
       }
@@ -661,6 +694,17 @@
         }
       }
     },
+    "Normal" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Normal"
+          }
+        }
+      }
+    },
     "On our way" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -679,6 +723,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "En marcha hacia %@"
+          }
+        }
+      }
+    },
+    "On the dash" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En la moto"
           }
         }
       }
@@ -705,6 +760,17 @@
         }
       }
     },
+    "Picture" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Imagen"
+          }
+        }
+      }
+    },
     "Picture on the dash" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -712,17 +778,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Imagen en la pantalla de la moto"
-          }
-        }
-      }
-    },
-    "Pictures at a time" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Imágenes a la vez"
           }
         }
       }
@@ -848,6 +903,39 @@
         }
       }
     },
+    "Sharp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nítida"
+          }
+        }
+      }
+    },
+    "Smooth" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fluida"
+          }
+        }
+      }
+    },
+    "Smooth moves the map up to 24 times a second. Sharp makes texts and lines crisper, at about 15 a second. Standing still, the picture is always sharp." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fluida mueve el mapa hasta 24 veces por segundo. Nítida define mejor los textos y las líneas, a unas 15 por segundo. Con la moto parada, la imagen siempre es nítida."
+          }
+        }
+      }
+    },
     "Source code" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -855,17 +943,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Código fuente"
-          }
-        }
-      }
-    },
-    "Speed limit" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Límite de velocidad"
           }
         }
       }
@@ -976,28 +1053,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Detener la ruta"
-          }
-        }
-      }
-    },
-    "Street name" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nombre de la calle"
-          }
-        }
-      }
-    },
-    "Switch off what the dash shows wrong. The guided test sets this for you." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desactiva lo que la moto muestre mal. La prueba guiada lo ajusta por ti."
           }
         }
       }
@@ -1156,13 +1211,13 @@
         }
       }
     },
-    "Turns" : {
+    "Try the sound" : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Giros"
+            "value" : "Probar el sonido"
           }
         }
       }
@@ -1174,6 +1229,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Versión"
+          }
+        }
+      }
+    },
+    "Voice volume" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volumen de la voz"
           }
         }
       }

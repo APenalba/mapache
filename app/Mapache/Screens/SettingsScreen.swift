@@ -4,6 +4,7 @@ struct SettingsScreen: View {
     @Environment(Engine.self) private var engine
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @AppStorage(VoiceVolume.key) private var voiceVolume = VoiceVolume.loud
     @State private var isTesting = false
 
     var body: some View {
@@ -12,12 +13,30 @@ struct SettingsScreen: View {
             Form {
                 Section {
                     Toggle("Spoken directions and alerts", isOn: $engine.options.speak)
+                    Picker("Voice volume", selection: $voiceVolume) {
+                        Text("Normal").tag(VoiceVolume.normal)
+                        Text("Loud").tag(VoiceVolume.loud)
+                        Text("Loudest").tag(VoiceVolume.loudest)
+                    }
+                    Button("Try the sound", systemImage: "speaker.wave.3") { engine.trySound() }
                     Toggle("Waze alerts", isOn: $engine.options.waze)
+                }
+                Section {
+                    Picker("Picture", selection: $engine.options.quality) {
+                        Text("Smooth").tag(Quality.smooth)
+                        Text("Balanced").tag(Quality.balanced)
+                        Text("Sharp").tag(Quality.sharp)
+                    }
+                    .pickerStyle(.segmented)
                     Picker("Map colours", selection: $engine.options.appearance) {
                         Text("Automatic").tag(Appearance.automatic)
                         Text("Day").tag(Appearance.day)
                         Text("Night").tag(Appearance.night)
                     }
+                } header: {
+                    Text("On the dash")
+                } footer: {
+                    Text("Smooth moves the map up to 24 times a second. Sharp makes texts and lines crisper, at about 15 a second. Standing still, the picture is always sharp.")
                 }
                 Section {
                     NavigationLink("Maps") { MapsScreen() }
@@ -37,22 +56,9 @@ struct SettingsScreen: View {
                     Text("iOS usually starts Mapache when the motorcycle connects. To make sure, create an automation: Bluetooth, choose the motorcycle, Run Immediately, and the action \"Connect to the dash\" of Mapache.")
                 }
                 Section {
-                    Toggle("Street name", isOn: $engine.options.nativeStreet)
-                    Toggle("Speed limit", isOn: $engine.options.nativeLimit)
-                    Toggle("Turns", isOn: $engine.hasNativeTurns)
-                } header: {
-                    Text("Drawn by the dash itself")
-                } footer: {
-                    Text("Switch off what the dash shows wrong. The guided test sets this for you.")
-                }
-                Section {
-                    Stepper(value: $engine.options.picturesInFlight, in: 1...3) {
-                        LabeledContent(
-                            "Pictures at a time", value: "\(engine.options.picturesInFlight)")
-                    }
                     Button("Guided test of the dash") { isTesting = true }
                 } footer: {
-                    Text("More pictures at a time move the map more smoothly. If the dash shows a spinner, use fewer.")
+                    Text("It shows what your dash covers of the picture and whether its own view with turns only works.")
                 }
                 Section { ShareLogButton() }
                 Section {
