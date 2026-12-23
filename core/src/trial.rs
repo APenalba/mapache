@@ -1,58 +1,59 @@
-//! A guided test of the dash, for what can only be learnt on the motorcycle.
+//! A guided test of the dash, for what can only be learnt on the motorcycle: what it covers of the
+//! picture, and which of its messages its own turn view draws.
 //!
-//! It tries every size of picture and everything the dash may draw by itself, asks the rider what
-//! is really there, and turns the answers into settings.
+//! Each thing it tries carries its own number, so that the rider reads on the dash which one works.
 
 use crate::lang::Lang;
+use crate::link::{Guidance, ListedTurn, turn_icon};
+use crate::route::Turn;
 
-/// Sizes in bytes and pictures in flight of the speed test.
-const SIZES: [usize; 6] = [1200, 2000, 2600, 3500, 5500, 8000];
-const IN_FLIGHT: [usize; 3] = [2, 1, 3];
-const SPEED_STEP_MS: u64 = 4000;
-/// The first pictures of a speed step still belong to the step before.
-const SETTLE_MS: u64 = 700;
-const LOOK_MS: u64 = 20_000;
-const LOCKED_MS: u64 = 300_000;
-/// The rider learns from the dash that it is over, with the phone still put away.
+const LOOK_MS: u64 = 60_000;
+const FIND_VIEW_MS: u64 = 120_000;
+const ICON_MS: u64 = 2500;
+/// Every turn picture for the traffic of the right-hand side.
+const ICONS: [u8; 29] = [
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 32, 33, 34,
+    35, 36, 37,
+];
+/// The rider learns from the dash that it is over.
 const FAREWELL_MS: u64 = 20_000;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Step {
+    /// A still grid under everything the dash draws over a map.
     Grid,
-    Speed { in_flight: usize, size: usize },
-    Spinner,
-    Street,
-    Limit,
-    Turn { layout: u8 },
-    Buttons,
-    Lists,
-    Locked,
+    /// The picture mode that leaves room for a turn panel on the sister model of this dash.
+    Panel,
+    OpenTurns,
+    Turns {
+        number: u8,
+        attempt: Attempt,
+    },
+    Icons,
+    OpenMap,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Attempt {
+    /// What the dash's own app sends.
+    Everything,
+    /// Tells which of the two the dash draws.
+    WithoutList,
+    /// Everything, after introducing ourselves again. Only when nothing appeared before.
+    Again,
 }
 
 /// What the test needs from the dash right now.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Setup {
     pub grid: bool,
-    pub in_flight: usize,
-    pub size: usize,
-    pub street: Option<&'static str>,
+    pub panel: bool,
+    /// Tell the dash everything from the start.
+    pub again: bool,
+    pub street: &'static str,
     pub limit_kmh: Option<u8>,
-    pub guidance: Option<Vec<u8>>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Finding {
-    NativeStreet(bool),
-    NativeLimit(bool),
-    /// The layout of the turn message the dash understood, if any.
-    NativeTurns(Option<u8>),
-    InFlight(u8),
-}
-
-struct Speed {
-    in_flight: usize,
-    size: usize,
-    per_second: f32,
+    pub turns: Vec<ListedTurn>,
+    pub guidance: Option<Guidance>,
 }
 
 pub struct Trial {
@@ -62,44 +63,29 @@ pub struct Trial {
     started_ms: u64,
     /// A picture has arrived. Until then the first step waits for the rider to open the map.
     has_begun: bool,
-    shown: u32,
-    took_ms: u64,
-    speeds: Vec<Speed>,
-    pressed: (bool, bool),
-    list_opened: bool,
-    findings: Vec<Finding>,
+    is_map_shown: bool,
     report: Vec<String>,
 }
 
 impl Trial {
     pub fn new(now_ms: u64, lang: Lang) -> Self {
-        let mut steps = vec![Step::Grid];
-        for in_flight in IN_FLIGHT {
-            steps.extend(SIZES.map(|size| Step::Speed { in_flight, size }));
-        }
-        steps.extend([
-            Step::Spinner,
-            Step::Street,
-            Step::Limit,
-            Step::Turn { layout: 0 },
-            Step::Turn { layout: 1 },
-            Step::Turn { layout: 2 },
-            Step::Buttons,
-            Step::Lists,
-            Step::Locked,
-        ]);
+        let turns = |number, attempt| Step::Turns { number, attempt };
         Self {
             lang,
-            steps,
+            steps: vec![
+                Step::Grid,
+                Step::Panel,
+                Step::OpenTurns,
+                turns(1, Attempt::Everything),
+                turns(2, Attempt::WithoutList),
+                turns(3, Attempt::Again),
+                Step::Icons,
+                Step::OpenMap,
+            ],
             current: 0,
             started_ms: now_ms,
             has_begun: false,
-            shown: 0,
-            took_ms: 0,
-            speeds: vec![],
-            pressed: (false, false),
-            list_opened: false,
-            findings: vec![],
+            is_map_shown: true,
             report: vec![],
         }
     }
@@ -126,10 +112,6 @@ impl Trial {
         &self.report
     }
 
-    pub fn take_findings(&mut self) -> Vec<Finding> {
-        std::mem::take(&mut self.findings)
-    }
-
     pub fn remaining_ms(&self, now_ms: u64) -> u64 {
         self.step().map_or(0, |step| {
             (self.started_ms + step.duration_ms()).saturating_sub(now_ms)
@@ -138,9 +120,9 @@ impl Trial {
 
     /// Whether the rider should answer yes or no.
     pub fn is_question(&self) -> bool {
-        !matches!(
+        matches!(
             self.step(),
-            None | Some(Step::Speed { .. } | Step::Buttons | Step::Lists | Step::Locked)
+            Some(Step::Grid | Step::Panel | Step::Turns { .. })
         )
     }
 
@@ -149,97 +131,112 @@ impl Trial {
         match self.step() {
             None => pick("Done. Share the log.", "Terminado. Comparte el registro."),
             Some(Step::Grid) => pick(
-                "Can you read the numbers on all four edges?",
-                "¿Se leen los números de los cuatro bordes?",
+                "Take a photo of the dash. Can you read the numbers along the edges?",
+                "Haz una foto a la pantalla. ¿Se leen los números de los bordes?",
             ),
-            Some(Step::Speed { in_flight, size }) => {
-                let kb = format!("{:.1}", size as f32 / 1000.0);
-                let comma = kb.replace('.', ",");
-                self.lang.pick(
-                    format!("Speed: {kb} KB, {in_flight} at a time. Just wait."),
-                    format!("Velocidad: {comma} KB, {in_flight} a la vez. Espera."),
-                )
-            }
-            Some(Step::Spinner) => pick(
-                "Did a loading circle or a black screen appear?",
-                "¿Ha salido un círculo de carga o la pantalla en negro?",
+            Some(Step::Panel) => pick(
+                "Did the bike add a turn of its own beside or over the picture?",
+                "¿Ha puesto la moto un giro suyo al lado o encima de la imagen?",
             ),
-            Some(Step::Street) => pick(
-                "Does the bottom bar say «Calle Ñandú»?",
-                "¿Pone «Calle Ñandú» en la barra de abajo?",
+            Some(Step::OpenTurns) => pick(
+                "Change the bike to its view with turns only.",
+                "Cambia la moto a su vista de solo giros.",
             ),
-            Some(Step::Limit) => pick(
-                "Is there a 50 speed sign, drawn by the bike?",
-                "¿Ves una señal de 50 dibujada por la moto?",
+            Some(Step::Turns { number, .. }) => self.lang.pick(
+                format!(
+                    "Test {number}. Do you see a right turn at {}, «Test {number}»?",
+                    distance(number)
+                ),
+                format!(
+                    "Prueba {number}. ¿Ves un giro a la derecha a {}, «Prueba {number}»?",
+                    distance(number)
+                ),
             ),
-            Some(Step::Turn { layout }) => {
-                let layout = layout + 1;
-                self.lang.pick(
-                    format!("Does the bike draw a right turn in 200 m? ({layout} of 3)"),
-                    format!("¿Dibuja la moto un giro a la derecha a 200 m? ({layout} de 3)"),
-                )
-            }
-            Some(Step::Buttons) => pick(
-                "Press zoom in and zoom out on the handlebar, once each.",
-                "Pulsa acercar y alejar en el manillar, una vez cada uno.",
+            Some(Step::Icons) => pick(
+                "Film the dash: it goes through all its arrows, each with its number.",
+                "Graba en vídeo la pantalla: pasa por todas sus flechas, cada una con su número.",
             ),
-            Some(Step::Lists) => pick(
-                "Look for favourites in the bike's navigation menu and open them.",
-                "Busca los favoritos en el menú de navegación de la moto y ábrelos.",
-            ),
-            Some(Step::Locked) => pick(
-                "Lock the phone, put it away and wait for this to end.",
-                "Bloquea el móvil, guárdalo y espera a que esto acabe.",
+            Some(Step::OpenMap) => pick(
+                "Change the bike back to the map.",
+                "Vuelve a poner el mapa en la moto.",
             ),
         }
     }
 
-    pub fn setup(&self) -> Setup {
-        let mut setup = Setup {
-            grid: self.step() == Some(Step::Grid),
-            in_flight: 2,
-            size: 3000,
-            street: None,
-            limit_kmh: None,
-            guidance: None,
+    pub fn setup(&self, now_ms: u64) -> Setup {
+        let label = |number: u8| {
+            self.lang
+                .pick(format!("Test {number}"), format!("Prueba {number}"))
         };
+        let right = turn_icon(Turn::Right);
         match self.step() {
-            Some(Step::Speed { in_flight, size }) => {
-                (setup.in_flight, setup.size) = (in_flight, size)
+            Some(Step::Grid) => Setup {
+                grid: true,
+                street: "Calle Ñandú",
+                limit_kmh: Some(50),
+                ..self.turn(right, label(0), 100.0)
+            },
+            Some(Step::Panel) => Setup {
+                panel: true,
+                ..self.turn(right, label(0), 100.0)
+            },
+            Some(Step::OpenTurns) => self.turn(right, label(1), 110.0),
+            Some(Step::Turns { number, attempt }) => {
+                let metres = 100.0 + 10.0 * f64::from(number);
+                let mut setup = self.turn(right, label(number), metres);
+                match attempt {
+                    Attempt::Everything => {}
+                    Attempt::WithoutList => setup.turns.clear(),
+                    Attempt::Again => setup.again = true,
+                }
+                setup
             }
-            Some(Step::Street) => setup.street = Some("Calle Ñandú"),
-            Some(Step::Limit) => setup.limit_kmh = Some(50),
-            Some(Step::Turn { layout }) => {
-                setup.guidance = Some(turn_message(layout, 35, 200.0, "Calle Ñandú", 12_000.0, 14));
+            Some(Step::Icons) => {
+                let icon = ICONS[self.icon_index(now_ms)];
+                let text = self
+                    .lang
+                    .pick(format!("Arrow {icon}"), format!("Flecha {icon}"));
+                self.turn(icon, text, 100.0)
             }
-            _ => {}
+            Some(Step::OpenMap) | None => Setup::default(),
         }
-        setup
     }
 
-    pub fn picture_shown(&mut self, now_ms: u64, took_ms: u64) {
+    fn icon_index(&self, now_ms: u64) -> usize {
+        let elapsed_ms = now_ms.saturating_sub(self.started_ms);
+        ((elapsed_ms / ICON_MS) as usize).min(ICONS.len() - 1)
+    }
+
+    fn turn(&self, icon: u8, text: String, metres: f64) -> Setup {
+        let listed_turn = ListedTurn {
+            icon,
+            text: text.clone(),
+            leg_m: metres,
+        };
+        let guidance = Guidance {
+            icon,
+            distance_m: metres,
+            road: text,
+            remaining_m: 12_000.0,
+            remaining_min: 14,
+            arrival: Some((12, 34)),
+            index: 0,
+        };
+        Setup {
+            turns: vec![listed_turn; 3],
+            guidance: Some(guidance),
+            ..Setup::default()
+        }
+    }
+
+    pub fn picture_shown(&mut self) {
         self.has_begun = true;
-        if now_ms >= self.started_ms + SETTLE_MS {
-            self.shown += 1;
-            self.took_ms += took_ms;
-        }
     }
 
-    pub fn list_opened(&mut self) {
-        self.list_opened = true;
-    }
-
-    /// A press of the handlebar's zoom buttons. It also answers questions: in is yes, out is no.
-    pub fn zoomed(&mut self, now_ms: u64, closer: bool) {
-        if self.step() == Some(Step::Buttons) {
-            if closer {
-                self.pressed.0 = true;
-            } else {
-                self.pressed.1 = true;
-            }
-        } else {
-            self.answer(now_ms, closer);
-        }
+    /// The rider changed what the dash shows.
+    pub fn view_changed(&mut self, now_ms: u64, is_map_shown: bool) {
+        self.is_map_shown = is_map_shown;
+        self.tick(now_ms);
     }
 
     pub fn answer(&mut self, now_ms: u64, yes: bool) {
@@ -248,14 +245,19 @@ impl Trial {
         }
     }
 
-    /// Moves on when the step's time is over.
+    /// Moves on when the step's time is over or the rider did what it asks for.
     pub fn tick(&mut self, now_ms: u64) {
         if !self.has_begun && self.current == 0 {
             self.started_ms = now_ms;
         }
-        let both_pressed = self.step() == Some(Step::Buttons) && self.pressed == (true, true);
-        if !self.is_over() && (self.remaining_ms(now_ms) == 0 || both_pressed || self.list_opened) {
-            self.finish_step(now_ms, None);
+        let is_done = match self.step() {
+            None => return,
+            Some(Step::OpenTurns) => !self.is_map_shown,
+            Some(Step::OpenMap) => self.is_map_shown,
+            _ => false,
+        };
+        if is_done || self.remaining_ms(now_ms) == 0 {
+            self.finish_step(now_ms, is_done.then_some(true));
         }
     }
 
@@ -267,163 +269,54 @@ impl Trial {
         let Some(step) = self.step() else {
             return;
         };
-        let measured_ms = now_ms.saturating_sub(self.started_ms + SETTLE_MS).max(1);
-        let per_second = self.shown as f32 * 1000.0 / measured_ms as f32;
-        let took_ms = self.took_ms as f32 / self.shown.max(1) as f32;
+        let pick = |english: &str, spanish: &str| self.lang.pick(english, spanish).to_string();
+        let what = match step {
+            Step::Grid => pick("Edges readable", "Se leen los bordes"),
+            Step::Panel => pick("Turn over the map", "Giro sobre el mapa"),
+            Step::OpenTurns => pick("View with turns only", "Vista de solo giros"),
+            Step::Turns { attempt, .. } => match attempt {
+                Attempt::Everything => pick("Next turn and list", "Próximo giro y lista"),
+                Attempt::WithoutList => pick("Next turn alone", "Solo el próximo giro"),
+                Attempt::Again => pick("From the start again", "Otra vez desde el principio"),
+            },
+            Step::Icons => pick("Arrows shown", "Flechas enseñadas"),
+            Step::OpenMap => pick("Back to the map", "Vuelta al mapa"),
+        };
         let reply = match answer {
+            _ if step == Step::Icons => "✓",
             Some(true) => self.lang.pick("yes", "sí"),
             Some(false) => "no",
             None => self.lang.pick("no answer", "sin respuesta"),
         };
-        let pick = |english: &str, spanish: &str| self.lang.pick(english, spanish).to_string();
-        let line = match step {
-            Step::Grid => pick("Edges readable: ", "Se leen los bordes: ") + reply,
-            Step::Speed { in_flight, size } => {
-                self.speeds.push(Speed {
-                    in_flight,
-                    size,
-                    per_second,
-                });
-                pick("Pictures of ", "Imágenes de ")
-                    + &format!("{size} B × {in_flight}: {per_second:.1}/s, {took_ms:.0} ms")
-            }
-            Step::Spinner => {
-                // Without an answer, or without pictures to judge by, nothing is risked.
-                let best = self.best_in_flight(answer != Some(false));
-                if self.speeds.iter().any(|speed| speed.per_second > 0.0) {
-                    self.findings.push(Finding::InFlight(best as u8));
-                }
-                pick("Loading circle: ", "Círculo de carga: ")
-                    + reply
-                    + &pick(
-                        ". Best pictures at a time: ",
-                        ". Mejor número de imágenes a la vez: ",
-                    )
-                    + &best.to_string()
-            }
-            Step::Street => {
-                self.findings.extend(answer.map(Finding::NativeStreet));
-                pick("Street written by the bike: ", "La moto escribe la calle: ") + reply
-            }
-            Step::Limit => {
-                self.findings.extend(answer.map(Finding::NativeLimit));
-                pick("Sign drawn by the bike: ", "La moto dibuja la señal: ") + reply
-            }
-            Step::Turn { layout } => {
-                if answer == Some(true) {
-                    self.findings.push(Finding::NativeTurns(Some(layout)));
-                    self.steps
-                        .retain(|other| !matches!(other, Step::Turn { layout: l } if *l > layout));
-                } else if self.steps.get(self.current + 1) == Some(&Step::Buttons) {
-                    self.findings.push(Finding::NativeTurns(None));
-                }
-                pick(
-                    "Turn drawn by the bike, way ",
-                    "La moto dibuja el giro, forma ",
-                ) + &format!("{}: {reply}", layout + 1)
-            }
-            Step::Buttons => {
-                let mark = |pressed| if pressed { "✓" } else { "✗" };
-                pick("Handlebar: ", "Manillar: ")
-                    + &format!("+ {}  − {}", mark(self.pressed.0), mark(self.pressed.1))
-            }
-            Step::Lists => {
-                pick("Favourites from the bike: ", "Favoritos desde la moto: ")
-                    + if self.list_opened { "✓" } else { "✗" }
-            }
-            Step::Locked => {
-                pick("With the phone locked: ", "Con el móvil bloqueado: ")
-                    + &format!("{per_second:.1}/s, {took_ms:.0} ms")
-            }
-        };
-        self.report.push(format!("{}. {line}", self.current + 1));
+        self.report
+            .push(format!("{}. {what}: {reply}", self.current + 1));
+        if matches!(step, Step::Turns { .. }) && answer == Some(true) {
+            self.steps.retain(|step| !step.is_last_attempt());
+        }
         self.current += 1;
         self.started_ms = now_ms;
-        (self.shown, self.took_ms, self.list_opened) = (0, 0, false);
-    }
-
-    /// Fastest at the sizes a moving map uses. More in flight has to pay for its delay.
-    fn best_in_flight(&self, spinner: bool) -> usize {
-        let rate = |in_flight: usize| {
-            let usual = |s: &&Speed| s.in_flight == in_flight && (2000..=3500).contains(&s.size);
-            let rates = self.speeds.iter().filter(usual).map(|s| s.per_second);
-            rates.sum::<f32>() / 3.0
-        };
-        let two = if rate(2) > rate(1) * 1.1 { 2 } else { 1 };
-        if !spinner && rate(3) > rate(two) * 1.15 {
-            3
-        } else {
-            two
-        }
     }
 }
 
 impl Step {
+    fn is_last_attempt(&self) -> bool {
+        let Self::Turns { attempt, .. } = self else {
+            return false;
+        };
+        *attempt == Attempt::Again
+    }
+
     fn duration_ms(self) -> u64 {
         match self {
-            Self::Speed { .. } => SPEED_STEP_MS,
-            Self::Locked => LOCKED_MS,
+            Self::Icons => ICON_MS * ICONS.len() as u64,
+            Self::OpenTurns | Self::OpenMap => FIND_VIEW_MS,
             _ => LOOK_MS,
         }
     }
 }
 
-/// The dash's own turn panel. Only the order of its fields is known, not their exact layout, so
-/// the test offers the three likeliest ones.
-pub fn turn_message(
-    layout: u8,
-    icon: u8,
-    distance_m: f32,
-    road: &str,
-    remaining_m: f32,
-    remaining_min: u16,
-) -> Vec<u8> {
-    let road = &road.as_bytes()[..road.floor_char_boundary(64)];
-    let (near, near_unit) = scaled(distance_m);
-    let (far, far_unit) = scaled(remaining_m);
-    let lengths = [
-        near_unit.len() as u8,
-        road.len() as u8,
-        far_unit.len() as u8,
-    ];
-    let mut message = vec![icon];
-    message.extend_from_slice(&near.to_le_bytes());
-    match layout {
-        // Numbers first, then the lengths, then the texts.
-        0 => {
-            message.extend_from_slice(&far.to_le_bytes());
-            message.extend_from_slice(&remaining_min.to_le_bytes());
-            message.extend_from_slice(&lengths);
-            message.push(0);
-        }
-        // As in the older turn message: lengths right after the first distance.
-        1 => {
-            message.extend_from_slice(&lengths[..2]);
-            message.extend_from_slice(&far.to_le_bytes());
-            message.push(lengths[2]);
-            message.extend_from_slice(&remaining_min.to_le_bytes());
-            message.push(0);
-        }
-        // The older message, with nothing after it.
-        _ => {
-            message.extend_from_slice(&lengths[..2]);
-            message.extend_from_slice(near_unit.as_bytes());
-            message.extend_from_slice(road);
-            return message;
-        }
-    }
-    message.extend_from_slice(near_unit.as_bytes());
-    message.extend_from_slice(road);
-    message.extend_from_slice(far_unit.as_bytes());
-    message
-}
-
-fn scaled(metres: f32) -> (f32, &'static str) {
-    if metres < 1000.0 {
-        (metres, "m")
-    } else {
-        (metres / 1000.0, "km")
-    }
+fn distance(number: u8) -> String {
+    format!("{} m", 100 + 10 * u16::from(number))
 }
 
 #[cfg(test)]
@@ -431,30 +324,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn turns_answers_into_settings() {
+    fn follows_the_rider_from_the_map_to_the_turns_and_back() {
         let mut trial = Trial::new(0, Lang::Es);
-        let mut now = 0u64;
-        while !trial.is_over() {
-            now += 50;
-            let setup = trial.setup();
-            // Three in flight are no faster than two on this dash.
-            if now.is_multiple_of(if setup.in_flight == 1 { 100 } else { 50 }) {
-                trial.picture_shown(now, 80);
-            }
-            if trial.is_question() {
-                trial.zoomed(now, setup.street.is_some());
-            }
-            trial.tick(now);
+        trial.tick(500_000);
+        assert_eq!(trial.number(), 1, "waits for the map");
+        trial.picture_shown();
+        trial.answer(500_000, true);
+        assert!(trial.setup(500_000).panel);
+        trial.answer(501_000, false);
+        trial.answer(501_000, true);
+        trial.view_changed(502_000, false);
+        for number in 1..=2 {
+            assert!(trial.text().contains(&format!("Prueba {number}")));
+            assert_eq!(trial.setup(502_000).turns.is_empty(), number == 2);
+            trial.answer(502_000, number == 1);
         }
-        assert_eq!(
-            trial.take_findings(),
-            [
-                Finding::InFlight(2),
-                Finding::NativeStreet(true),
-                Finding::NativeLimit(false),
-                Finding::NativeTurns(None)
-            ]
-        );
+        assert_ne!(trial.setup(502_000), trial.setup(505_000));
+        trial.tick(502_000 + ICON_MS * 29);
+        trial.view_changed(580_000, true);
+        assert!(trial.is_over());
         assert_eq!(trial.report().len(), trial.count());
+        assert_eq!(trial.report()[3], "4. Próximo giro y lista: sí");
     }
 }

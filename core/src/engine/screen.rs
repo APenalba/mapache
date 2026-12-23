@@ -5,9 +5,10 @@ use crate::alert::AlertKind;
 use crate::draw::hud::{AlertCard, Hud, TurnCard};
 use crate::draw::map::{Camera, MapView, Marker};
 use crate::draw::trial::TrialCard;
-use crate::nav::{Guidance, RouteState, short_distance};
-use crate::route::Turn;
-use crate::trial::turn_message;
+use crate::lang::Lang;
+use crate::link::{self, ListedTurn, turn_icon};
+use crate::nav::{Guidance, RouteState, describe_maneuver, short_distance};
+use crate::route::{Maneuver, Turn};
 
 const ZOOM_STEP: f64 = 1.35;
 /// Closer than this to a turn, the view moves in.
@@ -15,6 +16,9 @@ const NEAR_TURN_M: f64 = 250.0;
 /// Further away, the turn after the next one only distracts.
 const THEN_WITHIN_M: f64 = 500.0;
 const BARE_NOTICE_MS: u64 = 8_000;
+const ZOOM_NOTICE_MS: u64 = 1_500;
+/// No real route has this number.
+const TRIAL_ROUTE: u32 = u32::MAX;
 const MARKERS_WITHIN_M: f64 = 2500.0;
 
 /// Everything a picture needs, so that drawing it holds up nothing else.
@@ -32,6 +36,8 @@ pub struct View {
     steps: i32,
     metres_per_pixel: f64,
     last_ms: u64,
+    /// Since when the rider has been asking for more than there is.
+    stuck_ms: Option<u64>,
 }
 
 impl Default for View {
@@ -40,13 +46,25 @@ impl Default for View {
             steps: 0,
             metres_per_pixel: 1.6,
             last_ms: 0,
+            stuck_ms: None,
         }
     }
 }
 
 impl View {
-    pub fn zoom(&mut self, steps: i32) {
-        self.steps = (self.steps + steps).clamp(-6, 3);
+    pub fn zoom(&mut self, now_ms: u64, steps: i32) {
+        let wanted = self.steps + steps;
+        self.steps = wanted.clamp(-6, 3);
+        self.stuck_ms = (wanted != self.steps).then_some(now_ms);
+    }
+
+    pub fn steps(&self) -> i32 {
+        self.steps
+    }
+
+    fn is_stuck(&self, now_ms: u64) -> bool {
+        self.stuck_ms
+            .is_some_and(|since_ms| now_ms < since_ms + ZOOM_NOTICE_MS)
     }
 
     /// Glides towards the scale that suits the speed and the distance to the next turn.
@@ -67,9 +85,10 @@ impl View {
 
 impl Engine {
     pub(super) fn scene(&mut self, now_ms: u64, target: usize) -> Scene {
+        self.tell_dash(now_ms);
         let night = self.is_night(now_ms);
         if let Some(trial) = self.trial.as_ref().filter(|trial| trial.is_on_dash(now_ms)) {
-            let setup = trial.setup();
+            let setup = trial.setup(now_ms);
             let card = TrialCard {
                 number: trial.number(),
                 count: trial.count(),
@@ -82,16 +101,11 @@ impl Engine {
                     ""
                 },
             };
-            if let Some(session) = &mut self.session {
-                session.set_street(setup.street.unwrap_or_default());
-                session.set_limit(setup.limit_kmh);
-                session.set_guidance(setup.guidance);
-            }
             return Scene {
                 map: None,
                 hud: Hud::default(),
                 night,
-                target: setup.size,
+                target,
                 trial: Some(card),
             };
         }
@@ -99,8 +113,6 @@ impl Engine {
         let pose = self.pose(now_ms);
         let guidance = self.navigator.guidance(now_ms);
         let hud = self.hud(now_ms, &guidance, pose.is_some_and(|pose| pose.estimated));
-        self.tell_dash(now_ms, night);
-        let guidance = self.navigator.guidance(now_ms);
         let turn_m = guidance
             .outlook
             .as_ref()
@@ -159,32 +171,51 @@ impl Engine {
     }
 
     /// Keeps what the dash writes by itself up to date.
-    fn tell_dash(&mut self, now_ms: u64, night: bool) {
+    pub(super) fn tell_dash(&mut self, now_ms: u64) {
+        let night = self.is_night(now_ms);
         let guidance = self.navigator.guidance(now_ms);
+        let next = guidance.outlook.as_ref().and_then(|outlook| {
+            let step = outlook.next.as_ref()?;
+            Some(link::Guidance {
+                icon: turn_icon(step.maneuver.turn),
+                distance_m: step.distance_m,
+                road: road_with_exit(self.lang, step.maneuver),
+                remaining_m: outlook.remaining_m,
+                remaining_min: (outlook.remaining_s / 60.0) as i32,
+                arrival: self.local_time(now_ms, outlook.remaining_s),
+                index: step.index,
+            })
+        });
         let Some(session) = &mut self.session else {
             return;
         };
-        let options = &self.options;
         session.set_night(night);
         session.set_saved_places(self.places.home.is_some(), self.places.work.is_some());
-        let street = guidance.road.map_or("", |road| road.name());
-        session.set_street(if options.native_street { street } else { "" });
-        session.set_limit(guidance.limit_kmh.filter(|_| options.native_limit));
-        let turn = options
-            .native_turns
-            .zip(guidance.outlook)
-            .and_then(|(layout, outlook)| {
-                let next = outlook.next?;
-                Some(turn_message(
-                    layout,
-                    turn_icon(next.maneuver.turn),
-                    (next.distance_m / 10.0).round() as f32 * 10.0,
-                    &next.maneuver.road,
-                    (outlook.remaining_m / 100.0).round() as f32 * 100.0,
-                    (outlook.remaining_s / 60.0) as u16,
-                ))
+        if let Some(trial) = self.trial.as_ref().filter(|trial| trial.is_on_dash(now_ms)) {
+            let setup = trial.setup(now_ms);
+            session.leaves_room = setup.panel;
+            session.set_street(setup.street);
+            session.set_limit(setup.limit_kmh);
+            session.set_turns(TRIAL_ROUTE, setup.turns);
+            return session.guide(now_ms, setup.guidance.as_ref());
+        }
+        session.leaves_room = false;
+        session.set_street(guidance.road.map_or("", |road| road.name()));
+        session.set_limit(guidance.limit_kmh);
+        let route = self.navigator.route_number();
+        if session.route() != Some(route) {
+            let mut from_m = 0.0;
+            let turns = self.navigator.maneuvers().iter().map(|maneuver| {
+                let along_m = f64::from(maneuver.along_m);
+                ListedTurn {
+                    icon: turn_icon(maneuver.turn),
+                    text: describe_maneuver(self.lang, maneuver),
+                    leg_m: along_m - std::mem::replace(&mut from_m, along_m),
+                }
             });
-        session.set_guidance(turn);
+            session.set_turns(route, turns.collect());
+        }
+        session.guide(now_ms, next.as_ref());
     }
 
     fn hud(&self, now_ms: u64, guidance: &Guidance, estimated: bool) -> Hud {
@@ -227,7 +258,7 @@ impl Engine {
         let arrival = outlook.map_or(String::new(), |outlook| {
             let distance = short_distance(lang, outlook.remaining_m);
             match self.local_time(now_ms, outlook.remaining_s) {
-                Some(time) => format!("{time} · {distance}"),
+                Some((hour, minute)) => format!("{hour}:{minute:02} · {distance}"),
                 None => distance,
             }
         });
@@ -247,6 +278,12 @@ impl Engine {
             Some(lang.pick("No route", "Sin ruta"))
         } else if is_calculating || guidance.route == Some(RouteState::OffRoute) {
             Some(lang.pick("Finding the way", "Calculando ruta"))
+        } else if self.view.is_stuck(now_ms) {
+            Some(if self.view.steps() > 0 {
+                lang.pick("Closest view", "Zoom máximo")
+            } else {
+                lang.pick("Widest view", "Zoom mínimo")
+            })
         } else if estimated {
             Some(lang.pick("No GPS", "Sin GPS"))
         } else if now_ms < self.told_bare_ms + BARE_NOTICE_MS && self.told_bare_ms > 0 {
@@ -255,43 +292,39 @@ impl Engine {
             None
         };
         Hud {
-            turn: turn.filter(|_| self.options.native_turns.is_none()),
+            turn,
             alert,
             arrival,
-            limit_kmh: guidance.limit_kmh,
-            street: guidance
-                .road
-                .map_or(String::new(), |road| road.name().into()),
             speeding: guidance.speeding,
             notice: notice.map(Into::into),
+            ..Hud::default()
         }
     }
 
-    /// The time on the rider's watch `after_s` from now.
-    fn local_time(&self, now_ms: u64, after_s: f64) -> Option<String> {
+    /// Hour and minute on the rider's watch `after_s` from now.
+    fn local_time(&self, now_ms: u64, after_s: f64) -> Option<(u8, u8)> {
         let (_, offset_s) = self.clock?;
         let seconds = self.unix_s(now_ms)? + i64::from(offset_s) + after_s as i64;
         let minutes = seconds.div_euclid(60).rem_euclid(24 * 60);
-        Some(format!("{}:{:02}", minutes / 60, minutes % 60))
+        Some(((minutes / 60) as u8, (minutes % 60) as u8))
     }
 }
 
-/// The dash's own numbers for its turn pictures.
-fn turn_icon(turn: Turn) -> u8 {
-    match turn {
-        Turn::Arrive => 0,
-        Turn::KeepLeft | Turn::SlightLeft => 6,
-        Turn::KeepRight | Turn::SlightRight => 7,
-        Turn::Depart | Turn::Straight | Turn::Merge => 8,
-        Turn::ExitLeft => 10,
-        Turn::ExitRight => 11,
-        Turn::Ferry => 13,
-        Turn::Roundabout { .. } => 14,
-        Turn::SharpLeft => 32,
-        Turn::SharpRight => 33,
-        Turn::Left => 34,
-        Turn::Right => 35,
-        Turn::UTurnLeft => 36,
-        Turn::UTurnRight => 37,
+/// The dash has no place of its own for the number of an exit.
+fn road_with_exit(lang: Lang, maneuver: &Maneuver) -> String {
+    let number = match (&maneuver.exit, maneuver.turn) {
+        (Some(exit), _) => exit.clone(),
+        (
+            _,
+            Turn::Roundabout {
+                exit: Some(exit), ..
+            },
+        ) => exit.to_string(),
+        _ => return maneuver.road.clone(),
+    };
+    let exit = lang.pick("Exit", "Salida");
+    match maneuver.road.as_str() {
+        "" => format!("{exit} {number}"),
+        road => format!("{exit} {number} · {road}"),
     }
 }

@@ -1,12 +1,16 @@
 use std::collections::VecDeque;
 
-use super::{Decoder, Frame, Pace, encode};
+use super::guidance::{Guidance, ListedTurn, encode_list, list_covers};
+use super::{Decoder, Frame, Pace, Quality, cut, encode};
 
 /// Messages from the phone.
 mod to_dash {
     pub const PICTURE: u8 = 0;
+    pub const ARRIVAL: u8 = 1;
     pub const GUIDING: u8 = 2;
     pub const STREET: u8 = 3;
+    pub const TURN_COUNT: u8 = 5;
+    pub const ACTIVE_TURN: u8 = 6;
     pub const FAVOURITE_COUNT: u8 = 7;
     pub const FUEL_COUNT: u8 = 8;
     pub const HOME_SAVED: u8 = 10;
@@ -14,13 +18,16 @@ mod to_dash {
     pub const READY: u8 = 12;
     pub const HAS_POSITION: u8 = 13;
     pub const ZOOM: u8 = 14;
+    pub const CALCULATED: u8 = 15;
     pub const SPEED_LIMIT: u8 = 17;
-    pub const GUIDANCE: u8 = 19;
+    pub const STOPS: u8 = 18;
+    pub const NEXT_TURN: u8 = 19;
     pub const PAUSED: u8 = 20;
     pub const NIGHT: u8 = 31;
     pub const APP_VERSION: u8 = 33;
     pub const HELLO: u8 = 81;
     pub const KEY: u8 = 84;
+    pub const TURN: u8 = 97;
     pub const FAVOURITE: u8 = 98;
     pub const FUEL: u8 = 99;
 }
@@ -46,6 +53,11 @@ const CHALLENGE_MASK: u8 = 0x0A;
 const PART_NUMBER: usize = 12;
 /// Zoom level 7 of 26 and an empty scale text. The dash repeats a handlebar press only after this.
 const ZOOM_ANSWER: [u8; 4] = [7, 26, 0, 0];
+const DAY: u8 = 1;
+const NIGHT: u8 = 2;
+/// The dash expects the next turn again and again, also when nothing changed.
+const REPEAT_TURN_MS: u64 = 1000;
+const TURN_EVERY_MS: u64 = 500;
 /// Every picture is answered, so a long silence means that the link is dead.
 const DEAD_AFTER_MS: u64 = 8000;
 /// Before the first answer the dash may still be starting, or be on another page.
@@ -98,7 +110,18 @@ struct Shown {
     night: bool,
     home_saved: bool,
     work_saved: bool,
-    guidance: Option<Vec<u8>>,
+}
+
+/// What the dash knows of the route.
+#[derive(Default)]
+struct Told {
+    guiding: bool,
+    /// The first turn of the list it has.
+    list_from: Option<usize>,
+    index: Option<usize>,
+    arrival: Option<(u8, u8)>,
+    next: Vec<u8>,
+    next_ms: Option<u64>,
 }
 
 /// One connection to the dash, from the opening of the accessory to its loss.
@@ -108,6 +131,12 @@ pub struct Session {
     events: VecDeque<Event>,
     pub pace: Pace,
     shown: Shown,
+    /// The turns of the route with this number.
+    route: Option<u32>,
+    turns: Vec<ListedTurn>,
+    told: Told,
+    /// Asks for pictures beside a turn panel of the dash. Only the guided test does.
+    pub leaves_room: bool,
     ready: bool,
     hidden: bool,
     has_answered: bool,
@@ -116,20 +145,23 @@ pub struct Session {
 }
 
 impl Session {
-    pub fn new(now_ms: u64) -> Self {
+    pub fn new(now_ms: u64, quality: Quality) -> Self {
         Self {
             decoder: Decoder::default(),
             outgoing: VecDeque::new(),
             events: VecDeque::new(),
-            pace: Pace::default(),
+            pace: Pace::new(quality),
             shown: Shown {
                 street: String::new(),
                 limit_kmh: None,
                 night: true,
                 home_saved: false,
                 work_saved: false,
-                guidance: None,
             },
+            route: None,
+            turns: vec![],
+            told: Told::default(),
+            leaves_room: false,
             ready: false,
             hidden: false,
             has_answered: false,
@@ -168,8 +200,7 @@ impl Session {
     pub fn picture(&mut self, now_ms: u64, jpeg: &[u8]) -> Vec<u8> {
         self.sequence = self.sequence.checked_add(1).unwrap_or(1);
         self.pace.sent(now_ms, self.sequence);
-        // Mode 0 leaves room for the dash's own turn panel, mode 3 is a plain map.
-        let mode = if self.shown.guidance.is_some() { 0 } else { 3 };
+        let mode = if self.leaves_room { 0 } else { 3 };
         let [low, high] = self.sequence.to_le_bytes();
         encode(to_dash::PICTURE, true, &[&[mode, low, high], jpeg])
     }
@@ -213,7 +244,7 @@ impl Session {
     pub fn set_night(&mut self, night: bool) {
         if self.shown.night != night {
             self.shown.night = night;
-            self.when_ready(|session| session.send_flag(to_dash::NIGHT, session.shown.night));
+            self.when_ready(Self::send_night);
         }
     }
 
@@ -224,12 +255,68 @@ impl Session {
         }
     }
 
-    /// Shows the dash's own turn panel with an already encoded message, or hides it.
-    pub fn set_guidance(&mut self, guidance: Option<Vec<u8>>) {
-        if self.shown.guidance != guidance {
-            let toggled = self.shown.guidance.is_some() != guidance.is_some();
-            self.shown.guidance = guidance;
-            self.when_ready(|session| session.send_guidance(toggled));
+    /// The number of the route whose turns the dash gets.
+    pub fn route(&self) -> Option<u32> {
+        self.route
+    }
+
+    pub fn set_turns(&mut self, route: u32, turns: Vec<ListedTurn>) {
+        self.route = Some(route);
+        // The same roads with newer traffic need no new list.
+        if self.turns != turns {
+            self.turns = turns;
+            self.told.list_from = None;
+        }
+    }
+
+    /// Keeps the dash's own directions up to date. Unlike pictures they also go out while the map
+    /// is hidden, because that is when the rider looks at them.
+    pub fn guide(&mut self, now_ms: u64, guidance: Option<&Guidance>) {
+        if !self.ready {
+            return;
+        }
+        if self.told.guiding != guidance.is_some() {
+            self.told.guiding = guidance.is_some();
+            if self.told.guiding {
+                const FINISHED: u8 = 255;
+                self.send_value(to_dash::CALCULATED, FINISHED);
+            }
+            self.send_flag(to_dash::GUIDING, self.told.guiding);
+        }
+        let Some(guidance) = guidance else {
+            self.told.next_ms = None;
+            return;
+        };
+        let knows_turn = |from| list_covers(from, guidance.index);
+        if !self.told.list_from.is_some_and(knows_turn) {
+            self.told.list_from = Some(guidance.index);
+            self.told.index = None;
+            self.send_turns(guidance.index);
+        }
+        if self.told.index != Some(guidance.index) {
+            self.told.index = Some(guidance.index);
+            let index = (guidance.index as u16).to_le_bytes();
+            self.outgoing
+                .push_back(encode(to_dash::ACTIVE_TURN, false, &[&index]));
+        }
+        if let Some((hour, minute)) = guidance.arrival
+            && self.told.arrival != guidance.arrival
+        {
+            self.told.arrival = guidance.arrival;
+            let minutes = u32::from(hour) * 60 + u32::from(minute);
+            self.send_data(to_dash::ARRIVAL, &[&minutes.to_le_bytes()]);
+            self.send_value(to_dash::STOPS, 0);
+        }
+        let next = guidance.encode();
+        let patience_ms = if next == self.told.next {
+            REPEAT_TURN_MS
+        } else {
+            TURN_EVERY_MS
+        };
+        let last_ms = self.told.next_ms;
+        if last_ms.is_none_or(|last_ms| now_ms >= last_ms + patience_ms) {
+            self.send_data(to_dash::NEXT_TURN, &[&next]);
+            (self.told.next, self.told.next_ms) = (next, Some(now_ms));
         }
     }
 
@@ -311,13 +398,16 @@ impl Session {
                 },
             },
             (from_dash::HIDE, _) => match first {
-                Some(content) if content != 1 => return,
-                _ => {
+                Some(1) | None => {
                     self.hidden = true;
                     self.outgoing.clear();
                     self.outgoing.push_back(encode(to_dash::PAUSED, false, &[]));
                     Event::Hidden
                 }
+                _ => Event::Unknown {
+                    command: frame.command,
+                    payload: frame.payload,
+                },
             },
             (command @ (from_dash::ZOOM_IN | from_dash::ZOOM_OUT), _) => {
                 self.send_data(to_dash::ZOOM, &[&ZOOM_ANSWER]);
@@ -348,16 +438,19 @@ impl Session {
     }
 
     /// The order this dash accepted on every try.
-    fn set_up(&mut self) {
-        self.send_flag(to_dash::GUIDING, self.shown.guidance.is_some());
-        self.send_flag(to_dash::NIGHT, self.shown.night);
+    pub fn set_up(&mut self) {
+        self.send_flag(to_dash::GUIDING, self.told.guiding);
+        self.told = Told {
+            guiding: self.told.guiding,
+            ..Told::default()
+        };
+        self.send_night();
         self.send_saved_places();
         self.send_flag(to_dash::HAS_POSITION, true);
         self.send_flag(to_dash::READY, false);
         self.send_data(to_dash::ZOOM, &[&ZOOM_ANSWER]);
         self.send_street();
         self.send_limit();
-        self.send_guidance(false);
         self.send_flag(to_dash::READY, true);
     }
 
@@ -365,6 +458,11 @@ impl Session {
         if self.is_shown() {
             send(self);
         }
+    }
+
+    fn send_night(&mut self) {
+        let light = if self.shown.night { NIGHT } else { DAY };
+        self.send_value(to_dash::NIGHT, light);
     }
 
     fn send_saved_places(&mut self) {
@@ -387,14 +485,14 @@ impl Session {
         self.send_data(to_dash::SPEED_LIMIT, &[&limit.to_le_bytes(), &[4], b"km/h"]);
     }
 
-    fn send_guidance(&mut self, toggled: bool) {
-        if toggled {
-            self.send_flag(to_dash::GUIDING, self.shown.guidance.is_some());
+    /// In one write, as the dash is used to.
+    fn send_turns(&mut self, from: usize) {
+        let (header, turns) = encode_list(&self.turns, from);
+        let mut list = encode(to_dash::TURN_COUNT, true, &[&header]);
+        for turn in turns {
+            list.extend(encode(to_dash::TURN, true, &[&turn]));
         }
-        if let Some(guidance) = &self.shown.guidance {
-            let message = encode(to_dash::GUIDANCE, true, &[guidance]);
-            self.outgoing.push_back(message);
-        }
+        self.outgoing.push_back(list);
     }
 
     fn send_flag(&mut self, command: u8, on: bool) {
@@ -409,11 +507,6 @@ impl Session {
     fn send_data(&mut self, command: u8, payload: &[&[u8]]) {
         self.outgoing.push_back(encode(command, true, payload));
     }
-}
-
-/// The longest start of `text` that fits in `max` bytes without splitting a character.
-fn cut(text: &str, max: usize) -> &str {
-    &text[..text.floor_char_boundary(max)]
 }
 
 #[cfg(test)]
@@ -434,7 +527,7 @@ mod tests {
     }
 
     fn connected() -> Session {
-        let mut session = Session::new(0);
+        let mut session = Session::new(0, Quality::Balanced);
         session.receive(0, &dash(66, b"0000000000"));
         let challenge: Vec<u8> = b"006-B4160-00\x01\x02\x03\x04"
             .iter()
@@ -484,6 +577,45 @@ mod tests {
             [&30f32.to_le_bytes()[..], b"\x04km/h"].concat()
         );
         assert!(session.wants_picture(60));
+    }
+
+    #[test]
+    fn turns_go_on_while_the_map_is_hidden() {
+        let mut session = connected();
+        let turn = ListedTurn {
+            icon: 35,
+            text: "Calle Mayor".into(),
+            leg_m: 200.0,
+        };
+        session.set_turns(1, vec![turn; 3]);
+        let mut guidance = Guidance {
+            icon: 35,
+            distance_m: 200.0,
+            road: "Calle Mayor".into(),
+            remaining_m: 900.0,
+            remaining_min: 2,
+            arrival: Some((18, 45)),
+            index: 0,
+        };
+        let told = |session: &mut Session, now_ms, guidance: &Guidance| {
+            session.guide(now_ms, Some(guidance));
+            sent(session).iter().map(|f| f.command).collect::<Vec<_>>()
+        };
+        sent(&mut session);
+        let all = [15, 2, 5, 97, 97, 97, 6, 1, 18, 19];
+        assert_eq!(told(&mut session, 0, &guidance), all);
+        session.receive(30, &dash(56, &[1, 0]));
+        sent(&mut session);
+        guidance.index = 1;
+        assert_eq!(told(&mut session, 100, &guidance), [6]);
+        assert_eq!(told(&mut session, 1000, &guidance), [19]);
+        assert!(!session.wants_picture(1000));
+
+        session.receive(1100, &dash(55, &[1, 0]));
+        sent(&mut session);
+        assert_eq!(told(&mut session, 1100, &guidance)[0], 5);
+        session.guide(1200, None);
+        assert_eq!(sent(&mut session)[0].payload, [0, 0]);
     }
 
     #[test]

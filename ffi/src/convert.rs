@@ -3,6 +3,7 @@
 use mapache_core::engine::{self, Engine, SearchState, TripState};
 use mapache_core::geo::{Fix, LatLon};
 use mapache_core::http::Response;
+use mapache_core::link;
 use mapache_core::map::{Ground, RegionState};
 use mapache_core::nav::{self, RouteState};
 use mapache_core::route::{Avoid, Place};
@@ -25,31 +26,11 @@ impl From<Options> for engine::Options {
                 ferries: options.avoid_ferries,
             },
             waze: options.waze,
-            native_street: options.native_street,
-            native_limit: options.native_limit,
-            native_turns: options.native_turns,
-            pictures_in_flight: options.pictures_in_flight.clamp(1, 3).into(),
-        }
-    }
-}
-
-impl From<engine::Options> for Options {
-    fn from(options: engine::Options) -> Self {
-        Self {
-            speak: options.speak,
-            appearance: match options.appearance {
-                engine::Appearance::Automatic => Appearance::Automatic,
-                engine::Appearance::Day => Appearance::Day,
-                engine::Appearance::Night => Appearance::Night,
+            quality: match options.quality {
+                Quality::Smooth => link::Quality::Smooth,
+                Quality::Balanced => link::Quality::Balanced,
+                Quality::Sharp => link::Quality::Sharp,
             },
-            avoid_tolls: options.avoid.tolls,
-            avoid_motorways: options.avoid.motorways,
-            avoid_ferries: options.avoid.ferries,
-            waze: options.waze,
-            native_street: options.native_street,
-            native_limit: options.native_limit,
-            native_turns: options.native_turns,
-            pictures_in_flight: options.pictures_in_flight as u8,
         }
     }
 }
@@ -142,9 +123,6 @@ impl From<engine::Effect> for Effect {
             engine::Effect::Save(data) => Self::Save { data },
             engine::Effect::Remember(place) => Self::Remember {
                 place: place.into(),
-            },
-            engine::Effect::Adopt(options) => Self::Adopt {
-                options: options.into(),
             },
             engine::Effect::LinkFailed => Self::LinkFailed,
             engine::Effect::Log(line) => Self::Log { line },

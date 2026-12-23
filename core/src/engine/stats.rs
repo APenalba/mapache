@@ -1,6 +1,8 @@
 use std::collections::VecDeque;
 
 const REPORT_EVERY_MS: u64 = 10_000;
+/// A picture that takes longer is a visible stop.
+const STALL_MS: u64 = 400;
 
 /// How the link is doing, for the log and the phone's screen.
 #[derive(Default)]
@@ -30,6 +32,7 @@ impl Stats {
 
     pub fn closed(&mut self, now_ms: u64, was_ready: bool) {
         self.bike_kmh = None;
+        self.shown.clear();
         if was_ready {
             self.failures.clear();
         } else {
@@ -50,8 +53,10 @@ impl Stats {
         }
     }
 
-    pub fn picture_shown(&mut self, now_ms: u64, took_ms: u64) {
+    /// Whether the map has just stood still for a moment.
+    pub fn picture_shown(&mut self, now_ms: u64, took_ms: u64) -> bool {
         self.failures.clear();
+        let before_ms = self.shown.back().map_or(0, |(_, took)| *took);
         self.shown.push_back((now_ms, took_ms));
         while self
             .shown
@@ -60,6 +65,7 @@ impl Stats {
         {
             self.shown.pop_front();
         }
+        took_ms > STALL_MS && before_ms <= STALL_MS
     }
 
     pub fn is_shown(&self, now_ms: u64) -> bool {
