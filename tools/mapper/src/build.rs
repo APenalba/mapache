@@ -1,9 +1,7 @@
 //! Turns roads, areas and places into the cells of each level.
 
 use crate::cover::Cover;
-use rayon::prelude::*;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
-use trazada_core::{
+use mapache_core::{
     geo::World,
     map::{
         AreaKind, CellId, Level, PlaceKind, RoadClass, SpeedLimit,
@@ -11,6 +9,8 @@ use trazada_core::{
         shape::{Point, Rect, clip_line, clip_ring, doubled_area, simplify, simplify_ring},
     },
 };
+use rayon::prelude::*;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// Side of a cell in the steps of its areas, and how far these reach past it.
 const AREA_SIDE: i32 = CELL_UNITS / AREA_STEP;

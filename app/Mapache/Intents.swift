@@ -50,7 +50,7 @@ struct StopTrip: AppIntent {
 
 /// For a shortcut in the share sheet: an extension of our own would use up one more app identifier.
 struct OpenLink: AppIntent {
-    static let title: LocalizedStringResource = "Open link in Trazada"
+    static let title: LocalizedStringResource = "Open link in Mapache"
     static let description = IntentDescription(
         "Starts the route to a place shared from Google Maps, Apple Maps or Waze.")
     static let authenticationPolicy = IntentAuthenticationPolicy.alwaysAllowed
@@ -68,7 +68,7 @@ struct OpenLink: AppIntent {
 /// For an automation that runs when the Bluetooth of the motorcycle connects.
 struct ConnectToDash: AppIntent {
     static let title: LocalizedStringResource = "Connect to the dash"
-    static let description = IntentDescription("Wakes Trazada up when the motorcycle is switched on.")
+    static let description = IntentDescription("Wakes Mapache up when the motorcycle is switched on.")
     static let authenticationPolicy = IntentAuthenticationPolicy.alwaysAllowed
 
     func perform() async throws -> some IntentResult {
@@ -90,8 +90,8 @@ private enum TripError: Error, CustomLocalizedStringResourceConvertible {
 
     var localizedStringResource: LocalizedStringResource {
         switch self {
-        case .notSaved: "Save that place in Trazada first."
-        case .unknownLink: "That link has no place Trazada understands"
+        case .notSaved: "Save that place in Mapache first."
+        case .unknownLink: "That link has no place Mapache understands"
         }
     }
 }
@@ -123,7 +123,7 @@ struct FavouriteQuery: EntityStringQuery {
     private var all: [Favourite] { Engine.shared.places.favourites.map(Favourite.init) }
 }
 
-struct TrazadaShortcuts: AppShortcutsProvider {
+struct MapacheShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
             intent: GoHome(),
@@ -156,7 +156,7 @@ struct TrazadaShortcuts: AppShortcutsProvider {
         AppShortcut(
             intent: OpenLink(),
             phrases: ["Open a link in \(.applicationName)"],
-            shortTitle: "Open link in Trazada", systemImageName: "link")
+            shortTitle: "Open link in Mapache", systemImageName: "link")
         AppShortcut(
             intent: ConnectToDash(),
             phrases: ["Connect \(.applicationName) to the dash"],

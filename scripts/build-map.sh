@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Builds a part of the map: build-map.sh <area> <output>
 # `luxembourg` is the file inside the app. The other areas are folders of blocks the app downloads.
-# Each needs every extract that touches it, 1.4 to 4 GB, kept in $TRAZADA_CACHE (default ~/.cache/trazada).
+# Each needs every extract that touches it, 1.4 to 4 GB, kept in $MAPACHE_CACHE (default ~/.cache/mapache).
 set -euo pipefail
 area=${1:?area}
 out=$(realpath "${2:?output}")
 cd "$(dirname "$0")/.."
-cache=${TRAZADA_CACHE:-$HOME/.cache/trazada}
+cache=${MAPACHE_CACHE:-$HOME/.cache/mapache}
 mkdir -p "$cache/osm" "$cache/cameras"
 
 # The bounds of blocks end on lines between blocks (zoom 9 of the web map), so no block is in two areas.
@@ -66,5 +66,5 @@ fetch https://transit.gencat.cat/web/.content/documents/seguretat_viaria/radars.
 
 output=--blocks
 [ "$area" = luxembourg ] && output=--out
-cargo run --release -p trazada-mapper --bin trazada-mapper -- --bounds "$bounds" --date "$(date +%Y%m%d)" \
+cargo run --release -p mapache-mapper --bin mapache-mapper -- --bounds "$bounds" --date "$(date +%Y%m%d)" \
   "$output" "$out" --cameras-lu "$lu" --cameras-fr "$fr" --cameras-ct "$ct" "${extracts[@]}"

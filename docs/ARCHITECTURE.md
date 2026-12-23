@@ -1,6 +1,6 @@
 # Architecture
 
-Trazada is a Rust core that does everything it can, and a thin Swift app that does what only iOS can.
+Mapache is a Rust core that does everything it can, and a thin Swift app that does what only iOS can.
 
 ```
  GPS, network, voice,          ┌────────── core (Rust) ──────────┐

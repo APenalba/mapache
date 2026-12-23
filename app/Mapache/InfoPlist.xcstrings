@@ -7,13 +7,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Trazada talks to the dash of your motorcycle."
+            "value" : "Mapache talks to the dash of your motorcycle."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Trazada habla con la pantalla de tu moto."
+            "value" : "Mapache habla con la pantalla de tu moto."
           }
         }
       }
@@ -24,13 +24,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Trazada draws the map around you on the dash, also with the phone locked in your pocket."
+            "value" : "Mapache draws the map around you on the dash, also with the phone locked in your pocket."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Trazada dibuja en la moto el mapa a tu alrededor, también con el móvil bloqueado en el bolsillo."
+            "value" : "Mapache dibuja en la moto el mapa a tu alrededor, también con el móvil bloqueado en el bolsillo."
           }
         }
       }
@@ -41,13 +41,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Trazada draws the map around you on the dash."
+            "value" : "Mapache draws the map around you on the dash."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Trazada dibuja en la moto el mapa a tu alrededor."
+            "value" : "Mapache dibuja en la moto el mapa a tu alrededor."
           }
         }
       }

@@ -1,6 +1,6 @@
 //! Rides a route in front of a simulated dash and reports what the rider would have seen.
 //!
-//! `trazada-sim <map.pack> <route.json> <output folder> [option=value]...`
+//! `mapache-sim <map.pack> <route.json> <output folder> [option=value]...`
 //!
 //! The route is a saved answer of Google's directions. Time is simulated, so a long ride takes
 //! seconds. The options, with times in seconds since the start:
@@ -22,13 +22,13 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use dash::{Dash, LinkModel};
+use mapache_core::engine::{Effect, Engine, Painter};
+use mapache_core::http::Response;
+use mapache_core::lang::Lang;
+use mapache_core::map::{Pack, Shelf};
+use mapache_core::route::Place;
+use mapache_core::service::Provider;
 use ride::Rider;
-use trazada_core::engine::{Effect, Engine, Painter};
-use trazada_core::http::Response;
-use trazada_core::lang::Lang;
-use trazada_core::map::{Pack, Shelf};
-use trazada_core::route::Place;
-use trazada_core::service::Provider;
 
 const STEP_MS: u64 = 5;
 /// The app waits this long before it opens a broken link again.
@@ -185,7 +185,7 @@ fn main() {
 }
 
 fn usage() -> ! {
-    eprintln!("usage: trazada-sim <map.pack> <route.json> <output folder> [option=value]...");
+    eprintln!("usage: mapache-sim <map.pack> <route.json> <output folder> [option=value]...");
     std::process::exit(2);
 }
 

@@ -1,6 +1,6 @@
 //! The pictures as another decoder sees them.
 
-use trazada_core::jpeg::{Encoder, HEIGHT, Planes, WIDTH};
+use mapache_core::jpeg::{Encoder, HEIGHT, Planes, WIDTH};
 use zune_jpeg::JpegDecoder;
 use zune_jpeg::zune_core::bytestream::ZCursor;
 use zune_jpeg::zune_core::colorspace::ColorSpace;

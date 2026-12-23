@@ -1,6 +1,6 @@
 //! Finds which filled shapes contain a position.
 
-use trazada_core::geo::World;
+use mapache_core::geo::World;
 
 /// Rows of about 400 m, each with the edges that cross it.
 const ROW_SHIFT: u32 = 16;

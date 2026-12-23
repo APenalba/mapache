@@ -41,6 +41,7 @@ struct ShareLogButton: View {
                 ShareLink(item: log.url) {
                     Label("Share", systemImage: "square.and.arrow.up")
                         .font(.title2.weight(.bold))
+                        .foregroundStyle(Color.onAccent)
                         .frame(maxWidth: .infinity, minHeight: 60)
                 }
                 .buttonStyle(.borderedProminent)

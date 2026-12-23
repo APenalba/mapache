@@ -1,9 +1,7 @@
-//! Writes the pack described in `trazada_core::map::pack`.
+//! Writes the pack described in `mapache_core::map::pack`.
 
 use crate::build::{Draft, Drafts, Label, Style};
-use rayon::prelude::*;
-use std::collections::{BTreeSet, HashMap};
-use trazada_core::{
+use mapache_core::{
     alert::{Alert, AlertKind},
     geo::World,
     map::{
@@ -11,6 +9,8 @@ use trazada_core::{
         shape::Point,
     },
 };
+use rayon::prelude::*;
+use std::collections::{BTreeSet, HashMap};
 
 pub struct Contents<'a> {
     pub build_date: u32,
@@ -233,7 +233,7 @@ fn camera(camera: &Alert) -> Vec<u8> {
 mod tests {
     use super::*;
     use crate::build::{Area, Place, Road, drafts};
-    use trazada_core::{
+    use mapache_core::{
         geo::LatLon,
         map::{AreaKind, Cell, CellId, Level, Pack, PlaceKind, RoadClass},
     };

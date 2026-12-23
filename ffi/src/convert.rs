@@ -1,12 +1,12 @@
 //! Between the core's types and the plain ones Swift gets.
 
-use trazada_core::engine::{self, Engine, SearchState, TripState};
-use trazada_core::geo::{Fix, LatLon};
-use trazada_core::http::Response;
-use trazada_core::map::{Ground, RegionState};
-use trazada_core::nav::{self, RouteState};
-use trazada_core::route::{Avoid, Place};
-use trazada_core::waze;
+use mapache_core::engine::{self, Engine, SearchState, TripState};
+use mapache_core::geo::{Fix, LatLon};
+use mapache_core::http::Response;
+use mapache_core::map::{Ground, RegionState};
+use mapache_core::nav::{self, RouteState};
+use mapache_core::route::{Avoid, Place};
+use mapache_core::waze;
 
 use crate::*;
 
@@ -251,7 +251,7 @@ pub fn status(engine: &Engine, now_ms: u64) -> Status {
     }
 }
 
-fn choice(chosen: usize) -> impl Fn((usize, &Arc<trazada_core::route::Route>)) -> RouteChoice {
+fn choice(chosen: usize) -> impl Fn((usize, &Arc<mapache_core::route::Route>)) -> RouteChoice {
     move |(index, route)| RouteChoice {
         summary: route.summary.clone(),
         length_m: route.length_m() as u32,

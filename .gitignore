@@ -3,4 +3,4 @@
 /app/build
 xcuserdata/
 .DS_Store
-/app/Trazada/*.pack
+/app/Mapache/*.pack

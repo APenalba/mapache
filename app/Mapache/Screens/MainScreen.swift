@@ -45,7 +45,7 @@ struct MainScreen: View {
                     PlaceSection(title: "Recent", places: engine.places.otherRecents) { go($0) }
                 }
             }
-            .navigationTitle(Text(verbatim: "Trazada"))
+            .navigationTitle(Text(verbatim: "Mapache"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { ShareLogButton() }
@@ -65,7 +65,7 @@ struct MainScreen: View {
         .fullScreenCover(isPresented: .constant(engine.permission == .notDetermined)) {
             WelcomeScreen()
         }
-        .alert("That link has no place Trazada understands", isPresented: $engine.linkFailed) {
+        .alert("That link has no place Mapache understands", isPresented: $engine.linkFailed) {
         } message: {
             Text("Copy the link of a place in Google Maps, Apple Maps or Waze and try again.")
         }

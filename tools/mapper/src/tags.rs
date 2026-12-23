@@ -1,7 +1,7 @@
 //! What OpenStreetMap tags mean for a rider.
 
+use mapache_core::map::{AreaKind, PlaceKind, RoadClass};
 use std::collections::HashMap;
-use trazada_core::map::{AreaKind, PlaceKind, RoadClass};
 
 pub type Tags<'a> = HashMap<&'a str, &'a str>;
 

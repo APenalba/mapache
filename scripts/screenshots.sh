@@ -11,14 +11,14 @@ sim() {
 }
 
 phone=$(xcrun simctl list devices available | grep -E 'iPhone [0-9]+ Pro \(' | tail -1 | grep -oE '[0-9A-F-]{36}')
-app=io.github.apenalba.trazada
+app=io.github.apenalba.mapache
 sim boot "$phone" || true
 
-xcodebuild -project Trazada.xcodeproj -target Trazada -configuration Debug -sdk iphonesimulator \
+xcodebuild -project Mapache.xcodeproj -target Mapache -configuration Debug -sdk iphonesimulator \
   -arch "$(uname -m)" SYMROOT="$PWD/build" CODE_SIGN_IDENTITY=- -quiet
 
 limit=300 sim bootstatus "$phone" -b >/dev/null
-until limit=150 sim install "$phone" build/Debug-iphonesimulator/Trazada.app; do
+until limit=150 sim install "$phone" build/Debug-iphonesimulator/Mapache.app; do
   # A freshly booted simulator may never answer. The job has a time limit of its own.
   sim shutdown "$phone" || true
   limit=300 sim bootstatus "$phone" -b >/dev/null
@@ -54,4 +54,4 @@ cp "$data"/log*.txt build/screenshots/ || true
 
 sim ui "$phone" appearance dark
 for screen in main trip test; do shoot "$screen" es dark; done
-cp ~/Library/Logs/DiagnosticReports/Trazada* build/screenshots/ 2>/dev/null || true
+cp ~/Library/Logs/DiagnosticReports/Mapache* build/screenshots/ 2>/dev/null || true

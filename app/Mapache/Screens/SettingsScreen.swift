@@ -34,7 +34,7 @@ struct SettingsScreen: View {
                 } header: {
                     Text("Start with the motorcycle")
                 } footer: {
-                    Text("iOS usually starts Trazada when the motorcycle connects. To make sure, create an automation: Bluetooth, choose the motorcycle, Run Immediately, and the action \"Connect to the dash\" of Trazada.")
+                    Text("iOS usually starts Mapache when the motorcycle connects. To make sure, create an automation: Bluetooth, choose the motorcycle, Run Immediately, and the action \"Connect to the dash\" of Mapache.")
                 }
                 Section {
                     Toggle("Street name", isOn: $engine.options.nativeStreet)
@@ -57,8 +57,8 @@ struct SettingsScreen: View {
                 Section { ShareLogButton() }
                 Section {
                     Text("Map data © OpenStreetMap contributors")
-                    Text("Trazada is a personal project. It is not made, approved or supported by Yamaha, Garmin, Google or Waze.")
-                    if let url = URL(string: "https://github.com/APenalba/trazada") {
+                    Text("Mapache is a personal project. It is not made, approved or supported by Yamaha, Garmin, Google or Waze.")
+                    if let url = URL(string: "https://github.com/APenalba/mapache") {
                         Link("Source code", destination: url)
                     }
                     LabeledContent("Version", value: version)
