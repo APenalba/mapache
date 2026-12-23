@@ -8,6 +8,7 @@ use zune_jpeg::zune_core::bytestream::ZCursor;
 
 const WIDTH: usize = 480;
 const HEIGHT: usize = 240;
+const LONGEST_PICTURE: usize = 64 * 1024;
 
 /// How long a picture takes: a fixed part, a part per byte, and the wait for the answer.
 #[derive(Clone, Copy)]
@@ -55,7 +56,7 @@ impl Dash {
     pub fn switched_on(now_ms: u64, model: LinkModel) -> Self {
         let mut dash = Self {
             model,
-            decoder: Decoder::default(),
+            decoder: Decoder::new(LONGEST_PICTURE),
             answers: VecDeque::new(),
             link_free_ms: 0.0,
             last_picture_ms: 0,
@@ -69,7 +70,7 @@ impl Dash {
 
     /// A new session: whatever was on its way is lost.
     pub fn restart(&mut self, now_ms: u64) {
-        self.decoder = Decoder::default();
+        self.decoder = Decoder::new(LONGEST_PICTURE);
         self.answers.clear();
         self.link_free_ms = 0.0;
         self.say(now_ms + 60, 66, b"0000000000");
