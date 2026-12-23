@@ -29,7 +29,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .iter()
         .filter_map(|region| {
             let about = &region["properties"];
-            // Countries without regions of their own are one.
+            // Countries without regions of their own are one. Luxembourg comes with the app.
             let country = match about["parent"].as_str()? {
                 "spain" => "ES",
                 "france" => "FR",
@@ -38,7 +38,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                     "DE"
                 }
                 _ => match about["iso3166-1:alpha2"][0].as_str()? {
-                    code @ ("LU" | "BE" | "AD" | "PT") => code,
+                    code @ ("BE" | "AD" | "PT") => code,
                     _ => return None,
                 },
             };
