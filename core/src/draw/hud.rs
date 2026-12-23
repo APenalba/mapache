@@ -67,9 +67,11 @@ pub fn draw(canvas: &mut Canvas, hud: &Hud) {
         alert_card(canvas, card);
     }
     if !hud.arrival.is_empty() {
-        let width = canvas.text_width(&hud.arrival, 20.0) + 16.0;
-        canvas.rect(64.0, 164.0, width, 24.0, CARD);
-        canvas.text(&hud.arrival, 72.0, 183.0, 20.0, Align::Left, INK);
+        // Its edges are those of the JPEG's blocks, which leaves the bytes to the text.
+        let width = whole_blocks(canvas.text_width(&hud.arrival, 22.0) + 14.0, 8.0);
+        let middle = 64.0 + width / 2.0;
+        canvas.rect(64.0, 160.0, width, 24.0, CARD);
+        canvas.text(&hud.arrival, middle, 180.0, 22.0, Align::Centre, INK);
     }
     if !hud.street.is_empty() {
         let street = canvas.fitting(&hud.street, 22.0, 330.0);
@@ -101,8 +103,7 @@ fn turn_card(canvas: &mut Canvas, card: &TurnCard) {
     let room = (WIDEST_CARD - 82.0 - badge - then).max(distance);
     let road = canvas.fitting(&card.road, 21.0, room);
     let text = distance.max(canvas.text_width(&road, 21.0));
-    // Whole blocks of the JPEG stay flat, which costs next to nothing.
-    let width = ((70.0 + text + badge + then + 12.0) / 16.0).ceil() * 16.0;
+    let width = whole_blocks(70.0 + text + badge + then + 12.0, 16.0);
     canvas.rect(0.0, 0.0, width, CARD_HEIGHT, CARD);
     turn_arrow(canvas, card.turn, 34.0, 32.0, 1.0);
     let (distance_y, distance_size) = if road.is_empty() {
@@ -132,6 +133,11 @@ fn turn_card(canvas: &mut Canvas, card: &TurnCard) {
     }
 }
 
+/// Up to whole blocks of the JPEG, which stay flat and cost next to nothing.
+fn whole_blocks(length: f32, block: f32) -> f32 {
+    (length / block).ceil() * block
+}
+
 fn alert_card(canvas: &mut Canvas, card: &AlertCard) {
     let limit = card.limit_kmh.filter(|_| is_camera(card.kind));
     let width = if limit.is_some() { 208.0 } else { 160.0 };
@@ -152,7 +158,12 @@ fn alert_card(canvas: &mut Canvas, card: &AlertCard) {
             canvas.text(&average.to_string(), x, 32.0, 32.0, Align::Left, INK);
             canvas.text(&card.distance, x, 55.0, 20.0, Align::Left, INK);
         }
-        None => canvas.text(&card.distance, x, 43.0, 30.0, Align::Left, INK),
+        None => {
+            // As large as the space before the sign or the edge allows.
+            let size = (78.0 / canvas.text_width(&card.distance, 1.0)).min(36.0);
+            let baseline = 32.0 + size * 0.36;
+            canvas.text(&card.distance, x, baseline, size, Align::Left, INK);
+        }
     }
 }
 
