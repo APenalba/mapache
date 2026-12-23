@@ -17,33 +17,45 @@ pub struct Odometer {
     readings: VecDeque<(u64, f64)>,
     /// The last two speeds as the bike gave them.
     bike: [(u64, f64); 2],
-    /// True speed divided by what the bike says, and from how many comparisons.
+    /// The last one of the GPS, until it is compared.
+    gps: Option<(u64, f64)>,
+    /// True speed divided by what the bike says, and from how many comparisons. Nobody has seen the
+    /// unit of every dash, so what the bike says counts for nothing before.
     bike_scale: Option<(f64, f64)>,
 }
 
 impl Odometer {
     pub fn gps_speed(&mut self, time_ms: u64, mps: f64) {
-        self.compare(time_ms, mps);
+        self.gps = Some((time_ms, mps));
+        self.compare();
         self.insert(time_ms, if mps < STANDING_MPS { 0.0 } else { mps });
     }
 
     pub fn bike_speed(&mut self, now_ms: u64, mps: f64) {
         self.bike = [self.bike[1], (now_ms, mps)];
-        let scale = self.bike_scale.map_or(1.0, |(scale, _)| scale);
-        self.insert(now_ms, mps * scale);
+        self.compare();
+        if let Some((scale, _)) = self.bike_scale {
+            self.insert(now_ms, mps * scale);
+        }
     }
 
-    /// Bikes show a little more than the true speed. A fix tells about a moment that is past, so
-    /// it is compared with what the bike said around then.
-    fn compare(&mut self, time_ms: u64, gps: f64) {
+    /// A fix tells about a moment that is past, so it is compared with what the bike said just
+    /// before and after it, once both are here.
+    fn compare(&mut self) {
+        let Some((time_ms, gps)) = self.gps else {
+            return;
+        };
         let [(before, slow), (after, fast)] = self.bike;
         if !(before..=after).contains(&time_ms) || after - before > 2500 || after == before {
             return;
         }
+        self.gps = None;
         let share = (time_ms - before) as f64 / (after - before) as f64;
         let bike = slow + (fast - slow) * share;
-        if gps > 6.0 && bike > 6.0 {
-            let ratio = (gps / bike).clamp(0.85, 1.05);
+        let is_steady = (fast - slow).abs() < 0.03 * bike;
+        let ratio = gps / bike;
+        // From kilometres taken for miles to miles taken for kilometres.
+        if gps > 6.0 && is_steady && (0.5..1.8).contains(&ratio) {
             let (scale, count) = self.bike_scale.unwrap_or((ratio, 0.0));
             let count = (count + 1.0).min(60.0);
             self.bike_scale = Some((scale + (ratio - scale) / count, count));
