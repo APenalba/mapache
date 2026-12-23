@@ -13,6 +13,7 @@ mod to_dash {
     pub const ACTIVE_TURN: u8 = 6;
     pub const FAVOURITE_COUNT: u8 = 7;
     pub const FUEL_COUNT: u8 = 8;
+    pub const ALERT: u8 = 9;
     pub const HOME_SAVED: u8 = 10;
     pub const WORK_SAVED: u8 = 11;
     pub const READY: u8 = 12;
@@ -137,6 +138,7 @@ pub struct Session {
     told: Told,
     /// Asks for pictures beside a turn panel of the dash. Only the guided test does.
     pub leaves_room: bool,
+    alert: Option<&'static str>,
     ready: bool,
     hidden: bool,
     has_answered: bool,
@@ -162,6 +164,7 @@ impl Session {
             turns: vec![],
             told: Told::default(),
             leaves_room: false,
+            alert: None,
             ready: false,
             hidden: false,
             has_answered: false,
@@ -317,6 +320,23 @@ impl Session {
         if last_ms.is_none_or(|last_ms| now_ms >= last_ms + patience_ms) {
             self.send_data(to_dash::NEXT_TURN, &[&next]);
             (self.told.next, self.told.next_ms) = (next, Some(now_ms));
+        }
+    }
+
+    /// The dash's own notice of a camera. Only the guided test shows it, to learn what it looks like.
+    pub fn set_alert(&mut self, alert: Option<&'static str>) {
+        const CAMERA: u8 = 2;
+        const UNSPECIFIED: u8 = 126;
+        if self.alert != alert {
+            self.alert = alert;
+            let text = alert.unwrap_or_default();
+            let start = [
+                CAMERA,
+                UNSPECIFIED,
+                alert.is_some().into(),
+                text.len() as u8,
+            ];
+            self.send_data(to_dash::ALERT, &[&start, text.as_bytes()]);
         }
     }
 
