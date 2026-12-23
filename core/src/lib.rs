@@ -1,4 +1,4 @@
-//! Trazada's core: it is fed bytes, positions and network answers, and says what to send, draw and speak.
+//! Mapache's core: it is fed bytes, positions and network answers, and says what to send, draw and speak.
 
 pub mod alert;
 pub mod draw;

@@ -6,10 +6,10 @@
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>trazada</string>
+			<string>mapache</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>trazada</string>
+				<string>mapache</string>
 			</array>
 		</dict>
 	</array>
@@ -24,10 +24,10 @@
 		<string>com.garmin.navilite.data</string>
 	</array>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>Trazada draws the map around you on the dash, also with the phone locked in your pocket.</string>
+	<string>Mapache draws the map around you on the dash, also with the phone locked in your pocket.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Trazada draws the map around you on the dash.</string>
+	<string>Mapache draws the map around you on the dash.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Trazada talks to the dash of your motorcycle.</string>
+	<string>Mapache talks to the dash of your motorcycle.</string>
 </dict>
 </plist>

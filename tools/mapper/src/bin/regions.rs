@@ -1,12 +1,12 @@
 //! Lists which blocks of the map each region needs, for the downloads of the app.
 //! `scripts/list-regions.sh` shows how to call it.
 
-use serde_json::{Value, json};
-use std::{collections::HashMap, error::Error, fs};
-use trazada_core::{
+use mapache_core::{
     geo::{LatLon, World},
     map::BlockId,
 };
+use serde_json::{Value, json};
+use std::{collections::HashMap, error::Error, fs};
 
 /// Points looked at along each side of a block.
 const SAMPLES: u32 = 24;
@@ -14,7 +14,7 @@ const SAMPLES: u32 = 24;
 fn main() -> Result<(), Box<dyn Error>> {
     let arguments: Vec<String> = std::env::args().collect();
     let [_, regions, files] = &arguments[..] else {
-        return Err("trazada-regions <index of Geofabrik> <lines with file name and size>".into());
+        return Err("mapache-regions <index of Geofabrik> <lines with file name and size>".into());
     };
     let index: Value = serde_json::from_str(&fs::read_to_string(regions)?)?;
     let files = fs::read_to_string(files)?;

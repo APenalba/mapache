@@ -1,16 +1,16 @@
 //! Reads the parts of OpenStreetMap extracts the map is made of.
 
 use crate::tags::{self, RoadTags, Tags};
+use mapache_core::{
+    geo::{LatLon, World},
+    map::{AreaKind, PlaceKind},
+};
 use osmpbf::{BlobDecode, BlobReader, PrimitiveBlock, RelMemberType, TagIter};
 use rayon::prelude::*;
 use std::{
     collections::{HashMap, HashSet},
     error::Error,
     path::PathBuf,
-};
-use trazada_core::{
-    geo::{LatLon, World},
-    map::{AreaKind, PlaceKind},
 };
 
 pub type Failure = Box<dyn Error + Send + Sync>;

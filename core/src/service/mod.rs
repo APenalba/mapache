@@ -18,7 +18,7 @@ use crate::route::{Avoid, Place, Route};
 pub use bend::departure_bearing;
 pub use turns::Turns;
 
-const USER_AGENT: &str = "Trazada (github.com/APenalba/trazada)";
+const USER_AGENT: &str = "Mapache (github.com/APenalba/mapache)";
 
 #[derive(Clone, Copy, Debug)]
 pub struct Trip {

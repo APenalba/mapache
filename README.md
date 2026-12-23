@@ -1,10 +1,12 @@
-# Trazada
+<img src="app/Mapache/Assets.xcassets/AppIcon.appiconset/icon.png" width="112" alt="A raccoon with a motorcycle helmet">
 
-Navigation on the dash of a Yamaha MT-07, with the iPhone locked in your pocket.
+# Mapache
+
+Navigation on the dash of a Yamaha MT-07, with the iPhone locked in your pocket. *Mapache* is Spanish for raccoon, and has a map in it.
 
 ![Nine seconds of a simulated ride](docs/images/ride.webp)
 
-The dash of this bike shows whatever picture the phone sends it, a few times a second. Trazada draws its own map for this one screen, 480×240 pixels, and sends about 24 pictures a second of 2.5 KB each.
+The dash of this bike shows whatever picture the phone sends it, a few times a second. Mapache draws its own map for this one screen, 480×240 pixels, and sends about 24 pictures a second of 2.5 KB each.
 
 | Day | Night, with a red-light camera ahead |
 |---|---|
@@ -21,9 +23,9 @@ These are the pictures themselves, byte for byte as the dash gets them. On the p
 - Spoken directions in Spanish or English over your music, which goes down while it talks.
 - Fixed cameras, average-speed sections and the alerts of Waze, only those on your side of the road.
 - Speed limits, day and night colours, zoom from the handlebar, favourites and petrol stations from the menus of the bike.
-- "Take me home with Trazada": Siri, shortcuts, and links shared from Google Maps, Apple Maps or Waze.
+- "Take me home with Mapache": Siri, shortcuts, and links shared from Google Maps, Apple Maps or Waze.
 - In a tunnel it goes on with the speed the bike reports.
-- An offline map of Luxembourg and 80 km around it. In Spain, Portugal, Andorra, France, Belgium and the west of Germany the app downloads what is around you and along your route, or a whole region before you leave. Elsewhere there is a map while there is a connection, without speed limits or fixed cameras, and Trazada says so.
+- An offline map of Luxembourg and 80 km around it. In Spain, Portugal, Andorra, France, Belgium and the west of Germany the app downloads what is around you and along your route, or a whole region before you leave. Elsewhere there is a map while there is a connection, without speed limits or fixed cameras, and Mapache says so.
 
 **Status:** everything runs against a simulated dash built from the recorded behaviour of a real one. The first real ride is still to come.
 
@@ -31,10 +33,10 @@ These are the pictures themselves, byte for byte as the dash gets them. On the p
 
 You need an iPhone with iOS 18 and [SideStore](https://sidestore.io) or AltStore.
 
-1. Add this source: `https://github.com/APenalba/trazada/releases/latest/download/source.json`. Or download `Trazada.ipa` from the [latest release](https://github.com/APenalba/trazada/releases/latest) and open it with SideStore.
-2. Open Trazada once and allow the location always.
+1. Add this source: `https://github.com/APenalba/mapache/releases/latest/download/source.json`. Or download `Mapache.ipa` from the [latest release](https://github.com/APenalba/mapache/releases/latest) and open it with SideStore.
+2. Open Mapache once and allow the location always.
 3. Close any other app that uses the dash, such as StreetCross or Y-Connect: only one can hold it.
-4. The first time, switch the bike on with Trazada open, press HOME on it and wait for the map. Then do the guided test in the settings: it learns what your dash can draw by itself.
+4. The first time, switch the bike on with Mapache open, press HOME on it and wait for the map. Then do the guided test in the settings: it learns what your dash can draw by itself.
 
 ## Build
 
@@ -50,7 +52,7 @@ scripts/build-ipa.sh                                 # the app, on a Mac
 To see a ride without a bike, give the simulator a map and a saved route:
 
 ```sh
-cargo run --release -p trazada-sim -- luxembourg.pack route.json out seconds=120 tunnel=40..70
+cargo run --release -p mapache-sim -- luxembourg.pack route.json out seconds=120 tunnel=40..70
 ```
 
 [How it works](docs/ARCHITECTURE.md) explains the parts and why they are the way they are.
@@ -64,4 +66,4 @@ cargo run --release -p trazada-sim -- luxembourg.pack route.json out seconds=120
 
 Licences and data sources are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-Trazada is a personal project under the MIT licence. It is not made, approved or supported by Yamaha, Garmin, Google or Waze, and it uses services of the last two that may change without notice. Look at the road first.
+Mapache is a personal project under the MIT licence. It is not made, approved or supported by Yamaha, Garmin, Google or Waze, and it uses services of the last two that may change without notice. Look at the road first.

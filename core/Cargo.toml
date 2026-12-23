@@ -1,6 +1,6 @@
 [package]
-name = "trazada-core"
-description = "Everything Trazada decides and draws, with no I/O of its own"
+name = "mapache-core"
+description = "Everything Mapache decides and draws, with no I/O of its own"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

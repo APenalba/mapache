@@ -17,7 +17,7 @@ final class Engine {
         didSet {
             Store.save(places, as: "places.json")
             sharePlaces()
-            TrazadaShortcuts.updateAppShortcutParameters()
+            MapacheShortcuts.updateAppShortcutParameters()
         }
     }
     var options: Options {
@@ -41,7 +41,7 @@ final class Engine {
         }
     }
 
-    @ObservationIgnored private let core: Trazada
+    @ObservationIgnored private let core: Mapache
     @ObservationIgnored private let dash: DashLink
     @ObservationIgnored private let position = RiderPosition()
     @ObservationIgnored private let network = Network()
@@ -68,10 +68,10 @@ final class Engine {
             mapFolder: Store.maps.path(percentEncoded: false),
             saved: Store.load("core.json"), language: language)
         #if DEBUG
-            core = Demo.screen == nil ? Trazada(setup: setup) : DemoCore(setup: setup)
+            core = Demo.screen == nil ? Mapache(setup: setup) : DemoCore(setup: setup)
             places = Demo.screen == nil ? Store.load("places.json") ?? Places() : Demo.places
         #else
-            core = Trazada(setup: setup)
+            core = Mapache(setup: setup)
             places = Store.load("places.json") ?? Places()
         #endif
         options = Store.load("options.json") ?? .initial
@@ -166,7 +166,7 @@ final class Engine {
         tick()
     }
 
-    /// `trazada://go?to=home`, `?to=work`, `?ll=49.61,6.13&name=...` or `?q=` and a link or text.
+    /// `mapache://go?to=home`, `?to=work`, `?ll=49.61,6.13&name=...` or `?q=` and a link or text.
     func open(_ url: URL) {
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         let values = Dictionary(items.map { ($0.name, $0.value ?? "") }) { first, _ in first }

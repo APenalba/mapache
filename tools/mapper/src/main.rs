@@ -9,18 +9,18 @@ mod tags;
 mod write;
 
 use build::{Area, Drafts, Nodes, Place, Road, Style};
+use mapache_core::{
+    alert::Alert,
+    geo::{LatLon, World},
+    map::{AreaKind, BlockId, CellId, Level, RoadClass, SpeedLimit},
+};
 use osm::{Failure, Osm, ShapeKind};
 use rayon::prelude::*;
 use regions::Regions;
 use std::{collections::HashMap, fs, path::PathBuf, time::Instant};
 use tags::{Country, Limit, RoadTags, Zone};
-use trazada_core::{
-    alert::Alert,
-    geo::{LatLon, World},
-    map::{AreaKind, BlockId, CellId, Level, RoadClass, SpeedLimit},
-};
 
-const USAGE: &str = "trazada-mapper --bounds west,south,east,north --date yyyymmdd \
+const USAGE: &str = "mapache-mapper --bounds west,south,east,north --date yyyymmdd \
                      (--out map.pack | --blocks folder) \
                      [--cameras-lu list.geojson] [--cameras-fr list.csv] [--cameras-ct table.txt] \
                      extract.osm.pbf...";

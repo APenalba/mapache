@@ -47,7 +47,7 @@ struct TestScreen: View {
                 Label("Press HOME on the motorcycle", systemImage: "house")
                     .font(.title3.weight(.semibold))
             }
-            bigButton("Start", tint: .accentColor) { engine.startTest() }
+            bigButton("Start", tint: .accentColor, ink: .onAccent) { engine.startTest() }
                 .disabled(!isReady)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -92,10 +92,14 @@ struct TestScreen: View {
     }
 
     private func bigButton(
-        _ title: LocalizedStringKey, tint: Color, action: @escaping () -> Void
+        _ title: LocalizedStringKey, tint: Color, ink: Color = .white,
+        action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            Text(title).font(.title.weight(.bold)).frame(maxWidth: .infinity, minHeight: 72)
+            Text(title)
+                .font(.title.weight(.bold))
+                .foregroundStyle(ink)
+                .frame(maxWidth: .infinity, minHeight: 72)
         }
         .buttonStyle(.borderedProminent)
         .buttonBorderShape(.roundedRectangle(radius: 20))

@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct TrazadaApp: App {
+struct MapacheApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @Environment(\.scenePhase) private var phase
 

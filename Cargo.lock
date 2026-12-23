@@ -406,6 +406,42 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
+name = "mapache-core"
+version = "0.3.2"
+dependencies = [
+ "serde_json",
+ "tiny-skia",
+ "ttf-parser",
+ "zune-jpeg",
+]
+
+[[package]]
+name = "mapache-ffi"
+version = "0.3.2"
+dependencies = [
+ "mapache-core",
+ "uniffi",
+]
+
+[[package]]
+name = "mapache-mapper"
+version = "0.3.2"
+dependencies = [
+ "mapache-core",
+ "osmpbf",
+ "rayon",
+ "serde_json",
+]
+
+[[package]]
+name = "mapache-sim"
+version = "0.3.2"
+dependencies = [
+ "mapache-core",
+ "zune-jpeg",
+]
+
+[[package]]
 name = "memchr"
 version = "2.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -915,42 +951,6 @@ name = "toml_writer"
 version = "1.2.0+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
-
-[[package]]
-name = "trazada-core"
-version = "0.3.2"
-dependencies = [
- "serde_json",
- "tiny-skia",
- "ttf-parser",
- "zune-jpeg",
-]
-
-[[package]]
-name = "trazada-ffi"
-version = "0.3.2"
-dependencies = [
- "trazada-core",
- "uniffi",
-]
-
-[[package]]
-name = "trazada-mapper"
-version = "0.3.2"
-dependencies = [
- "osmpbf",
- "rayon",
- "serde_json",
- "trazada-core",
-]
-
-[[package]]
-name = "trazada-sim"
-version = "0.3.2"
-dependencies = [
- "trazada-core",
- "zune-jpeg",
-]
 
 [[package]]
 name = "ttf-parser"

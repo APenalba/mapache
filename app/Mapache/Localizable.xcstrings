@@ -529,6 +529,28 @@
         }
       }
     },
+    "Mapache is a personal project. It is not made, approved or supported by Yamaha, Garmin, Google or Waze." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mapache es un proyecto personal. No lo hacen, aprueban ni respaldan Yamaha, Garmin, Google ni Waze."
+          }
+        }
+      }
+    },
+    "Mapache needs your location" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mapache necesita tu ubicación"
+          }
+        }
+      }
+    },
     "Maps" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -672,13 +694,13 @@
         }
       }
     },
-    "Open link in Trazada" : {
+    "Open link in Mapache" : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Abrir enlace en Trazada"
+            "value" : "Abrir enlace en Mapache"
           }
         }
       }
@@ -771,13 +793,13 @@
         }
       }
     },
-    "Save that place in Trazada first." : {
+    "Save that place in Mapache first." : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Guarda antes ese lugar en Trazada."
+            "value" : "Guarda antes ese lugar en Mapache."
           }
         }
       }
@@ -1035,13 +1057,13 @@
         }
       }
     },
-    "That link has no place Trazada understands" : {
+    "That link has no place Mapache understands" : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Trazada no encuentra ningún lugar en ese enlace"
+            "value" : "Mapache no encuentra ningún lugar en ese enlace"
           }
         }
       }
@@ -1134,28 +1156,6 @@
         }
       }
     },
-    "Trazada is a personal project. It is not made, approved or supported by Yamaha, Garmin, Google or Waze." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trazada es un proyecto personal. No lo hacen, aprueban ni respaldan Yamaha, Garmin, Google ni Waze."
-          }
-        }
-      }
-    },
-    "Trazada needs your location" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trazada necesita tu ubicación"
-          }
-        }
-      }
-    },
     "Turns" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1189,13 +1189,13 @@
         }
       }
     },
-    "Wakes Trazada up when the motorcycle is switched on." : {
+    "Wakes Mapache up when the motorcycle is switched on." : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Despierta a Trazada cuando enciendes la moto."
+            "value" : "Despierta a Mapache cuando enciendes la moto."
           }
         }
       }
@@ -1222,13 +1222,13 @@
         }
       }
     },
-    "With the map come the speed limits and the fixed cameras. Trazada downloads by itself what is around you and along your route. Download a region here to have it without a connection." : {
+    "With the map come the speed limits and the fixed cameras. Mapache downloads by itself what is around you and along your route. Download a region here to have it without a connection." : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Con el mapa vienen los límites de velocidad y los radares fijos. Trazada descarga sola lo que hay a tu alrededor y en tu ruta. Descarga aquí una región para tenerla sin conexión."
+            "value" : "Con el mapa vienen los límites de velocidad y los radares fijos. Mapache descarga solo lo que hay a tu alrededor y en tu ruta. Descarga aquí una región para tenerla sin conexión."
           }
         }
       }
@@ -1277,13 +1277,13 @@
         }
       }
     },
-    "iOS usually starts Trazada when the motorcycle connects. To make sure, create an automation: Bluetooth, choose the motorcycle, Run Immediately, and the action \"Connect to the dash\" of Trazada." : {
+    "iOS usually starts Mapache when the motorcycle connects. To make sure, create an automation: Bluetooth, choose the motorcycle, Run Immediately, and the action \"Connect to the dash\" of Mapache." : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lo normal es que iOS arranque Trazada cuando se conecta la moto. Para asegurarlo, crea una automatización: Bluetooth, elige la moto, Ejecutar inmediatamente y la acción «Conectar con la moto» de Trazada."
+            "value" : "Lo normal es que iOS arranque Mapache cuando se conecta la moto. Para asegurarlo, crea una automatización: Bluetooth, elige la moto, Ejecutar inmediatamente y la acción «Conectar con la moto» de Mapache."
           }
         }
       }

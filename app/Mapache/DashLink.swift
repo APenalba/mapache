@@ -9,11 +9,11 @@ final class DashLink {
     private(set) var isPresent = false
 
     private static let dashProtocol = "com.garmin.navilite.data"
-    private let core: Trazada
+    private let core: Mapache
     private var session: DashSession?
     private var retryAt: UInt64 = 0
 
-    init(core: Trazada) {
+    init(core: Mapache) {
         self.core = core
     }
 
@@ -90,7 +90,7 @@ private final class DashSession: NSObject, StreamDelegate, @unchecked Sendable {
     private let session: EASession
     private let input: InputStream
     private let output: OutputStream
-    private let core: Trazada
+    private let core: Mapache
     private let ended: @MainActor @Sendable () -> Void
     private let wake = Wake()
 
@@ -98,7 +98,7 @@ private final class DashSession: NSObject, StreamDelegate, @unchecked Sendable {
     private var reason: String?
     private var opened = 0
 
-    init?(_ session: EASession, core: Trazada, ended: @escaping @MainActor @Sendable () -> Void) {
+    init?(_ session: EASession, core: Mapache, ended: @escaping @MainActor @Sendable () -> Void) {
         guard let input = session.inputStream, let output = session.outputStream else { return nil }
         self.session = session
         self.input = input

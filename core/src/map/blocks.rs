@@ -13,7 +13,7 @@ use crate::{
 };
 use std::collections::HashMap;
 
-const ADDRESS: &str = "https://github.com/APenalba/trazada/releases/download/map/";
+const ADDRESS: &str = "https://github.com/APenalba/mapache/releases/download/map/";
 
 /// Blocks closer than this are open, and those further than that are closed.
 const OPEN_WITHIN_M: f64 = 15_000.0;

@@ -4,12 +4,12 @@ use crate::{
     build::{Road, Style},
     osm::{Control, ControlKind, Failure, Osm},
 };
-use rayon::prelude::*;
-use std::collections::{HashMap, HashSet};
-use trazada_core::{
+use mapache_core::{
     alert::{Alert, AlertKind},
     geo::{LatLon, World, bearing_difference},
 };
+use rayon::prelude::*;
+use std::collections::{HashMap, HashSet};
 
 /// The top byte of an [`Alert::id`] says where it comes from.
 #[derive(Clone, Copy)]

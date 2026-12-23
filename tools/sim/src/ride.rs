@@ -1,8 +1,8 @@
 //! A rider who follows a route the way people ride: slower in bends and turns, never exactly on
 //! the line the GPS says.
 
-use trazada_core::geo::{Fix, World};
-use trazada_core::route::{Route, Turn};
+use mapache_core::geo::{Fix, World};
+use mapache_core::route::{Route, Turn};
 
 const ACCELERATION: f32 = 2.2;
 const BRAKING: f32 = 2.8;
@@ -116,7 +116,7 @@ fn bend_speed(route: &Route, along_m: f32) -> f32 {
         return f32::MAX;
     };
     let turned =
-        trazada_core::geo::bearing_difference(before.bearing_to(here), here.bearing_to(after));
+        mapache_core::geo::bearing_difference(before.bearing_to(here), here.bearing_to(after));
     let radius = 12.0 / (turned.to_radians() as f32).max(0.001);
     (4.0 * radius).sqrt().max(5.0)
 }

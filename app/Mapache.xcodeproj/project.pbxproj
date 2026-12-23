@@ -7,17 +7,17 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		A10000000000000000000001 /* trazada_ffi.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000001 /* trazada_ffi.swift */; };
+		A10000000000000000000001 /* mapache_ffi.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000001 /* mapache_ffi.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		A20000000000000000000001 /* trazada_ffi.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = trazada_ffi.swift; path = Generated/trazada_ffi.swift; sourceTree = "<group>"; };
+		A20000000000000000000001 /* mapache_ffi.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = mapache_ffi.swift; path = Generated/mapache_ffi.swift; sourceTree = "<group>"; };
 		A20000000000000000000002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		A20000000000000000000003 /* Trazada.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Trazada.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A20000000000000000000003 /* Mapache.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Mapache.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		A30000000000000000000001 /* Trazada */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Trazada; sourceTree = "<group>"; };
+		A30000000000000000000001 /* Mapache */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Mapache; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -34,9 +34,9 @@
 		A50000000000000000000001 = {
 			isa = PBXGroup;
 			children = (
-				A30000000000000000000001 /* Trazada */,
+				A30000000000000000000001 /* Mapache */,
 				A20000000000000000000002 /* Info.plist */,
-				A20000000000000000000001 /* trazada_ffi.swift */,
+				A20000000000000000000001 /* mapache_ffi.swift */,
 				A50000000000000000000002 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -44,7 +44,7 @@
 		A50000000000000000000002 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				A20000000000000000000003 /* Trazada.app */,
+				A20000000000000000000003 /* Mapache.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -52,9 +52,9 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		A60000000000000000000001 /* Trazada */ = {
+		A60000000000000000000001 /* Mapache */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = A80000000000000000000002 /* Build configuration list for PBXNativeTarget "Trazada" */;
+			buildConfigurationList = A80000000000000000000002 /* Build configuration list for PBXNativeTarget "Mapache" */;
 			buildPhases = (
 				A40000000000000000000002 /* Sources */,
 				A40000000000000000000001 /* Frameworks */,
@@ -65,11 +65,11 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				A30000000000000000000001 /* Trazada */,
+				A30000000000000000000001 /* Mapache */,
 			);
-			name = Trazada;
-			productName = Trazada;
-			productReference = A20000000000000000000003 /* Trazada.app */;
+			name = Mapache;
+			productName = Mapache;
+			productReference = A20000000000000000000003 /* Mapache.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -81,7 +81,7 @@
 				BuildIndependentTargetsInParallel = 1;
 				LastUpgradeCheck = 2700;
 			};
-			buildConfigurationList = A80000000000000000000001 /* Build configuration list for PBXProject "Trazada" */;
+			buildConfigurationList = A80000000000000000000001 /* Build configuration list for PBXProject "Mapache" */;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -96,7 +96,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				A60000000000000000000001 /* Trazada */,
+				A60000000000000000000001 /* Mapache */,
 			);
 		};
 /* End PBXProject section */
@@ -116,7 +116,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				A10000000000000000000001 /* trazada_ffi.swift in Sources */,
+				A10000000000000000000001 /* mapache_ffi.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -155,20 +155,21 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 6;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = Trazada;
+				INFOPLIST_KEY_CFBundleDisplayName = Mapache;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				LIBRARY_SEARCH_PATHS = "$(SRCROOT)/Generated/$(PLATFORM_NAME)";
 				"LIBRARY_SEARCH_PATHS[arch=x86_64]" = "$(SRCROOT)/Generated/iphonesimulator-intel";
-				MARKETING_VERSION = 0.3.2;
-				OTHER_LDFLAGS = "-ltrazada_ffi";
-				PRODUCT_BUNDLE_IDENTIFIER = io.github.apenalba.trazada;
+				MARKETING_VERSION = 0.4.0;
+				OTHER_LDFLAGS = "-lmapache_ffi";
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.apenalba.mapache;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/Generated";
@@ -180,20 +181,21 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 6;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = Trazada;
+				INFOPLIST_KEY_CFBundleDisplayName = Mapache;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				LIBRARY_SEARCH_PATHS = "$(SRCROOT)/Generated/$(PLATFORM_NAME)";
 				"LIBRARY_SEARCH_PATHS[arch=x86_64]" = "$(SRCROOT)/Generated/iphonesimulator-intel";
-				MARKETING_VERSION = 0.3.2;
-				OTHER_LDFLAGS = "-ltrazada_ffi";
-				PRODUCT_BUNDLE_IDENTIFIER = io.github.apenalba.trazada;
+				MARKETING_VERSION = 0.4.0;
+				OTHER_LDFLAGS = "-lmapache_ffi";
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.apenalba.mapache;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/Generated";
@@ -204,7 +206,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		A80000000000000000000001 /* Build configuration list for PBXProject "Trazada" */ = {
+		A80000000000000000000001 /* Build configuration list for PBXProject "Mapache" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				A90000000000000000000001 /* Debug */,
@@ -213,7 +215,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		A80000000000000000000002 /* Build configuration list for PBXNativeTarget "Trazada" */ = {
+		A80000000000000000000002 /* Build configuration list for PBXNativeTarget "Mapache" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				A90000000000000000000003 /* Debug */,

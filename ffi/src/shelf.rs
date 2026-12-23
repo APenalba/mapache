@@ -1,6 +1,6 @@
 use std::{fs, path::PathBuf};
 
-use trazada_core::map::Shelf;
+use mapache_core::map::Shelf;
 
 /// A folder of the phone. Without it, or without room in it, blocks last until they are closed.
 pub struct Folder(pub PathBuf);

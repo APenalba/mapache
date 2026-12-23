@@ -1,6 +1,6 @@
 //! What the Swift app sees of the core.
 //!
-//! Every call returns at once except [`Trazada::next_write`] and [`Trazada::preview`], which may draw
+//! Every call returns at once except [`Mapache::next_write`] and [`Mapache::preview`], which may draw
 //! a picture (a few milliseconds). All calls are safe from any thread. `now_ms` is one monotonic
 //! clock that keeps counting while the phone sleeps. A bug in the core costs one answer and a line in
 //! the log, never the app: see [`faults`].
@@ -11,10 +11,10 @@ mod shelf;
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use trazada_core::engine::{self, Engine, Painter};
-use trazada_core::http::Response;
-use trazada_core::lang::Lang;
-use trazada_core::map::{Pack, Shelf};
+use mapache_core::engine::{self, Engine, Painter};
+use mapache_core::http::Response;
+use mapache_core::lang::Lang;
+use mapache_core::map::{Pack, Shelf};
 
 uniffi::setup_scaffolding!();
 
@@ -265,7 +265,7 @@ pub struct TestStep {
     pub count: u8,
     /// What is being tried and what to look at.
     pub text: String,
-    /// The step waits for an answer: yes with zoom in on the handlebar or [`Trazada::answer_test`].
+    /// The step waits for an answer: yes with zoom in on the handlebar or [`Mapache::answer_test`].
     pub question: bool,
     pub remaining_s: u16,
     pub is_over: bool,
@@ -274,14 +274,14 @@ pub struct TestStep {
 }
 
 #[derive(uniffi::Object)]
-pub struct Trazada {
+pub struct Mapache {
     engine: Mutex<Engine>,
     /// Apart from the engine, so that drawing never delays what the dash says.
     painter: Mutex<Painter>,
 }
 
 #[uniffi::export]
-impl Trazada {
+impl Mapache {
     #[uniffi::constructor]
     pub fn new(setup: Setup) -> Arc<Self> {
         faults::watch();
@@ -465,7 +465,7 @@ impl Trazada {
     }
 }
 
-impl Trazada {
+impl Mapache {
     fn write(&self, now_ms: u64) -> Write {
         let mut engine = self.engine();
         if let Some(message) = engine.next_message() {

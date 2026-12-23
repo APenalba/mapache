@@ -4,7 +4,7 @@
 //! are, every gap is a line that says nothing and costs bytes in the picture. So each cell is
 //! painted on a coarse grid, gaps are closed, specks removed, and what is left is outlined.
 
-use trazada_core::map::shape::{Point, Rect, clip_ring, doubled_area, simplify_ring};
+use mapache_core::map::shape::{Point, Rect, clip_ring, doubled_area, simplify_ring};
 
 /// Squares beyond each side of the cell, so that neighbours reach the same result at the border.
 const MARGIN: usize = 8;

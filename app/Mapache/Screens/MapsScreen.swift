@@ -11,7 +11,7 @@ struct MapsScreen: View {
             Section {
                 LabeledContent("Luxembourg and 80 km around", value: String(localized: "Included"))
             } footer: {
-                Text("With the map come the speed limits and the fixed cameras. Trazada downloads by itself what is around you and along your route. Download a region here to have it without a connection.")
+                Text("With the map come the speed limits and the fixed cameras. Mapache downloads by itself what is around you and along your route. Download a region here to have it without a connection.")
             }
             if isStuck {
                 Label("No connection. It goes on when there is one.", systemImage: "wifi.exclamationmark")
@@ -81,7 +81,7 @@ private struct RegionRow: View {
                 Spacer()
                 Image(systemName: symbol)
                     .font(.title2)
-                    .foregroundStyle(isComplete ? Color.green : .accentColor)
+                    .foregroundStyle(isComplete ? Color.secondary : .accentColor)
                     .accessibilityLabel(action)
             }
             .contentShape(.rect)

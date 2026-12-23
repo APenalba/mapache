@@ -23,7 +23,7 @@
             ])
     }
 
-    final class DemoCore: Trazada, @unchecked Sendable {
+    final class DemoCore: Mapache, @unchecked Sendable {
         override func status(nowMs: UInt64) -> Status {
             var status = super.status(nowMs: nowMs)
             switch Demo.screen {

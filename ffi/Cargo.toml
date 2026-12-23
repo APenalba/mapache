@@ -1,12 +1,12 @@
 [package]
-name = "trazada-ffi"
-description = "Swift bindings for trazada-core"
+name = "mapache-ffi"
+description = "Swift bindings for mapache-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [lib]
-name = "trazada_ffi"
+name = "mapache_ffi"
 crate-type = ["cdylib", "staticlib"]
 
 [[bin]]
@@ -18,5 +18,5 @@ required-features = ["bindgen"]
 bindgen = ["uniffi/cli"]
 
 [dependencies]
-trazada-core = { path = "../core" }
+mapache-core = { path = "../core" }
 uniffi = "0.33"

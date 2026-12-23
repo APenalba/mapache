@@ -30,7 +30,7 @@ final class LogFile: @unchecked Sendable {
             queue.async {
                 var all = (try? Data(contentsOf: self.older)) ?? Data()
                 all.append((try? Data(contentsOf: self.current)) ?? Data())
-                let url = URL.temporaryDirectory.appending(path: "trazada-log.txt")
+                let url = URL.temporaryDirectory.appending(path: "mapache-log.txt")
                 try? all.write(to: url)
                 done.resume(returning: url)
             }
