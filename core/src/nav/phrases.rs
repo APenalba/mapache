@@ -301,7 +301,7 @@ fn towards(lang: Lang, turn: Turn, name: &str) -> String {
 }
 
 /// Kinds of street, with their gender in Spanish and the language they give away.
-const KINDS: [(&str, &str, Option<&str>); 32] = [
+const KINDS: [(&str, &str, Option<&str>); 46] = [
     ("rue", "la ", Some("fr-FR")),
     ("route", "la ", Some("fr-FR")),
     ("place", "la ", Some("fr-FR")),
@@ -331,6 +331,20 @@ const KINDS: [(&str, &str, Option<&str>); 32] = [
     ("ronda", "la ", None),
     ("camino", "el ", None),
     ("paseo", "el ", None),
+    ("rambla", "la ", None),
+    ("gran", "la ", None),
+    ("carrer", "el ", Some("ca-ES")),
+    ("avinguda", "la ", Some("ca-ES")),
+    ("plaça", "la ", Some("ca-ES")),
+    ("passeig", "el ", Some("ca-ES")),
+    ("passatge", "el ", Some("ca-ES")),
+    ("camí", "el ", Some("ca-ES")),
+    ("travessera", "la ", Some("ca-ES")),
+    ("travessia", "la ", Some("ca-ES")),
+    ("riera", "la ", Some("ca-ES")),
+    ("baixada", "la ", Some("ca-ES")),
+    ("moll", "el ", Some("ca-ES")),
+    ("rua", "la ", Some("pt-PT")),
     ("puente", "el ", None),
     ("op", "", Some("de-DE")),
     ("um", "", Some("de-DE")),
