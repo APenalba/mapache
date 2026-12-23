@@ -49,6 +49,10 @@ pub struct Blocks {
     list: Option<Turn>,
     /// Days since 1970.
     today: i64,
+    here: World,
+    /// Without a connection every block fails: pause them all, longer each time.
+    failures: u32,
+    paused_until_ms: u64,
 }
 
 impl Blocks {
@@ -62,6 +66,8 @@ impl Blocks {
     /// Opens what is near the rider and closes the rest. Returns the blocks that were opened.
     pub fn rider_at(&mut self, position: World, unix_s: i64) -> Vec<BlockId> {
         self.today = unix_s.div_euclid(86_400);
+        self.here = position;
+        let turns = &mut self.turns;
         self.near
             .retain(|id, _| id.distance_to(position) < CLOSED_BEYOND_M);
         let Some(shelf) = &self.shelf else {
@@ -75,6 +81,10 @@ impl Blocks {
                 self.near.entry(id).or_insert_with(|| {
                     let pack = shelf.read(&id.file_name()).and_then(Pack::open);
                     opened.extend(pack.as_ref().map(|_| id));
+                    // Fetched before but there was no room to keep it.
+                    if pack.is_none() && turns.get(&id).is_some_and(|turn| !turn.in_flight(0)) {
+                        turns.remove(&id);
+                    }
                     pack
                 });
             }
@@ -122,15 +132,20 @@ impl Blocks {
         is_needed: impl Fn(BlockId) -> bool,
     ) -> Option<(BlockId, Request)> {
         let shelf = self.shelf.as_ref()?;
-        if self.turns.values().any(|turn| turn.in_flight(now_ms)) {
+        if now_ms < self.paused_until_ms || self.turns.values().any(|turn| turn.in_flight(now_ms)) {
             return None;
         }
         let is_old = |pack: &Pack| days(pack.build_date()) + OLD_AFTER_DAYS < self.today;
         let near = self.near.iter();
         let near = near.filter(|(_, pack)| pack.as_ref().is_none_or(is_old));
+        // The one under the rider first, and what is missing before what is old.
+        let mut near: Vec<_> = near
+            .map(|(id, pack)| (pack.is_some(), id.distance_to(self.here), id))
+            .collect();
+        near.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
         let ahead = self.ahead.iter().filter(|id| !self.near.contains_key(id));
         let ahead = ahead.filter(|id| !shelf.has(&id.file_name()));
-        let on_the_way = near.map(|(id, _)| id).chain(ahead);
+        let on_the_way = near.iter().map(|(_, _, id)| *id).chain(ahead);
         let wanted = on_the_way.filter(|id| is_needed(**id)).chain(&self.chosen);
         let id = wanted.copied().find(|id| {
             let turn = self.turns.get(id).copied().unwrap_or_default();
@@ -153,6 +168,13 @@ impl Blocks {
             }
             Ok(pack)
         });
+        match &pack {
+            Err(Failure::Unreachable) => {
+                self.paused_until_ms = now_ms + (15_000 << self.failures.min(3));
+                self.failures += 1;
+            }
+            _ => self.failures = 0,
+        }
         let turn = match &pack {
             Err(failure) if response.status != 404 => Turn::after(&Err(failure.clone()), now_ms),
             _ => Turn::not_before(now_ms + DAY_MS),
@@ -203,6 +225,7 @@ impl Blocks {
         let Some(shelf) = &self.shelf else {
             return;
         };
+        self.paused_until_ms = 0;
         for region in self.regions.iter().filter(|region| region.id == id) {
             for block in &region.blocks {
                 if !self.chosen.contains(block) && !shelf.has(&block.file_name()) {
@@ -253,12 +276,9 @@ impl Blocks {
 
     /// Whether the list or a block the rider is waiting for could not be fetched.
     pub fn is_stuck(&self, now_ms: u64) -> bool {
-        let waits = |turn: &Turn| !turn.is_due(now_ms) && !turn.in_flight(now_ms);
+        let failed = |turn: &Turn| !turn.is_due(now_ms) && !turn.in_flight(now_ms);
         let list = self.list.as_ref().filter(|_| self.regions.is_empty());
-        list.is_some_and(waits)
-            || (self.chosen.iter())
-                .filter_map(|id| self.turns.get(id))
-                .any(waits)
+        list.is_some_and(failed) || (now_ms < self.paused_until_ms && !self.chosen.is_empty())
     }
 }
 
