@@ -165,27 +165,29 @@ fn routes_that_meet_themselves_are_followed_in_order() {
 fn a_tunnel_is_crossed_with_the_speed_of_the_bike() {
     let points = path(&[(0.0, 0.0), (1500.0, 0.0), (2500.0, 700.0), (4000.0, 700.0)]);
     let ride = ride(&points, 25.0, &[1200.0]);
-    let mut navigator = Navigator::default();
-    navigator.set_route(&route(&points, &[]));
     let tunnel = 800.0..3000.0;
     let time_at = |along: f64| ride.iter().find(|m| m.along_m >= along).unwrap().time_ms;
     let dark = time_at(tunnel.start)..time_at(tunnel.end);
     let mut fixes = fixes(&ride, 5.0, &mut Noise::new(4));
     fixes.retain(|(_, fix)| !dark.contains(&fix.time_ms));
-    let mut last: Option<Pose> = None;
-    play(&mut navigator, &ride, &fixes, |navigator, moment, pose| {
-        if moment.time_ms % 1000 == 0 {
-            navigator.on_bike_speed(moment.time_ms, (moment.speed * 3.6 * 1.04).round() as f32);
-        }
-        if (1500.0..tunnel.end).contains(&moment.along_m) {
-            assert!(pose.estimated);
-            assert!(pose.position.distance_to(moment.position) < 40.0);
-        }
-        if let Some(last) = last {
-            assert!(pose.position.distance_to(last.position) < moment.speed * 0.05 + 1.0);
-        }
-        last = Some(pose);
-    });
+    for every_ms in [1000, 200] {
+        let mut navigator = Navigator::default();
+        navigator.set_route(&route(&points, &[]));
+        let mut last: Option<Pose> = None;
+        play(&mut navigator, &ride, &fixes, |navigator, moment, pose| {
+            if moment.time_ms % every_ms == 0 {
+                navigator.on_bike_speed(moment.time_ms, (moment.speed * 3.6 * 1.04).round() as f32);
+            }
+            if (1500.0..tunnel.end).contains(&moment.along_m) {
+                assert!(pose.estimated);
+                assert!(pose.position.distance_to(moment.position) < 40.0);
+            }
+            if let Some(last) = last {
+                assert!(pose.position.distance_to(last.position) < moment.speed * 0.05 + 1.0);
+            }
+            last = Some(pose);
+        });
+    }
 }
 
 #[test]
