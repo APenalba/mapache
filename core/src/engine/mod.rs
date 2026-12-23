@@ -202,6 +202,8 @@ impl Engine {
             trip.ask_again();
         }
         self.options = options;
+        // Some may have been switched off.
+        self.alerts_from = None;
     }
 
     pub fn set_places(&mut self, places: SavedPlaces) {
@@ -471,6 +473,9 @@ impl Engine {
             return;
         };
         let guidance = self.navigator.guidance(now_ms);
+        if guidance.route == Some(RouteState::Arrived) {
+            return;
+        }
         let is_on_route = guidance.route == Some(RouteState::OnRoute);
         let outlook = guidance.outlook.filter(|_| is_on_route);
         let remaining_m = outlook.map(|outlook| outlook.remaining_m as f32);
@@ -488,6 +493,9 @@ impl Engine {
                 format!("Changing to a faster route, you save {minutes} minutes"),
                 format!("Cambio a una ruta más rápida, ahorras {minutes} minutos"),
             );
+            self.confirm(now_ms, text);
+        } else if news.is_other_way {
+            let text = self.lang.pick("The route changes", "Cambio de ruta");
             self.confirm(now_ms, text);
         }
     }
@@ -594,7 +602,7 @@ impl Engine {
         }
         let here = fix.position.to_world();
         // Old closures of side streets stay in Waze for years. On a route they mean something.
-        let reports = self.waze.alerts().iter();
+        let reports = self.waze.alerts().iter().filter(|_| self.options.waze);
         let reports = reports.filter(|alert| has_route || alert.kind != AlertKind::RoadClosed);
         self.alerts = self
             .atlas
