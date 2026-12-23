@@ -18,7 +18,7 @@ mod warnings;
 
 pub use line::Line;
 pub use navigator::{Guidance, Navigator};
-pub use phrases::{Utterance, describe_alert, describe_step, short_distance};
+pub use phrases::{Utterance, describe_alert, describe_maneuver, describe_step, short_distance};
 pub use plan::{Outlook, Plan, Step};
 pub use progress::RouteState;
 pub use roads::{MatchedRoad, RoadSegment, roads_near};

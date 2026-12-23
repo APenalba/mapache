@@ -12,7 +12,7 @@ use crate::alert::Alert;
 use crate::geo::{Fix, LatLon, World};
 use crate::lang::Lang;
 use crate::map::SpeedLimit;
-use crate::route::{Route, Turn};
+use crate::route::{Maneuver, Route, Turn};
 
 #[derive(Default)]
 pub struct Navigator {
@@ -22,6 +22,7 @@ pub struct Navigator {
     voice: Voice,
     speeding: Speeding,
     is_speeding: bool,
+    route_number: u32,
 }
 
 /// What the rider should see now, besides the map.
@@ -53,6 +54,7 @@ impl Navigator {
     pub fn set_route(&mut self, route: &Route) {
         self.tracker.follow(Some(route));
         self.plan = Some(Plan::new(route));
+        self.route_number += 1;
         self.voice.new_route();
     }
 
@@ -63,6 +65,7 @@ impl Navigator {
             return self.set_route(route);
         }
         self.plan = Some(Plan::new(route));
+        self.route_number += 1;
         match before.zip(self.next_turn(now_ms)) {
             Some(((from, turn), (to, same))) if turn == same => self.voice.renumber(from, to),
             _ => self.voice.new_route(),
@@ -72,6 +75,16 @@ impl Navigator {
     fn next_turn(&self, now_ms: u64) -> Option<(usize, Turn)> {
         let next = self.outlook(now_ms)?.next?;
         Some((next.index, next.maneuver.turn))
+    }
+
+    /// Changes with every route.
+    pub fn route_number(&self) -> u32 {
+        self.route_number
+    }
+
+    /// The manoeuvres that [`Outlook`] counts.
+    pub fn maneuvers(&self) -> &[Maneuver] {
+        self.plan.as_ref().map_or(&[], Plan::maneuvers)
     }
 
     pub fn clear_route(&mut self) {

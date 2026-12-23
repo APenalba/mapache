@@ -15,12 +15,12 @@ use crate::alert::{Alert, AlertKind};
 use crate::geo::{Fix, LatLon};
 use crate::http::{Request, Response};
 use crate::lang::Lang;
-use crate::link::{Event, ListKind, Session};
+use crate::link::{Event, ListKind, Quality, Session};
 use crate::map::{Atlas, Download, Ground, Pack, RegionState, Shelf};
 use crate::nav::{Navigator, Pose, RouteState, Utterance, roads_near};
 use crate::route::{Avoid, Place};
 use crate::service::shared::{self, Shared};
-use crate::trial::{Finding, Trial};
+use crate::trial::Trial;
 use crate::waze::Waze;
 
 use fuel::Fuel;
@@ -53,11 +53,7 @@ pub struct Options {
     pub appearance: Appearance,
     pub avoid: Avoid,
     pub waze: bool,
-    pub native_street: bool,
-    pub native_limit: bool,
-    /// The layout of the dash's own turn message, once the rider has seen it work.
-    pub native_turns: Option<u8>,
-    pub pictures_in_flight: usize,
+    pub quality: Quality,
 }
 
 impl Default for Options {
@@ -67,10 +63,7 @@ impl Default for Options {
             appearance: Appearance::Automatic,
             avoid: Avoid::default(),
             waze: true,
-            native_street: true,
-            native_limit: true,
-            native_turns: None,
-            pictures_in_flight: 2,
+            quality: Quality::default(),
         }
     }
 }
@@ -91,8 +84,6 @@ pub enum Effect {
     Remember(Place),
     /// A link was understood but led to no place.
     LinkFailed,
-    /// The guided test found better options.
-    Adopt(Options),
     Log(String),
 }
 
@@ -202,6 +193,9 @@ impl Engine {
             trip.ask_again();
         }
         self.options = options;
+        if let Some(session) = &mut self.session {
+            session.pace.set_quality(self.options.quality);
+        }
         // Some may have been switched off.
         self.alerts_from = None;
     }
@@ -221,7 +215,7 @@ impl Engine {
     // The dash
 
     pub fn dash_opened(&mut self, now_ms: u64) {
-        self.session = Some(Session::new(now_ms));
+        self.session = Some(Session::new(now_ms, self.options.quality));
         self.stats.opened(now_ms);
         self.log("dash: link opened");
     }
@@ -267,9 +261,11 @@ impl Engine {
     fn handle(&mut self, now_ms: u64, event: Event) {
         match event {
             Event::PictureShown { took_ms } => {
-                self.stats.picture_shown(now_ms, took_ms);
+                if self.stats.picture_shown(now_ms, took_ms) {
+                    self.log(format!("dash: a picture took {took_ms} ms"));
+                }
                 if let Some(trial) = &mut self.trial {
-                    trial.picture_shown(now_ms, took_ms);
+                    trial.picture_shown();
                 }
                 return;
             }
@@ -281,11 +277,17 @@ impl Engine {
         }
         match event {
             Event::Ready { .. } => self.stats.greeted(),
+            Event::Shown | Event::Hidden => {
+                if let Some(trial) = &mut self.trial {
+                    trial.view_changed(now_ms, event == Event::Shown);
+                }
+            }
+            // During the test they answer its questions.
             Event::ZoomIn | Event::ZoomOut => {
                 let closer = event == Event::ZoomIn;
-                match &mut self.trial {
-                    Some(trial) => trial.zoomed(now_ms, closer),
-                    None => self.view.zoom(if closer { 1 } else { -1 }),
+                match self.trial.as_mut().filter(|trial| !trial.is_over()) {
+                    Some(trial) => trial.answer(now_ms, closer),
+                    None => self.zoom(now_ms, if closer { 1 } else { -1 }),
                 }
             }
             Event::GoHome => {
@@ -301,9 +303,6 @@ impl Engine {
                 self.confirm(now_ms, self.lang.pick("Route stopped", "Ruta terminada"));
             }
             Event::ListOpened(list) => {
-                if let Some(trial) = &mut self.trial {
-                    trial.list_opened();
-                }
                 if list == ListKind::Fuel {
                     self.fuel.look_for(now_ms, self.lang);
                 }
@@ -343,9 +342,7 @@ impl Engine {
 
     /// What to draw next, when the dash has room for another picture.
     pub fn next_scene(&mut self, now_ms: u64) -> Option<Scene> {
-        let in_flight = self.trial_in_flight();
         let session = self.session.as_mut()?;
-        session.pace.window = in_flight.unwrap_or(self.options.pictures_in_flight);
         if !session.wants_picture(now_ms) {
             return None;
         }
@@ -355,7 +352,11 @@ impl Engine {
 
     /// What the dash would show, for the phone's own screen.
     pub fn preview_scene(&mut self, now_ms: u64) -> Scene {
-        self.scene(now_ms, 0)
+        let mut scene = self.scene(now_ms, 0);
+        let guidance = self.navigator.guidance(now_ms);
+        scene.hud.limit_kmh = guidance.limit_kmh;
+        scene.hud.street = guidance.road.map_or("", |road| road.name()).into();
+        scene
     }
 
     /// Wraps a picture that was drawn for [`Engine::next_scene`].
@@ -507,6 +508,7 @@ impl Engine {
         self.collect_alerts(now_ms);
         self.watch_ground(now_ms);
         self.run_trial(now_ms);
+        self.tell_dash(now_ms);
         if self.navigator.pose(now_ms).is_some() {
             if self.navigator.take_chime() {
                 self.effects.push_back(Effect::Chime);
@@ -727,8 +729,9 @@ impl Engine {
         self.log("trip: stopped");
     }
 
-    pub fn zoom(&mut self, steps: i8) {
-        self.view.zoom(steps.into());
+    fn zoom(&mut self, now_ms: u64, steps: i32) {
+        self.view.zoom(now_ms, steps);
+        self.log(format!("zoom: {}", self.view.steps()));
     }
 
     pub fn trip(&self) -> Option<&Trip> {
@@ -790,35 +793,25 @@ impl Engine {
         self.trial = None;
     }
 
-    fn trial_in_flight(&self) -> Option<usize> {
-        let trial = self.trial.as_ref().filter(|trial| !trial.is_over())?;
-        Some(trial.setup().in_flight)
-    }
-
     fn run_trial(&mut self, now_ms: u64) {
         let Some(trial) = &mut self.trial else {
             return;
         };
-        let before = trial.report().len();
-        let was_over = trial.is_over();
         trial.tick(now_ms);
-        let has_ended = trial.is_over() && !was_over;
-        let findings = trial.take_findings();
-        let lines: Vec<_> = trial.report()[before.min(self.stats.trial_lines)..].to_vec();
+        // Also those that ended with an answer or a change of view.
+        let lines = trial.report()[self.stats.trial_lines..].to_vec();
         self.stats.trial_lines = trial.report().len();
+        if lines.is_empty() {
+            return;
+        }
+        let has_ended = trial.is_over();
+        if trial.setup(now_ms).again
+            && let Some(session) = &mut self.session
+        {
+            session.set_up();
+        }
         for line in lines {
             self.log(format!("test: {line}"));
-        }
-        for finding in &findings {
-            match *finding {
-                Finding::NativeStreet(works) => self.options.native_street = works,
-                Finding::NativeLimit(works) => self.options.native_limit = works,
-                Finding::NativeTurns(layout) => self.options.native_turns = layout,
-                Finding::InFlight(count) => self.options.pictures_in_flight = count.into(),
-            }
-        }
-        if !findings.is_empty() {
-            self.effects.push_back(Effect::Adopt(self.options.clone()));
         }
         if has_ended {
             let text = self.lang.pick("The test is over", "La prueba ha terminado");

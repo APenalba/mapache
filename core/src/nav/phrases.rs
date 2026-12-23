@@ -92,6 +92,12 @@ pub fn describe_step(lang: Lang, step: &Step) -> String {
     )
 }
 
+/// "Gira a la derecha por la rue de Hollerich", to read on the dash.
+pub fn describe_maneuver(lang: Lang, maneuver: &Maneuver) -> String {
+    let road = towards(lang, maneuver.turn, maneuver.road.trim());
+    Utterance::new(action(lang, maneuver) + &road).text
+}
+
 /// "Radar de 50 a 400 m", to read on the phone.
 pub fn describe_alert(lang: Lang, alert: &Warning) -> String {
     let distance = short_distance(lang, alert.distance_m);
@@ -397,7 +403,7 @@ fn in_full(name: &str, in_spain: bool) -> String {
         ("Sq.", "Square"),
         ("Mnt", "Montée"),
     ];
-    const SPANISH_STARTS: [(&str, &str); 11] = [
+    const SPANISH_STARTS: [(&str, &str); 17] = [
         ("Av.", "Avenida"),
         ("Avda.", "Avenida"),
         ("Avda", "Avenida"),
@@ -409,6 +415,12 @@ fn in_full(name: &str, in_spain: bool) -> String {
         ("P.º", "Paseo"),
         ("Pº", "Paseo"),
         ("Cam.", "Camino"),
+        ("Urb.", "Urbanización"),
+        ("Rda.", "Ronda"),
+        ("Trav.", "Travesía"),
+        ("Pol.", "Polígono"),
+        ("Pg.", "Passeig"),
+        ("Gta.", "Glorieta"),
     ];
     const ENDS: [(&str, &str); 4] = [
         ("Str.", "Straße"),

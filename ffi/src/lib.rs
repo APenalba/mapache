@@ -40,13 +40,7 @@ pub struct Options {
     pub avoid_motorways: bool,
     pub avoid_ferries: bool,
     pub waze: bool,
-    /// Let the dash draw these by itself instead of drawing them in the picture.
-    pub native_street: bool,
-    pub native_limit: bool,
-    /// Which layout of its turn message the dash understood in the guided test.
-    pub native_turns: Option<u8>,
-    /// Pictures sent ahead of their acknowledgement: 1 to 3.
-    pub pictures_in_flight: u8,
+    pub quality: Quality,
 }
 
 #[derive(uniffi::Enum, Clone, Copy)]
@@ -55,6 +49,14 @@ pub enum Appearance {
     Automatic,
     Day,
     Night,
+}
+
+/// How the map moves when the link cannot give everything.
+#[derive(uniffi::Enum, Clone, Copy)]
+pub enum Quality {
+    Smooth,
+    Balanced,
+    Sharp,
 }
 
 #[derive(uniffi::Record)]
@@ -131,10 +133,6 @@ pub enum Effect {
     LinkFailed,
     Log {
         line: String,
-    },
-    /// The guided test found out what this dash can do: use these options from now on.
-    Adopt {
-        options: Options,
     },
 }
 
@@ -395,10 +393,6 @@ impl Mapache {
 
     pub fn stop(&self) {
         guarded(|| self.engine().stop());
-    }
-
-    pub fn zoom(&self, steps: i8) {
-        guarded(|| self.engine().zoom(steps));
     }
 
     pub fn status(&self, now_ms: u64) -> Status {

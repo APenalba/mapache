@@ -2,7 +2,7 @@
 //!
 //! The dash covers parts of the picture with its own buttons (left, y 68 to 148), street bar (from
 //! y 188 down) and speed sign (around x 442, y 166). Turns, alerts and the arrival keep clear of
-//! them. Street and limit are drawn exactly under its own, in case it does not show them.
+//! them.
 
 use tiny_skia::{PathBuilder, Transform};
 
@@ -26,6 +26,7 @@ pub struct Hud {
     pub alert: Option<AlertCard>,
     /// Arrival line, such as "12:43 · 18 km".
     pub arrival: String,
+    /// The dash writes these two by itself, so they are only drawn for the phone.
     pub limit_kmh: Option<u8>,
     pub street: String,
     /// Over the limit: shown as a red frame, seen without reading.

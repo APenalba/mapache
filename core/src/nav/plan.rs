@@ -46,6 +46,10 @@ impl Plan {
         }
     }
 
+    pub fn maneuvers(&self) -> &[Maneuver] {
+        &self.maneuvers
+    }
+
     pub fn outlook(&self, along_m: f64, speed_mps: f64) -> Outlook<'_> {
         let along_m = along_m.clamp(0.0, self.length_m);
         let index = self

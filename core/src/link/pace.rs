@@ -5,13 +5,46 @@
 
 use std::collections::VecDeque;
 
-const TARGET_INTERVAL_MS: f32 = 42.0;
-/// Below this, text stops being readable. Above it, a sharper picture is not worth the wait.
-const SIZE_RANGE: std::ops::RangeInclusive<f32> = 2000.0..=3600.0;
+/// Below this, text stops being readable.
+const SMALLEST: f32 = 3000.0;
+/// One answer that takes longer than this many intervals is a stall: the next ones will be as fast
+/// as before, so it must not cost sharpness.
+const STALL: f32 = 3.0;
+/// Pictures sent and not yet acknowledged that the link holds. With fewer it idles, with more the
+/// map runs late.
+pub const WINDOW: usize = 3;
 /// An acknowledgement this late is not coming.
 const LOST_AFTER_MS: u64 = 2000;
 /// A pause this long lets the Bluetooth link fall asleep.
 const QUIET_MS: u64 = 150;
+
+/// What the rider prefers when the link cannot give both.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Quality {
+    Smooth,
+    #[default]
+    Balanced,
+    Sharp,
+}
+
+impl Quality {
+    fn interval_ms(self) -> f32 {
+        match self {
+            Self::Smooth => 42.0,
+            Self::Balanced => 50.0,
+            Self::Sharp => 66.0,
+        }
+    }
+
+    /// A sharper picture than this is not worth its wait.
+    fn largest(self) -> f32 {
+        match self {
+            Self::Smooth => 3800.0,
+            Self::Balanced => 5000.0,
+            Self::Sharp => 6500.0,
+        }
+    }
+}
 
 struct InFlight {
     sequence: u16,
@@ -22,8 +55,7 @@ struct InFlight {
 }
 
 pub struct Pace {
-    /// Pictures sent and not yet acknowledged that the link may hold.
-    pub window: usize,
+    quality: Quality,
     in_flight: VecDeque<InFlight>,
     last_ack_ms: Option<u64>,
     interval_ms: f32,
@@ -31,20 +63,30 @@ pub struct Pace {
     pub lost: u32,
 }
 
-impl Default for Pace {
-    fn default() -> Self {
+impl Pace {
+    pub fn new(quality: Quality) -> Self {
         Self {
-            window: 2,
+            quality,
             in_flight: VecDeque::new(),
             last_ack_ms: None,
-            interval_ms: TARGET_INTERVAL_MS,
-            size: 2500.0,
+            interval_ms: quality.interval_ms(),
+            size: (SMALLEST + quality.largest()) / 2.0,
             lost: 0,
         }
     }
-}
 
-impl Pace {
+    pub fn set_quality(&mut self, quality: Quality) {
+        if self.quality != quality {
+            let lost = self.lost;
+            let in_flight = std::mem::take(&mut self.in_flight);
+            *self = Self {
+                in_flight,
+                lost,
+                ..Self::new(quality)
+            };
+        }
+    }
+
     pub fn has_room(&mut self, now_ms: u64) -> bool {
         while let Some(oldest) = self.in_flight.front()
             && now_ms.saturating_sub(oldest.sent_ms) > LOST_AFTER_MS
@@ -53,7 +95,7 @@ impl Pace {
             self.last_ack_ms = None;
             self.lost += 1;
         }
-        self.in_flight.len() < self.window
+        self.in_flight.len() < WINDOW
     }
 
     pub fn sent(&mut self, now_ms: u64, sequence: u16) {
@@ -80,10 +122,11 @@ impl Pace {
         {
             // Bursts bring several answers at once. Averaged over time they do no harm.
             let interval = now_ms.saturating_sub(last) as f32 / answered;
-            self.interval_ms += (interval.min(400.0) - self.interval_ms) * 0.06;
-            let error = (TARGET_INTERVAL_MS - self.interval_ms) / TARGET_INTERVAL_MS;
+            let wanted = self.quality.interval_ms();
+            self.interval_ms += (interval.min(wanted * STALL) - self.interval_ms) * 0.06;
+            let error = (wanted - self.interval_ms) / wanted;
             self.size = (self.size * (1.0 + 0.03 * error.clamp(-1.0, 1.0)))
-                .clamp(*SIZE_RANGE.start(), *SIZE_RANGE.end());
+                .clamp(SMALLEST, self.quality.largest());
         }
         Some(now_ms.saturating_sub(picture.sent_ms))
     }
@@ -105,7 +148,7 @@ mod tests {
     /// Runs a link where a picture takes `fixed_ms` plus `ms_per_kb` and returns the size and the
     /// interval where it settles. Answers are held back to the next multiple of `burst_ms`.
     fn settle(fixed_ms: f32, ms_per_kb: f32, burst_ms: u64) -> (usize, f32) {
-        let (mut pace, mut now, mut link_free) = (Pace::default(), 0u64, 0f32);
+        let (mut pace, mut now, mut link_free) = (Pace::new(Quality::Balanced), 0u64, 0f32);
         let mut answers: VecDeque<(u64, u16)> = VecDeque::new();
         let (mut sequence, mut last) = (0, 0);
         while sequence < 3000 {
@@ -133,26 +176,43 @@ mod tests {
     fn size_follows_the_link_and_ignores_bursts() {
         let (fast, _) = settle(15.0, 7.0, 1);
         let (slow, _) = settle(15.0, 25.0, 1);
-        assert_eq!(fast, 3600);
-        assert_eq!(slow, 2000);
-        let (steady, _) = settle(14.0, 10.0, 1);
-        let (bursts, _) = settle(14.0, 10.0, 60);
-        assert!((2500..3300).contains(&steady), "{steady}");
-        assert!(steady.abs_diff(bursts) < 500, "{steady} and {bursts}");
+        assert_eq!(fast, 5000);
+        assert_eq!(slow, 3000);
+        let (steady, _) = settle(14.0, 9.0, 1);
+        let (bursts, _) = settle(14.0, 9.0, 60);
+        assert!((3700..4500).contains(&steady), "{steady}");
+        assert!(steady.abs_diff(bursts) < 600, "{steady} and {bursts}");
+    }
+
+    #[test]
+    fn a_stall_costs_no_sharpness() {
+        let mut pace = Pace::new(Quality::Balanced);
+        let (mut now, mut smallest) = (0, usize::MAX);
+        for sequence in 1..2000u16 {
+            pace.sent(now, sequence);
+            now += if sequence % 100 == 0 { 900 } else { 46 };
+            pace.acknowledged(now, sequence);
+            if sequence > 500 {
+                smallest = smallest.min(pace.target_size());
+            }
+        }
+        assert!(smallest > 4400, "{smallest}");
     }
 
     #[test]
     fn lost_answers_do_not_stop_the_map() {
-        let mut pace = Pace::default();
-        pace.sent(0, 1);
-        pace.sent(10, 2);
+        let mut pace = Pace::new(Quality::Smooth);
+        for number in 1..=3 {
+            pace.sent(u64::from(number), number);
+        }
         assert!(!pace.has_room(1000));
-        assert_eq!(pace.acknowledged(1100, 2), Some(1090));
+        assert_eq!(pace.acknowledged(1100, 3), Some(1097));
         assert!(pace.is_idle());
         assert_eq!(pace.acknowledged(1110, 1), None);
-        pace.sent(1200, 3);
-        pace.sent(1210, 4);
-        assert!(pace.has_room(3201));
+        for number in 4..=6 {
+            pace.sent(1200 + u64::from(number), number);
+        }
+        assert!(pace.has_room(3205));
         assert_eq!(pace.lost, 1);
     }
 }

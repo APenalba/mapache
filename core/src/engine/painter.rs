@@ -28,13 +28,12 @@ impl Painter {
     /// The picture to send now, or `None` when the dash already shows it.
     pub fn next(&mut self, now_ms: u64, scene: &Scene) -> Option<&[u8]> {
         self.draw(now_ms, scene);
-        let is_test = scene.trial.is_some();
         if self.canvas.rgba() != self.last {
             self.last.clear();
             self.last.extend_from_slice(self.canvas.rgba());
             self.changed_ms = now_ms;
             self.is_sharp = false;
-        } else if !is_test {
+        } else {
             let is_still = now_ms >= self.changed_ms + SHARPEN_AFTER_MS;
             let is_due = now_ms >= self.sent_ms + REPEAT_EVERY_MS;
             if !is_still || (self.is_sharp && !is_due) {
