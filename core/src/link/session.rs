@@ -276,7 +276,7 @@ impl Session {
                     return;
                 };
                 self.send_data(to_dash::KEY, &[key]);
-                self.ready = true;
+                (self.ready, self.hidden) = (true, false);
                 self.set_up();
                 Event::Ready {
                     part_number: String::from_utf8_lossy(part_number)
