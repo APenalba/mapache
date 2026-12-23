@@ -8,6 +8,7 @@ use super::speeding::tolerance;
 use super::tracker::Course;
 use crate::alert::{Alert, AlertKind};
 use crate::geo::{World, bearing_difference};
+use crate::route::Route;
 
 /// An alert the rider is coming to.
 #[derive(Clone, Debug, PartialEq)]
@@ -66,7 +67,7 @@ const FORGET_MS: u64 = 60_000;
 /// Reports of the same thing by several drivers.
 const SAME_REPORT_M: f64 = 200.0;
 const SAME_CAMERA_M: f64 = 60.0;
-const LONGEST_SECTION_M: f64 = 30_000.0;
+pub const LONGEST_SECTION_M: f64 = 30_000.0;
 
 impl Warnings {
     /// Replaces all the alerts known. What was already said is remembered.
@@ -194,20 +195,7 @@ impl Warnings {
     }
 
     fn place(&mut self, course: &Course) {
-        self.on_line.clear();
-        for (index, alert) in self.alerts.iter().enumerate() {
-            let heading = alert.heading_deg.map(f64::from).filter(|h| h.is_finite());
-            // Without a heading, only the position tells it from one on a side street.
-            let aside = match (heading, is_fixed(alert.kind)) {
-                (Some(_), false) => 35.0,
-                (Some(_), true) => 30.0,
-                (None, _) => 18.0,
-            };
-            let passes = course.line.passes(alert.position, heading, aside);
-            self.on_line
-                .extend(passes.into_iter().map(|along| (along, index)));
-        }
-        self.on_line.sort_by(|a, b| a.0.total_cmp(&b.0));
+        self.on_line = on_line(&course.line, &self.alerts);
         self.line = Some(course.line.clone());
     }
 
@@ -337,6 +325,42 @@ impl Warnings {
             self.section = None;
         }
     }
+}
+
+/// The alerts a rider of the whole route passes, in order and each once, with their distance from
+/// its start.
+pub fn alerts_on_route<'a>(route: &Route, alerts: &'a [Alert]) -> Vec<(f64, &'a Alert)> {
+    let line = Line::from_route(route);
+    let placed = line.map_or(vec![], |line| on_line(&line, alerts));
+    let mut found: Vec<(f64, &Alert)> = Vec::with_capacity(placed.len());
+    for (along, index) in placed {
+        let alert = &alerts[index];
+        let is_known = |(_, known): &(f64, &Alert)| {
+            is_same(known.kind, known.position, alert.kind, alert.position)
+        };
+        if !found.iter().any(is_known) {
+            found.push((along, alert));
+        }
+    }
+    found
+}
+
+/// Alerts on a line that concern who rides it, as distances along it and indices, ordered.
+fn on_line(line: &Line, alerts: &[Alert]) -> Vec<(f64, usize)> {
+    let mut found = vec![];
+    for (index, alert) in alerts.iter().enumerate() {
+        let heading = alert.heading_deg.map(f64::from).filter(|h| h.is_finite());
+        // Without a heading, only the position tells it from one on a side street.
+        let aside = match (heading, is_fixed(alert.kind)) {
+            (Some(_), false) => 35.0,
+            (Some(_), true) => 30.0,
+            (None, _) => 18.0,
+        };
+        let passes = line.passes(alert.position, heading, aside);
+        found.extend(passes.into_iter().map(|along| (along, index)));
+    }
+    found.sort_by(|a, b| a.0.total_cmp(&b.0));
+    found
 }
 
 fn is_same(kind: AlertKind, position: World, other: AlertKind, there: World) -> bool {

@@ -18,14 +18,16 @@ mod warnings;
 
 pub use line::Line;
 pub use navigator::{Guidance, Navigator};
-pub use phrases::{Utterance, describe_alert, describe_maneuver, describe_step, short_distance};
+pub use phrases::{
+    Utterance, describe_alert, describe_maneuver, describe_step, name_alert, short_distance,
+};
 pub use plan::{Outlook, Plan, Step};
 pub use progress::RouteState;
 pub use roads::{MatchedRoad, RoadSegment, roads_near};
 pub use speeding::Speeding;
 pub use tracker::{Course, Pose, Tracker};
 pub use voice::Voice;
-pub use warnings::{Section, Warning, Warnings};
+pub use warnings::{LONGEST_SECTION_M, Section, Warning, Warnings, alerts_on_route};
 
 #[cfg(test)]
 mod simulator;

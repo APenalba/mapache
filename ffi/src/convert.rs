@@ -1,12 +1,13 @@
 //! Between the core's types and the plain ones Swift gets.
 
+use mapache_core::alert::{Alert, AlertKind};
 use mapache_core::engine::{self, Engine, SearchState, TripState};
-use mapache_core::geo::{Fix, LatLon};
+use mapache_core::geo::{Fix, LatLon, World};
 use mapache_core::http::Response;
 use mapache_core::link;
 use mapache_core::map::{Ground, RegionState};
 use mapache_core::nav::{self, RouteState};
-use mapache_core::route::{Avoid, Place};
+use mapache_core::route::{Avoid, Place, Route, Traffic};
 use mapache_core::waze;
 
 use crate::*;
@@ -217,6 +218,7 @@ pub fn status(engine: &Engine, now_ms: u64) -> Status {
                     .collect(),
             }
         }),
+        overview_revision: engine.overview_revision(),
         test: engine.trial().map(|trial| TestStep {
             number: trial.number() as u8,
             count: trial.count() as u8,
@@ -229,7 +231,69 @@ pub fn status(engine: &Engine, now_ms: u64) -> Status {
     }
 }
 
-fn choice(chosen: usize) -> impl Fn((usize, &Arc<mapache_core::route::Route>)) -> RouteChoice {
+pub fn overview(overview: &engine::Overview, lang: Lang) -> Overview {
+    let signs = overview.signs();
+    let lines = overview.lines().into_iter().zip(&overview.routes);
+    let route = |(index, (line, route)): (usize, (engine::RouteLine, &Arc<Route>))| RouteLine {
+        duration_s: route.duration_s,
+        chosen: index == overview.chosen,
+        points: coordinates(&line.points),
+        slow: line
+            .traffic
+            .iter()
+            .map(|(level, points)| SlowStretch {
+                is_jam: *level == Traffic::Jam,
+                points: coordinates(points),
+            })
+            .collect(),
+        label: line.apart.map(Into::into),
+    };
+    Overview {
+        routes: lines.enumerate().map(route).collect(),
+        sections: signs.sections.iter().map(|s| coordinates(s)).collect(),
+        alerts: signs.alerts.iter().map(|alert| sign(alert, lang)).collect(),
+    }
+}
+
+fn sign(alert: &Alert, lang: Lang) -> AlertSign {
+    AlertSign {
+        id: alert.id,
+        kind: match alert.kind {
+            AlertKind::SpeedCamera | AlertKind::MobileCamera | AlertKind::RedLightCamera => {
+                SignKind::Camera
+            }
+            AlertKind::SectionStart | AlertKind::SectionEnd => SignKind::AverageSpeed,
+            AlertKind::Police => SignKind::Police,
+            AlertKind::Accident => SignKind::Accident,
+            AlertKind::Jam => SignKind::Jam,
+            AlertKind::RoadClosed => SignKind::RoadClosed,
+            AlertKind::RoadWorks => SignKind::RoadWorks,
+            AlertKind::StoppedVehicle
+            | AlertKind::ObjectOnRoad
+            | AlertKind::BadSurface
+            | AlertKind::Weather
+            | AlertKind::Hazard => SignKind::Hazard,
+        },
+        name: nav::name_alert(lang, alert),
+        position: alert.position.into(),
+    }
+}
+
+impl From<World> for Coordinate {
+    fn from(position: World) -> Self {
+        let position = position.to_lat_lon();
+        Self {
+            latitude: position.lat,
+            longitude: position.lon,
+        }
+    }
+}
+
+fn coordinates(line: &[World]) -> Vec<Coordinate> {
+    line.iter().copied().map(Into::into).collect()
+}
+
+fn choice(chosen: usize) -> impl Fn((usize, &Arc<Route>)) -> RouteChoice {
     move |(index, route)| RouteChoice {
         summary: route.summary.clone(),
         length_m: route.length_m() as u32,
