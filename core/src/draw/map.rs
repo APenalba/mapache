@@ -16,12 +16,14 @@ use crate::route::{Route, Traffic};
 pub const RIDER: (f32, f32) = (256.0, 152.0);
 /// Detailed cells are too many beyond this scale.
 const OVERVIEW_FROM: f64 = 7.0;
+/// With a route to follow, small streets get thinner from the first scale and are gone at the
+/// second: at speed they are only noise, and their bytes make the rest sharper.
+const STREETS_FADE: (f64, f64) = (2.2, 2.8);
 
 pub struct Palette {
     ground: Colour,
     water: Colour,
     forest: Colour,
-    built_up: Colour,
     minor: Colour,
     middle: Colour,
     major: Colour,
@@ -36,17 +38,19 @@ pub struct Palette {
     outline: Colour,
 }
 
-/// Y, Cb and Cr of every colour are multiples of 4, which the encoder keeps exact at any strength.
+// Y, Cb and Cr of every colour are multiples of 4, which the encoder keeps exact at any strength.
+// Roads have no hue of their own: it would cost bytes, and only the route and the alerts need one.
+
+/// The more important a road, the lighter.
 pub const NIGHT: Palette = Palette {
     ground: Colour(0x0E151B),
     water: Colour(0x132740),
     forest: Colour(0x121B18),
-    built_up: Colour(0x161D23),
-    minor: Colour(0x2E3442),
-    middle: Colour(0x45535E),
-    major: Colour(0x606F7A),
-    motorway: Colour(0x7D8B97),
-    tunnel: Colour(0x2E3442),
+    minor: Colour(0x2E353B),
+    middle: Colour(0x565D63),
+    major: Colour(0x82898F),
+    motorway: Colour(0x9EA5AB),
+    tunnel: Colour(0x2E353B),
     route: Colour(0x3EF0B4),
     slow: Colour(0xFBA118),
     jam: Colour(0xE73A2D),
@@ -55,16 +59,16 @@ pub const NIGHT: Palette = Palette {
     outline: Colour(0x000000),
 };
 
+/// The more important a road, the darker. Pale roads on a grey ground vanish in sunlight.
 pub const DAY: Palette = Palette {
-    ground: Colour(0xCED7D4),
-    water: Colour(0x9CC0DB),
-    forest: Colour(0xBDD0BA),
-    built_up: Colour(0xC6CFCC),
-    minor: Colour(0xF7F8F7),
-    middle: Colour(0xFFFFFF),
-    major: Colour(0xFBE69D),
-    motorway: Colour(0xFEC668),
-    tunnel: Colour(0xDCDCDC),
+    ground: Colour(0xFFFFFF),
+    water: Colour(0x99CBF2),
+    forest: Colour(0xCBE8C7),
+    minor: Colour(0xD0D0D0),
+    middle: Colour(0xA8A8A8),
+    major: Colour(0x8C8C8C),
+    motorway: Colour(0x747474),
+    tunnel: Colour(0xE0E0E0),
     // Not green: to some eyes that is too close to a jam.
     route: Colour(0x1562D8),
     slow: Colour(0xF18703),
@@ -224,7 +228,6 @@ fn areas(
     project: &impl Fn(World) -> (f32, f32),
 ) {
     for (kind, colour) in [
-        (AreaKind::BuiltUp, palette.built_up),
         (AreaKind::Forest, palette.forest),
         (AreaKind::Water, palette.water),
     ] {
@@ -262,7 +265,13 @@ fn roads(
     palette: &Palette,
     project: &impl Fn(World) -> (f32, f32),
 ) {
-    let zoom = zoom_factor(view.camera.metres_per_pixel);
+    let metres_per_pixel = view.camera.metres_per_pixel;
+    let zoom = zoom_factor(metres_per_pixel);
+    let (whole, gone) = STREETS_FADE;
+    let streets = match &view.route {
+        Some(_) => ((gone - metres_per_pixel) / (gone - whole)).clamp(0.0, 1.0) as f32,
+        None => 1.0,
+    };
     // Roads of the same look go into one path, least important first and tunnels below them all.
     let mut looks: BTreeMap<(bool, RoadClass, bool), Lines> = BTreeMap::new();
     for cell in &view.cells {
@@ -273,12 +282,18 @@ fn roads(
         }
     }
     for ((is_open, class, is_main), lines) in looks {
-        if let Some((colour, width)) = road_style(class, palette)
+        let share = if class == RoadClass::Minor {
+            streets
+        } else {
+            1.0
+        };
+        if share > 0.0
+            && let Some((colour, width)) = road_style(class, palette)
             && let Some(path) = lines.finish()
         {
             let colour = if is_open { colour } else { palette.tunnel };
             let width = if is_main { width } else { width * 0.7 };
-            canvas.stroke(&path, colour, width * zoom, Transform::identity());
+            canvas.stroke(&path, colour, width * share * zoom, Transform::identity());
         }
     }
 }
@@ -295,7 +310,7 @@ fn draw_route(
     palette: &Palette,
     project: &impl Fn(World) -> (f32, f32),
 ) {
-    let zoom = zoom_factor(view.camera.metres_per_pixel).max(0.8);
+    let zoom = zoom_factor(view.camera.metres_per_pixel).max(1.0);
     let width = 10.0 * zoom;
     // Far enough for the picture's corners even if the route winds a little.
     let ahead_m = passed_m + (700.0 * view.camera.metres_per_pixel) as f32;
