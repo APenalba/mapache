@@ -184,7 +184,7 @@ final class Voice: NSObject, @unchecked Sendable {
                 self.finish(rendering, unlessMoreIn: 1)
             }
         }
-        finish(rendering, unlessMoreIn: 2)
+        finish(rendering, unlessMoreIn: 3)
     }
 
     private func finish(_ rendering: Rendering, unlessMoreIn seconds: TimeInterval) {
