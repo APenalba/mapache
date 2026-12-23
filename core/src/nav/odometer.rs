@@ -9,14 +9,16 @@ const TREND: f64 = 0.7;
 /// Without any reading for this long, the bike is taken as stopped.
 const SILENCE_MS: u64 = 120_000;
 const MAX_READINGS: usize = 2000;
+/// How long a reading of the bike waits for a fix of the same moment.
+const BIKE_KEPT_MS: u64 = 5000;
 const STANDING_MPS: f64 = 0.6;
 
 #[derive(Default)]
 pub struct Odometer {
     /// Time and speed, ordered by time.
     readings: VecDeque<(u64, f64)>,
-    /// The last two speeds as the bike gave them.
-    bike: [(u64, f64); 2],
+    /// The last speeds as the bike gave them.
+    bike: VecDeque<(u64, f64)>,
     /// The last one of the GPS, until it is compared.
     gps: Option<(u64, f64)>,
     /// True speed divided by what the bike says, and from how many comparisons. Nobody has seen the
@@ -32,7 +34,10 @@ impl Odometer {
     }
 
     pub fn bike_speed(&mut self, now_ms: u64, mps: f64) {
-        self.bike = [self.bike[1], (now_ms, mps)];
+        self.bike.push_back((now_ms, mps));
+        while (self.bike.front()).is_some_and(|&(time, _)| time + BIKE_KEPT_MS < now_ms) {
+            self.bike.pop_front();
+        }
         self.compare();
         if let Some((scale, _)) = self.bike_scale {
             self.insert(now_ms, mps * scale);
@@ -45,14 +50,19 @@ impl Odometer {
         let Some((time_ms, gps)) = self.gps else {
             return;
         };
-        let [(before, slow), (after, fast)] = self.bike;
-        if !(before..=after).contains(&time_ms) || after - before > 2500 || after == before {
+        let index = self.bike.partition_point(|&(time, _)| time <= time_ms);
+        let before = index.checked_sub(1).and_then(|i| self.bike.get(i));
+        let (Some(&(before, slow)), Some(&(after, fast))) = (before, self.bike.get(index)) else {
+            return;
+        };
+        self.gps = None;
+        if after - before > 2500 {
             return;
         }
-        self.gps = None;
         let share = (time_ms - before) as f64 / (after - before) as f64;
         let bike = slow + (fast - slow) * share;
-        let is_steady = (fast - slow).abs() < 0.03 * bike;
+        let seconds = (after - before) as f64 / 1000.0;
+        let is_steady = (fast - slow).abs() < 0.03 * bike * seconds.min(1.0);
         let ratio = gps / bike;
         // From kilometres taken for miles to miles taken for kilometres.
         if gps > 6.0 && is_steady && (0.5..1.8).contains(&ratio) {
