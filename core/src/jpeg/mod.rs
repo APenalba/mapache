@@ -145,7 +145,7 @@ impl Encoder {
                     .clone()
                     .filter(|i| members.contains(&(i % BLOCKS_PER_MCU))),
                 table[0],
-                0.15 * lambda,
+                0.4 * lambda,
                 costs,
                 &mut self.dc_levels,
                 &mut self.dc_trail,
@@ -178,7 +178,7 @@ impl Encoder {
                 0 => ((block.activity + 2000.0) / 40000.0).sqrt(),
                 _ => 1.0,
             };
-            let lambda = lambda * masking;
+            let lambda = lambda * masking * neglect(i / BLOCKS_PER_MCU);
             quantise::ac(
                 &block.coefs,
                 &table,
@@ -249,6 +249,17 @@ impl Encoder {
         }
         bits.finish();
         out.extend([0xFF, 0xD9]);
+    }
+}
+
+/// How little errors matter in a block of 16x16 pixels: bytes go where the rider looks, to the
+/// cards on top and the road ahead.
+fn neglect(mcu: usize) -> f32 {
+    let (x, y) = (mcu % MCUS_PER_ROW, mcu / MCUS_PER_ROW);
+    if y < 4 || (y < 11 && (10..22).contains(&x)) {
+        0.6
+    } else {
+        1.0
     }
 }
 

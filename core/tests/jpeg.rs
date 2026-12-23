@@ -81,7 +81,7 @@ fn any_picture_decodes_at_any_strength() {
 fn flat_colours_on_the_grid_are_exact() {
     let mut encoder = Encoder::default();
     let mut jpeg = Vec::new();
-    for level in [0, 20, 128, 240] {
+    for level in [0, 20, 128, 240, 255] {
         let mut planes = Planes::default();
         planes.y.fill(level);
         for strength in STRENGTHS {
