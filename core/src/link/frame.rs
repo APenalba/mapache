@@ -61,13 +61,28 @@ pub fn encode(command: u8, is_data: bool, payload: &[&[u8]]) -> Vec<u8> {
 }
 
 /// Puts frames together from bytes that arrive cut anywhere.
-#[derive(Default)]
 pub struct Decoder {
     buffer: Vec<u8>,
+    longest: usize,
     pub damaged: u32,
 }
 
+impl Default for Decoder {
+    /// For what the dash sends.
+    fn default() -> Self {
+        Self::new(MAX_INBOUND)
+    }
+}
+
 impl Decoder {
+    pub fn new(longest: usize) -> Self {
+        Self {
+            buffer: vec![],
+            longest,
+            damaged: 0,
+        }
+    }
+
     pub fn push(&mut self, bytes: &[u8]) {
         self.buffer.extend_from_slice(bytes);
     }
@@ -79,7 +94,7 @@ impl Decoder {
             let length = u32::from_le_bytes([header[7], header[8], header[9], header[10]]) as usize;
             let expected = u32::from_le_bytes([header[12], header[13], header[14], header[15]]);
             let command = header[6];
-            if length <= MAX_INBOUND {
+            if length <= self.longest {
                 let payload = self.buffer.get(HEADER..HEADER + length)?;
                 if crc(&[&self.buffer[..12], payload]) == expected {
                     let payload = payload.to_vec();
