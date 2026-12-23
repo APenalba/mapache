@@ -42,7 +42,7 @@ struct MapScreen: View {
             panel
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.regularMaterial, in: .rect(cornerRadius: 28, style: .continuous))
+                .background(.overMap, in: .rect(cornerRadius: 28, style: .continuous))
                 .padding(.horizontal, 12)
         }
         .sensoryFeedback(trigger: picked?.latitude) { _, held in held == nil ? nil : .impact }
@@ -160,6 +160,13 @@ private struct PickedPlace: View {
     }
 }
 
+extension ShapeStyle where Self == AnyShapeStyle {
+    /// Without a shadow the buttons get lost on the light map of the day.
+    fileprivate static var overMap: Self {
+        AnyShapeStyle(Material.thick.shadow(.drop(color: .black.opacity(0.3), radius: 4, y: 1)))
+    }
+}
+
 /// Big enough for gloves.
 private struct RoundButton: View {
     let title: LocalizedStringKey
@@ -175,7 +182,7 @@ private struct RoundButton: View {
             Image(systemName: symbol)
                 .font(.title2.weight(.semibold))
                 .frame(width: 56, height: 56)
-                .background(.regularMaterial, in: .circle)
+                .background(.overMap, in: .circle)
                 .contentShape(.circle)
         }
         .foregroundStyle(.primary)
