@@ -23,6 +23,7 @@ These are the pictures themselves, byte for byte as the dash gets them. On the p
 - Spoken directions in Spanish or English over your music, which goes down while it talks.
 - Fixed cameras, average-speed sections and the alerts of Waze, only those on your side of the road.
 - Speed limits, day and night colours, zoom from the handlebar, favourites and petrol stations from the menus of the bike.
+- A map on the phone for before you leave: the route and its alternatives, slow traffic, cameras and alerts.
 - "Take me home with Mapache": Siri, shortcuts, and links shared from Google Maps, Apple Maps or Waze.
 - The street, the speed limit and the next turns also go to the dash as text, so that it can draw them by itself.
 - In a tunnel it goes on with the speed the bike reports.
