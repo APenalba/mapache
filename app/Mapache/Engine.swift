@@ -112,7 +112,7 @@ final class Engine {
 
     /// The picture on the dash. Drawing it may take a few milliseconds, so not on the main thread.
     nonisolated func preview() async -> UIImage? {
-        guard let jpeg = await core.preview(nowMs: Clock.nowMs) else { return nil }
+        guard let jpeg = core.preview(nowMs: Clock.nowMs) else { return nil }
         return UIImage(data: jpeg)?.preparingForDisplay()
     }
 
@@ -193,7 +193,7 @@ final class Engine {
 
     /// Looks at every file, so not on the main thread.
     nonisolated func regions() async -> [Region] {
-        await core.regions()
+        core.regions()
     }
 
     var isDownloadStuck: Bool { core.isDownloadStuck(nowMs: Clock.nowMs) }
