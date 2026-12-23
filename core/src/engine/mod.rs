@@ -476,8 +476,11 @@ impl Engine {
         if guidance.route == Some(RouteState::Arrived) {
             return;
         }
-        let is_on_route = guidance.route == Some(RouteState::OnRoute);
-        let outlook = guidance.outlook.filter(|_| is_on_route);
+        let keeps_route = matches!(
+            guidance.route,
+            Some(RouteState::Joining | RouteState::OnRoute)
+        );
+        let outlook = guidance.outlook.filter(|_| keeps_route);
         let remaining_m = outlook.map(|outlook| outlook.remaining_m as f32);
         let news = trip.answered(now_ms, &fix, remaining_m, response);
         if let Some(route) = &news.route {

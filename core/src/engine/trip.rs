@@ -10,6 +10,8 @@ use crate::service::{self, Provider, Turns, departure_bearing};
 /// Between two requests after leaving the route. A rider who ignores it should not flood anyone.
 const RETRY_MS: u64 = 8_000;
 const TRAFFIC_EVERY_MS: u64 = 5 * 60_000;
+/// After neither of the two could help.
+const PAUSE_MS: u64 = 60_000;
 /// Time saved that is worth another road than the rider was told.
 const WORTH_CHANGING_S: u32 = 180;
 /// Long enough to read the arrival on the dash.
@@ -73,6 +75,8 @@ impl Trip {
 
     pub fn ask_again(&mut self) {
         self.is_wanted = true;
+        self.is_riders_choice = false;
+        self.no_way = None;
         self.asked_ms = None;
     }
 
@@ -124,7 +128,7 @@ impl Trip {
             return None;
         }
         let is_refresh = !self.is_wanted && !is_lost && self.route().is_some();
-        let provider = match self.no_way.take() {
+        let provider = match self.no_way {
             Some(Provider::Google) => Provider::OpenStreetMap,
             _ => self.turns.next(now_ms)?,
         };
@@ -166,6 +170,7 @@ impl Trip {
         let Some(provider) = self.provider else {
             return news;
         };
+        let was_no_way = self.no_way.take().is_some();
         let routes = match provider.routes(response) {
             Ok(routes) if routes.is_empty() => {
                 let asks_other = provider == Provider::Google && !self.is_refresh;
@@ -181,8 +186,13 @@ impl Trip {
             Ok(routes) => routes,
             Err(failure) => {
                 self.turns.failed(provider, &failure, now_ms);
-                // The other provider takes over at once.
-                self.is_wanted |= !self.is_refresh && self.turns.next(now_ms).is_some();
+                if was_no_way {
+                    // Google would only say again that it knows none.
+                    self.asked_ms = Some(now_ms + PAUSE_MS);
+                } else {
+                    // The other provider takes over at once.
+                    self.is_wanted |= !self.is_refresh && self.turns.next(now_ms).is_some();
+                }
                 self.fail_without_route();
                 news.log = format!("trip: {provider:?} failed, {failure:?}");
                 return news;
@@ -285,6 +295,7 @@ fn overlap(route: &Route, from_m: f32, other: &Route) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::geo::LatLon;
 
     #[test]
     fn a_ride_keeps_its_route_when_the_traffic_fails_or_offers_a_quicker_one() {
@@ -335,5 +346,48 @@ mod tests {
         assert!(ask(&mut trip, now_ms, on_route));
         let news = trip.answered(now_ms, &fix, remaining_m, &sample);
         assert!(news.is_same && news.saved_minutes.is_none());
+    }
+
+    #[test]
+    fn a_place_without_a_way_is_asked_for_rarely() {
+        let position = LatLon {
+            lat: 49.6,
+            lon: 6.13,
+        };
+        let fix = Fix {
+            time_ms: 0,
+            position,
+            accuracy_m: 5.0,
+            speed_mps: None,
+            course_deg: None,
+        };
+        let place = Place {
+            name: String::new(),
+            detail: String::new(),
+            position,
+        };
+        let no_way = Response {
+            status: 200,
+            body: b")]}'\n[[null,[],null,1]]".to_vec(),
+            ..Response::default()
+        };
+        let mut trip = Trip::new(0, place);
+        let mut asked = 0;
+        for now_ms in (0..5 * 60_000).step_by(500) {
+            let request = trip.poll(now_ms, &fix, None, Avoid::default(), Lang::Es);
+            if let Some(request) = request {
+                asked += 1;
+                let is_google = request.url.contains("google");
+                let silence = Response::default();
+                trip.answered(
+                    now_ms,
+                    &fix,
+                    None,
+                    if is_google { &no_way } else { &silence },
+                );
+            }
+        }
+        assert_eq!(trip.state, TripState::Failed);
+        assert!((4..=10).contains(&asked), "{asked}");
     }
 }
