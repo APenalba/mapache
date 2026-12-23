@@ -25,7 +25,7 @@ The bike shows whatever JPEG arrives, 480×240, over a Bluetooth accessory sessi
 
 A picture takes a fixed time plus a time per byte, and both change while riding. `link::pace` measures the rate the dash really achieves and moves the size of the next picture between 2 and 3.6 KB to reach 24 a second.
 
-To fit there, the picture is designed for the encoder: few flat colours that survive quantisation exactly, panels aligned to its blocks, no detail that cannot be read while moving. `jpeg` then weighs every coefficient against its cost in bits. When the bike stops, one sharp picture replaces the last one.
+To fit there, the picture is designed for the encoder: few flat colours that survive quantisation exactly, panels aligned to its blocks, no detail that cannot be read while moving. `jpeg` then weighs every coefficient against its cost in bits. The road ahead and the cards on top get more of them than the edges. When the bike stops, one sharp picture replaces the last one.
 
 ## The position
 
