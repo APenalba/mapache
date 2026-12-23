@@ -52,6 +52,7 @@ jobs:
           name: core
           path: app/Generated
       - run: scripts/build-ipa.sh
+        timeout-minutes: 15
       - uses: actions/upload-artifact@v7
         with:
           name: Trazada.ipa
