@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use super::plan::Step;
 use super::warnings::{Warning, is_speed_camera};
-use crate::alert::AlertKind;
+use crate::alert::{Alert, AlertKind};
 use crate::lang::Lang;
 use crate::route::{Maneuver, Turn};
 
@@ -101,12 +101,18 @@ pub fn describe_maneuver(lang: Lang, maneuver: &Maneuver) -> String {
 /// "Radar de 50 a 400 m", to read on the phone.
 pub fn describe_alert(lang: Lang, alert: &Warning) -> String {
     let distance = short_distance(lang, alert.distance_m);
-    let what = alert_with_limit(lang, alert);
+    let what = with_limit(lang, alert.kind, alert.limit_kmh);
     Utterance::new(lang.pick(
         format!("{what} in {distance}"),
         format!("{what} a {distance}"),
     ))
     .text
+}
+
+/// "Radar de 50", for its sign on the phone's map.
+pub fn name_alert(lang: Lang, alert: &Alert) -> String {
+    let limit = alert.limit_kmh.filter(|&limit| limit > 0);
+    Utterance::new(with_limit(lang, alert.kind, limit)).text
 }
 
 fn spoken_distance(lang: Lang, metres: f64) -> String {
@@ -174,16 +180,16 @@ pub(super) fn arrived(lang: Lang) -> Utterance {
 
 pub(super) fn alert(lang: Lang, alert: &Warning) -> Utterance {
     let distance = spoken_distance(lang, alert.distance_m);
-    let what = alert_with_limit(lang, alert);
+    let what = with_limit(lang, alert.kind, alert.limit_kmh);
     Utterance::new(lang.pick(
         format!("{what} in {distance}"),
         format!("{what} a {distance}"),
     ))
 }
 
-fn alert_with_limit(lang: Lang, alert: &Warning) -> String {
-    let what = alert_name(lang, alert.kind);
-    match alert.limit_kmh.filter(|_| is_speed_camera(alert.kind)) {
+fn with_limit(lang: Lang, kind: AlertKind, limit_kmh: Option<u8>) -> String {
+    let what = alert_name(lang, kind);
+    match limit_kmh.filter(|_| is_speed_camera(kind)) {
         Some(limit) => lang.pick(format!("{limit} {what}"), format!("{what} de {limit}")),
         None => what.into(),
     }

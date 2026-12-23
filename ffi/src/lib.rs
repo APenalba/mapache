@@ -194,6 +194,8 @@ pub struct Status {
     pub pictures_per_second: f32,
     pub picture_bytes: u32,
     pub test: Option<TestStep>,
+    /// When it changes, [`Mapache::overview`] has news.
+    pub overview_revision: u64,
 }
 
 #[derive(uniffi::Enum, Default)]
@@ -254,6 +256,60 @@ pub struct RouteChoice {
     pub length_m: u32,
     pub duration_s: u32,
     pub chosen: bool,
+}
+
+/// What the map on the phone's screen shows, besides the ground and the rider.
+#[derive(uniffi::Record, Default)]
+pub struct Overview {
+    /// In the order of [`Trip::routes`].
+    pub routes: Vec<RouteLine>,
+    /// Stretches of the chosen route where the average speed is measured.
+    pub sections: Vec<Vec<Coordinate>>,
+    /// Those of the chosen route, or around the rider without one.
+    pub alerts: Vec<AlertSign>,
+}
+
+#[derive(uniffi::Record)]
+pub struct Coordinate {
+    pub latitude: f64,
+    pub longitude: f64,
+}
+
+#[derive(uniffi::Record)]
+pub struct RouteLine {
+    pub duration_s: u32,
+    pub chosen: bool,
+    pub points: Vec<Coordinate>,
+    pub slow: Vec<SlowStretch>,
+    /// Where to write its time: far from the other routes.
+    pub label: Option<Coordinate>,
+}
+
+#[derive(uniffi::Record)]
+pub struct SlowStretch {
+    pub is_jam: bool,
+    pub points: Vec<Coordinate>,
+}
+
+#[derive(uniffi::Record)]
+pub struct AlertSign {
+    pub id: u64,
+    pub kind: SignKind,
+    /// "Radar de 50".
+    pub name: String,
+    pub position: Coordinate,
+}
+
+#[derive(uniffi::Enum)]
+pub enum SignKind {
+    Camera,
+    AverageSpeed,
+    Police,
+    Accident,
+    Jam,
+    RoadClosed,
+    RoadWorks,
+    Hazard,
 }
 
 /// The guided test of the dash.
@@ -397,6 +453,16 @@ impl Mapache {
 
     pub fn status(&self, now_ms: u64) -> Status {
         guarded(|| convert::status(&self.engine(), now_ms))
+    }
+
+    /// Thousands of points: ask only when [`Status::overview_revision`] changes.
+    pub fn overview(&self) -> Overview {
+        guarded(|| {
+            let mut engine = self.engine();
+            let (overview, lang) = (engine.overview(), engine.lang());
+            drop(engine);
+            convert::overview(&overview, lang)
+        })
     }
 
     /// The picture on the dash, as a JPEG. Without a dash it is drawn for the phone.

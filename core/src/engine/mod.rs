@@ -2,6 +2,7 @@
 //! ask and say comes out.
 
 mod fuel;
+mod overview;
 mod painter;
 mod screen;
 mod search;
@@ -24,6 +25,7 @@ use crate::trial::Trial;
 use crate::waze::Waze;
 
 use fuel::Fuel;
+pub use overview::{Overview, RouteLine, Signs};
 pub use painter::Painter;
 pub use screen::Scene;
 use search::Search;
@@ -133,6 +135,8 @@ pub struct Engine {
     alerts: Vec<Alert>,
     /// Where and with which cameras and reports `alerts` was put together.
     alerts_from: Option<(LatLon, [u64; 2], bool)>,
+    /// Counts how often that happened, which is also whenever the routes change.
+    overview_revision: u64,
     trip: Option<Trip>,
     trip_number: u32,
     search: Search,
@@ -172,6 +176,7 @@ impl Engine {
             waze_account: saved.map(Into::into),
             alerts: vec![],
             alerts_from: None,
+            overview_revision: 0,
             trip: None,
             trip_number: 0,
             search: Search::default(),
@@ -459,7 +464,13 @@ impl Engine {
                 }
             }
             Purpose::Link { hops } => self.link_answered(now_ms, hops, response),
-            Purpose::Map(download) => self.atlas.answered(now_ms, download, response),
+            Purpose::Map(download) => {
+                self.atlas.answered(now_ms, download, response);
+                if matches!(download, Download::Block(_)) {
+                    // It may have cameras of the route.
+                    self.alerts_from = None;
+                }
+            }
             Purpose::Waze => {
                 self.waze.on_response(now_ms, response);
                 let account = self.waze.saved_account();
@@ -495,6 +506,7 @@ impl Engine {
             } else {
                 self.navigator.set_route(route);
             }
+            self.alerts_from = None;
         }
         self.log(news.log);
         if let Some(minutes) = news.saved_minutes {
@@ -603,6 +615,7 @@ impl Engine {
             return;
         }
         self.alerts_from = Some((fix.position, revision, has_route));
+        self.overview_revision += 1;
         if let Some(route) = route {
             let outlook = self.navigator.guidance(now_ms).outlook;
             let length_m = route.length_m();
@@ -724,6 +737,7 @@ impl Engine {
     pub fn choose_route(&mut self, index: usize) {
         if let Some(route) = self.trip.as_mut().and_then(|trip| trip.choose(index)) {
             self.navigator.set_route(&route);
+            self.alerts_from = None;
         }
     }
 
@@ -741,6 +755,28 @@ impl Engine {
 
     pub fn trip(&self) -> Option<&Trip> {
         self.trip.as_ref()
+    }
+
+    /// Another number means that [`Engine::overview`] would be different.
+    pub fn overview_revision(&self) -> u64 {
+        self.overview_revision
+    }
+
+    pub fn overview(&mut self) -> Overview {
+        let trip = self.trip.as_ref().filter(|trip| trip.route().is_some());
+        let Some(trip) = trip else {
+            return Overview {
+                alerts: self.alerts.clone(),
+                ..Overview::default()
+            };
+        };
+        let reports = self.waze.alerts().iter().filter(|_| self.options.waze);
+        let cameras = self.atlas.cameras_on_route().into_iter();
+        Overview {
+            routes: trip.routes.clone(),
+            chosen: trip.chosen,
+            alerts: cameras.chain(reports).cloned().collect(),
+        }
     }
 
     pub fn navigator(&self) -> &Navigator {

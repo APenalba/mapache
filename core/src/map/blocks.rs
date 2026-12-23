@@ -41,6 +41,8 @@ pub struct Blocks {
     near: HashMap<BlockId, Option<Pack>>,
     /// Those the route goes through later on, in order.
     ahead: Vec<BlockId>,
+    /// The cameras of those, once somebody wanted to see the whole route.
+    ahead_cameras: HashMap<BlockId, Vec<Alert>>,
     turns: HashMap<BlockId, Turn>,
     /// Those the rider asked for, and what there is to ask for.
     chosen: Vec<BlockId>,
@@ -122,6 +124,27 @@ impl Blocks {
     /// Those between two blocks are in both.
     pub fn cameras(&self) -> impl Iterator<Item = &Alert> {
         self.near.values().flatten().flat_map(Pack::cameras)
+    }
+
+    /// Those of the blocks the route goes through later on, as far as they are on the shelf.
+    pub fn cameras_ahead(&self) -> impl Iterator<Item = &Alert> {
+        self.ahead_cameras.values().flatten()
+    }
+
+    /// Reads each block only once: they are half a megabyte.
+    pub fn read_ahead(&mut self) {
+        let Some(shelf) = &self.shelf else {
+            return;
+        };
+        self.ahead_cameras.retain(|id, _| self.ahead.contains(id));
+        for id in &self.ahead {
+            if !self.near.contains_key(id)
+                && !self.ahead_cameras.contains_key(id)
+                && let Some(pack) = shelf.read(&id.file_name()).and_then(Pack::open)
+            {
+                self.ahead_cameras.insert(*id, pack.cameras().to_vec());
+            }
+        }
     }
 
     /// The next block to fetch, one at a time. `is_needed` is false for what something else has:

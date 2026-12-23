@@ -133,15 +133,25 @@ impl Atlas {
             .retain(|cell, _| BlockId::at(cell.origin()) != id);
     }
 
-    /// Fixed cameras, wherever they are.
+    /// Fixed cameras of the map that is open.
     pub fn cameras(&self) -> Vec<&Alert> {
+        self.with_pack(self.blocks.cameras())
+    }
+
+    /// Also those farther along the route, which are read from the shelf.
+    pub fn cameras_on_route(&mut self) -> Vec<&Alert> {
+        self.blocks.read_ahead();
+        self.with_pack(self.blocks.cameras().chain(self.blocks.cameras_ahead()))
+    }
+
+    fn with_pack<'a>(&'a self, of_blocks: impl Iterator<Item = &'a Alert>) -> Vec<&'a Alert> {
         let pack = self.pack.as_ref();
         // Those on the ground of the pack are there too, perhaps with another id.
         let is_new = |camera: &&Alert| {
             let cell = CellId::at(Level::Overview, camera.position);
             pack.is_none_or(|pack| !pack.covers(cell))
         };
-        let mut cameras: Vec<&Alert> = self.blocks.cameras().filter(is_new).collect();
+        let mut cameras: Vec<&Alert> = of_blocks.filter(is_new).collect();
         cameras.extend(pack.map_or(&[][..], Pack::cameras));
         cameras.sort_unstable_by_key(|camera| camera.id);
         cameras.dedup_by_key(|camera| camera.id);

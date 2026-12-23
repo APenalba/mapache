@@ -111,6 +111,14 @@ pub fn clip_ring(ring: &[Point], rect: &Rect) -> Vec<Point> {
 /// Drops the points of a line that lie within `tolerance` of what remains (Douglas-Peucker).
 /// Both ends stay, and so does every point `fixed` names.
 pub fn simplify(line: &[Point], tolerance: f64, fixed: impl Fn(usize) -> bool) -> Vec<Point> {
+    let kept = outline(line, tolerance, fixed).into_iter();
+    let mut kept: Vec<Point> = kept.map(|i| line[i]).collect();
+    kept.dedup();
+    kept
+}
+
+/// Which points [`simplify`] keeps.
+pub fn outline(line: &[Point], tolerance: f64, fixed: impl Fn(usize) -> bool) -> Vec<usize> {
     let Some(end) = line.len().checked_sub(1) else {
         return Vec::new();
     };
@@ -128,9 +136,7 @@ pub fn simplify(line: &[Point], tolerance: f64, fixed: impl Fn(usize) -> bool) -
             spans.extend([(from, at), (at, to)]);
         }
     }
-    let mut kept: Vec<Point> = (0..=end).filter(|&i| keep[i]).map(|i| line[i]).collect();
-    kept.dedup();
-    kept
+    (0..=end).filter(|&i| keep[i]).collect()
 }
 
 /// [`simplify`] for a ring whose first point is not repeated. Empty if nothing is left of it.
