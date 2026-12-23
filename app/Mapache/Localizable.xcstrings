@@ -364,6 +364,17 @@
         }
       }
     },
+    "Go here" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ir aquí"
+          }
+        }
+      }
+    },
     "Guided test" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -382,6 +393,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Prueba guiada de la pantalla"
+          }
+        }
+      }
+    },
+    "Hold a finger on a place to go there" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantén el dedo en un lugar para ir allí"
           }
         }
       }
@@ -496,6 +518,17 @@
         }
       }
     },
+    "Look at the map" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ver el mapa"
+          }
+        }
+      }
+    },
     "Looking for the best route" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -573,6 +606,17 @@
         }
       }
     },
+    "Map of the route" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mapa de la ruta"
+          }
+        }
+      }
+    },
     "Mapache is a personal project. It is not made, approved or supported by Yamaha, Garmin, Google or Waze." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -613,6 +657,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Autopistas"
+          }
+        }
+      }
+    },
+    "My position" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mi posición"
           }
         }
       }
@@ -782,6 +837,17 @@
         }
       }
     },
+    "Point on the map" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Punto en el mapa"
+          }
+        }
+      }
+    },
     "Press HOME on the motorcycle" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -833,17 +899,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ruta terminada"
-          }
-        }
-      }
-    },
-    "Routes" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rutas"
           }
         }
       }
@@ -1163,6 +1218,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "El mapa está en la moto"
+          }
+        }
+      }
+    },
+    "The whole route" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La ruta entera"
           }
         }
       }

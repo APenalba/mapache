@@ -30,6 +30,8 @@ shoot() {
   sim terminate "$phone" "$app" 2>/dev/null || true
   sim launch "$phone" "$app" -AppleLanguages "($2)" -AppleLocale "$locale" -screen "$1" || true
   sleep 5
+  # The ground of Apple's map comes from the network.
+  case $1 in trip | map | around) sleep 10 ;; esac
   sim io "$phone" screenshot "build/screenshots/$1-$2-$3.png" || true
 }
 
@@ -37,7 +39,10 @@ mkdir -p build/screenshots
 sim location "$phone" start --speed=8 49.6000,6.1335 49.6117,6.1319 49.6186,6.1418 || true
 shoot welcome es light
 sim privacy "$phone" grant location-always "$app"
-for screen in main search trip settings maps test; do shoot "$screen" es light; done
+# MapKit takes its time the first time.
+sim launch "$phone" "$app" -screen map || true
+sleep 45
+for screen in main search trip map around settings maps test; do shoot "$screen" es light; done
 shoot main en light
 
 # A real trip, with real services and beyond the offline map: left unfinished as if iOS had closed the app at a petrol station.
@@ -53,5 +58,5 @@ sim io "$phone" screenshot build/screenshots/ride-es-light.png || true
 cp "$data"/log*.txt build/screenshots/ || true
 
 sim ui "$phone" appearance dark
-for screen in main trip test; do shoot "$screen" es dark; done
+for screen in main trip map test; do shoot "$screen" es dark; done
 cp ~/Library/Logs/DiagnosticReports/Mapache* build/screenshots/ 2>/dev/null || true
