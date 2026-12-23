@@ -10,7 +10,9 @@ The dash of this bike shows whatever picture the phone sends it, a few times a s
 |---|---|
 | ![Day map](docs/images/day.jpg) | ![Night map](docs/images/night.jpg) |
 
-These are the pictures themselves, byte for byte as the dash gets them.
+These are the pictures themselves, byte for byte as the dash gets them. On the phone there is little to do, and nothing while riding:
+
+![A trip and the maps to download, on the phone](docs/images/phone.webp)
 
 ## What it does
 
