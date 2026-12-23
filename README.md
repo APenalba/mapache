@@ -14,7 +14,7 @@ The dash of this bike shows whatever picture the phone sends it, a few times a s
 
 These are the pictures themselves, byte for byte as the dash gets them. On the phone there is little to do, and nothing while riding:
 
-![A trip and the maps to download, on the phone](docs/images/phone.webp)
+![A trip, its route on the map and the settings, on the phone](docs/images/phone.webp)
 
 ## What it does
 
