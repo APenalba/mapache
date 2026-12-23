@@ -272,8 +272,7 @@ impl Session {
         }
     }
 
-    /// Keeps the dash's own directions up to date. Unlike pictures they also go out while the map
-    /// is hidden, because that is when the rider looks at them.
+    /// Keeps the dash's own directions up to date, also while the map is hidden.
     pub fn guide(&mut self, now_ms: u64, guidance: Option<&Guidance>) {
         if !self.ready {
             return;
@@ -474,8 +473,9 @@ impl Session {
         self.send_flag(to_dash::READY, true);
     }
 
+    /// Also while the map is hidden: the dash has other views that show the street and the turns.
     fn when_ready(&mut self, send: impl FnOnce(&mut Self)) {
-        if self.is_shown() {
+        if self.ready {
             send(self);
         }
     }
@@ -579,7 +579,8 @@ mod tests {
         session.receive(30, &dash(56, &[1, 0]));
         assert!(!session.wants_picture(40));
         session.set_limit(Some(30));
-        assert_eq!(sent(&mut session).len(), 1, "only the answer to the pause");
+        let hidden: Vec<_> = sent(&mut session).iter().map(|f| f.command).collect();
+        assert_eq!(hidden, [20, 17]);
         assert!(
             !session.is_dead(600_000),
             "a hidden map is allowed to be silent"
