@@ -267,11 +267,11 @@ impl Warnings {
     }
 
     fn enter_section(&self, start: World, position: World, course: &Course) -> Measured {
-        let limit_kmh = self
+        let started = self
             .alerts
             .iter()
-            .find(|a| a.kind == AlertKind::SectionStart && a.position == start)
-            .and_then(|a| a.limit_kmh);
+            .find(|a| a.kind == AlertKind::SectionStart && a.position == start);
+        let limit_kmh = started.and_then(|a| a.limit_kmh);
         let ends = || {
             self.alerts
                 .iter()
@@ -285,7 +285,12 @@ impl Warnings {
             .map(|&(_, index)| &self.alerts[index])
             .find(|a| a.kind == AlertKind::SectionEnd);
         let bearing = course.line.bearing_at(course.along_m);
-        let end = on_route.map(|a| a.position).or_else(|| {
+        // The id of an end is that of its start plus one.
+        let own = || {
+            let id = started?.id + 1;
+            ends().map(|(_, a)| a).find(|a| a.id == id)
+        };
+        let end = on_route.or_else(own).map(|a| a.position).or_else(|| {
             ends()
                 .map(|(_, a)| a)
                 .filter(|a| {

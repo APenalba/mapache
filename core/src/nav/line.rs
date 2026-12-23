@@ -153,11 +153,16 @@ impl Line {
     /// distance along the line. With a heading, only where the line runs that way.
     pub(super) fn passes(&self, position: World, heading: Option<f64>, reach_m: f64) -> Vec<f64> {
         let mut found: Vec<(f64, f64)> = Vec::new();
+        let scale = position.metres_per_unit();
         for i in 0..self.points.len() - 1 {
             let (start, end) = (self.along_m[i], self.along_m[i + 1]);
             // Most segments are far away, and this is much cheaper than the exact distance.
-            let (x, y) = position.offset_from(self.points[i]);
-            if x.abs().max(y.abs()) > reach_m + (end - start) * 1.1 {
+            let point = self.points[i];
+            let units = point
+                .x
+                .abs_diff(position.x)
+                .max(point.y.abs_diff(position.y));
+            if f64::from(units) * scale > (reach_m + (end - start)) * 1.1 {
                 continue;
             }
             let foot = self.project(i, position);
