@@ -195,12 +195,14 @@ impl Engine {
         if let Some(trial) = self.trial.as_ref().filter(|trial| trial.is_on_dash(now_ms)) {
             let setup = trial.setup(now_ms);
             session.leaves_room = setup.panel;
+            session.set_alert(setup.alert);
             session.set_street(setup.street);
             session.set_limit(setup.limit_kmh);
             session.set_turns(TRIAL_ROUTE, setup.turns);
             return session.guide(now_ms, setup.guidance.as_ref());
         }
         session.leaves_room = false;
+        session.set_alert(None);
         session.set_street(guidance.road.map_or("", |road| road.name()));
         session.set_limit(guidance.limit_kmh);
         let route = self.navigator.route_number();

@@ -29,6 +29,8 @@ enum Step {
         number: u8,
         attempt: Attempt,
     },
+    /// The dash's own notice of a camera.
+    Alert,
     Icons,
     OpenMap,
 }
@@ -54,6 +56,7 @@ pub struct Setup {
     pub limit_kmh: Option<u8>,
     pub turns: Vec<ListedTurn>,
     pub guidance: Option<Guidance>,
+    pub alert: Option<&'static str>,
 }
 
 pub struct Trial {
@@ -79,6 +82,7 @@ impl Trial {
                 turns(1, Attempt::Everything),
                 turns(2, Attempt::WithoutList),
                 turns(3, Attempt::Again),
+                Step::Alert,
                 Step::Icons,
                 Step::OpenMap,
             ],
@@ -122,7 +126,7 @@ impl Trial {
     pub fn is_question(&self) -> bool {
         matches!(
             self.step(),
-            Some(Step::Grid | Step::Panel | Step::Turns { .. })
+            Some(Step::Grid | Step::Panel | Step::Turns { .. } | Step::Alert)
         )
     }
 
@@ -151,6 +155,10 @@ impl Trial {
                     "Prueba {number}. ¿Ves un giro a la derecha a {}, «Prueba {number}»?",
                     distance(number)
                 ),
+            ),
+            Some(Step::Alert) => pick(
+                "Does the bike warn of a camera?",
+                "¿Avisa la moto de un radar?",
             ),
             Some(Step::Icons) => pick(
                 "Film the dash: it goes through all its arrows, each with its number.",
@@ -191,6 +199,10 @@ impl Trial {
                 }
                 setup
             }
+            Some(Step::Alert) => Setup {
+                alert: Some("Radar 50"),
+                ..self.turn(right, label(4), 140.0)
+            },
             Some(Step::Icons) => {
                 let icon = ICONS[self.icon_index(now_ms)];
                 let text = self
@@ -279,6 +291,7 @@ impl Trial {
                 Attempt::WithoutList => pick("Next turn alone", "Solo el próximo giro"),
                 Attempt::Again => pick("From the start again", "Otra vez desde el principio"),
             },
+            Step::Alert => pick("Notice of a camera", "Aviso de radar"),
             Step::Icons => pick("Arrows shown", "Flechas enseñadas"),
             Step::OpenMap => pick("Back to the map", "Vuelta al mapa"),
         };
@@ -339,6 +352,8 @@ mod tests {
             assert_eq!(trial.setup(502_000).turns.is_empty(), number == 2);
             trial.answer(502_000, number == 1);
         }
+        assert!(trial.setup(502_000).alert.is_some());
+        trial.answer(502_000, false);
         assert_ne!(trial.setup(502_000), trial.setup(505_000));
         trial.tick(502_000 + ICON_MS * 29);
         trial.view_changed(580_000, true);
