@@ -34,8 +34,11 @@ final class Voice: NSObject, @unchecked Sendable {
     private var waiting: [Item] = []
     private var player: AVAudioPlayer?
     private var utterance: AVSpeechUtterance?
-    /// What sounds now ends before this, or it never will.
-    private var busyUntil: ContinuousClock.Instant?
+    private var isBusy = false
+    /// Rendering that gave nothing. After two in a row the voice stays as iOS makes it.
+    private var failures = 0
+    /// For a beep that cannot wait for the end of a sentence.
+    private var overPlayer: AVAudioPlayer?
     /// Counts everything that happens, to know what came in the meantime.
     private var moment = 0
     private var isActive = false
@@ -76,21 +79,20 @@ final class Voice: NSObject, @unchecked Sendable {
 
     func beep() {
         queue.async { [self] in
-            waiting.insert(.beep, at: 0)
-            start()
+            if isBusy {
+                overPlayer = try? AVAudioPlayer(data: Sound.beep.wav)
+                overPlayer?.play()
+            } else {
+                waiting.insert(.beep, at: 0)
+                start()
+            }
         }
     }
 
     // MARK: One after another
 
     private func start() {
-        if let busyUntil, ContinuousClock.now < busyUntil { return }
-        if busyUntil != nil {
-            log("the last sound never ended")
-            let left = waiting
-            silence()
-            waiting = left
-        }
+        guard !isBusy else { return }
         guard activate() else { return waiting.removeAll() }
         next()
     }
@@ -101,7 +103,7 @@ final class Voice: NSObject, @unchecked Sendable {
         case .beep:
             if !play(.beep) { ended() }
         case .words(let words, let delay):
-            if VoiceVolume.chosen.gain > 1 {
+            if VoiceVolume.chosen.gain > 1, failures < 2 {
                 render(words, delay: delay)
             } else {
                 say(words, delay: delay)
@@ -110,7 +112,7 @@ final class Voice: NSObject, @unchecked Sendable {
     }
 
     private func ended() {
-        busyUntil = nil
+        isBusy = false
         player = nil
         utterance = nil
         moment += 1
@@ -122,16 +124,28 @@ final class Voice: NSObject, @unchecked Sendable {
         player?.stop()
         player = nil
         utterance = nil
-        busyUntil = nil
+        isBusy = false
         moment += 1
         synthesizer.stopSpeaking(at: .immediate)
+    }
+
+    /// A sound whose end iOS never tells must not keep the rest waiting, nor the music low.
+    private func expectEnd(within seconds: TimeInterval) {
+        isBusy = true
+        moment += 1
+        let now = moment
+        queue.asyncAfter(deadline: .now() + seconds) { [self] in
+            guard moment == now else { return }
+            log("the end of a sound never came")
+            ended()
+        }
     }
 
     private func say(_ words: Spoken, delay: TimeInterval) {
         let utterance = utterance(of: words)
         utterance.preUtteranceDelay = delay
         self.utterance = utterance
-        busyUntil = .now + .seconds(20)
+        expectEnd(within: 4 + 0.12 * Double(words.text.count))
         synthesizer.speak(utterance)
     }
 
@@ -146,7 +160,7 @@ final class Voice: NSObject, @unchecked Sendable {
         guard let player = try? AVAudioPlayer(data: sound.wav) else { return false }
         player.delegate = self
         self.player = player
-        busyUntil = .now + .seconds(player.duration + 2)
+        expectEnd(within: player.duration + 1)
         return player.play()
     }
 
@@ -155,7 +169,7 @@ final class Voice: NSObject, @unchecked Sendable {
         let rendering = Rendering(words: words, delay: delay)
         moment += 1
         let start = moment
-        busyUntil = .now + .seconds(20)
+        isBusy = true
         synthesizer.write(utterance(of: words)) { [weak self] buffer in
             let piece = Sound(buffer)
             self?.queue.async {
@@ -170,7 +184,7 @@ final class Voice: NSObject, @unchecked Sendable {
                 self.finish(rendering, unlessMoreIn: 1)
             }
         }
-        finish(rendering, unlessMoreIn: 3)
+        finish(rendering, unlessMoreIn: 2)
     }
 
     private func finish(_ rendering: Rendering, unlessMoreIn seconds: TimeInterval) {
@@ -183,7 +197,11 @@ final class Voice: NSObject, @unchecked Sendable {
     private func finish(_ rendering: Rendering) {
         moment += 1
         let sound = rendering.sound.louder(by: VoiceVolume.chosen.gain)
-        if rendering.pieces > 0, play(sound.after(seconds: rendering.delay)) { return }
+        if rendering.pieces > 0, play(sound.after(seconds: rendering.delay)) {
+            failures = 0
+            return
+        }
+        failures += 1
         log("not rendered, so spoken as it is")
         synthesizer.stopSpeaking(at: .immediate)
         say(rendering.words, delay: rendering.delay)
@@ -211,7 +229,7 @@ final class Voice: NSObject, @unchecked Sendable {
         moment += 1
         let now = moment
         queue.asyncAfter(deadline: .now() + seconds) { [self] in
-            guard isActive, busyUntil == nil, moment == now else { return }
+            guard isActive, !isBusy, moment == now else { return }
             do {
                 try AVAudioSession.sharedInstance().setActive(
                     false, options: .notifyOthersOnDeactivation)
