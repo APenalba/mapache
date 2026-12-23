@@ -47,7 +47,7 @@ pub const NIGHT: Palette = Palette {
     major: Colour(0x606F7A),
     motorway: Colour(0x7D8B97),
     tunnel: Colour(0x2E3442),
-    route: Colour(0x3098FD),
+    route: Colour(0x3EF0B4),
     slow: Colour(0xFBA118),
     jam: Colour(0xE73A2D),
     rider: Colour(0xFFFFFF),
@@ -65,6 +65,7 @@ pub const DAY: Palette = Palette {
     major: Colour(0xFBE69D),
     motorway: Colour(0xFEC668),
     tunnel: Colour(0xDCDCDC),
+    // Not green: to some eyes that is too close to a jam.
     route: Colour(0x1562D8),
     slow: Colour(0xF18703),
     jam: Colour(0xD0201B),
@@ -143,11 +144,6 @@ pub struct MapView {
     pub markers: Vec<Marker>,
     /// The position is a guess, as in a tunnel.
     pub estimated: bool,
-}
-
-/// What to show before the first position.
-pub fn blank(canvas: &mut Canvas, palette: &Palette) {
-    canvas.clear(palette.ground);
 }
 
 pub fn draw(canvas: &mut Canvas, view: &MapView, palette: &Palette) {

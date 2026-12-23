@@ -1,6 +1,6 @@
 use super::Scene;
 use crate::draw::canvas::Canvas;
-use crate::draw::{hud, map, trial};
+use crate::draw::{hud, logo, map, trial};
 use crate::jpeg::{Encoder, Planes};
 
 /// A still picture gets one sharp version after this long, and then one a second so that the dash
@@ -76,7 +76,7 @@ impl Painter {
         match (&scene.trial, &scene.map) {
             (Some(card), _) => return trial::draw(&mut self.canvas, card, now_ms),
             (None, Some(view)) => map::draw(&mut self.canvas, view, palette),
-            (None, None) => map::blank(&mut self.canvas, palette),
+            (None, None) => logo::draw(&mut self.canvas),
         }
         hud::draw(&mut self.canvas, &scene.hud);
     }
