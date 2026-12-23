@@ -286,7 +286,8 @@ impl Session {
             self.send_flag(to_dash::GUIDING, self.told.guiding);
         }
         let Some(guidance) = guidance else {
-            self.told.next_ms = None;
+            // The dash forgets the route now, so it needs all of the next one.
+            self.told = Told::default();
             return;
         };
         let knows_turn = |from| list_covers(from, guidance.index);
@@ -326,7 +327,7 @@ impl Session {
     pub fn set_alert(&mut self, alert: Option<&'static str>) {
         const CAMERA: u8 = 2;
         const UNSPECIFIED: u8 = 126;
-        if self.alert != alert {
+        if self.ready && self.alert != alert {
             self.alert = alert;
             let text = alert.unwrap_or_default();
             let start = [

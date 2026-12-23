@@ -33,10 +33,12 @@ pub use trip::{Trip, TripState};
 
 /// Alerts farther than this do not matter yet.
 const ALERTS_WITHIN_M: f64 = 20_000.0;
-/// Without a fix for this long, the position is not worth much.
 /// Long enough for a block to arrive.
 const BARE_FOR_MS: u64 = 20_000;
+/// Without a fix for this long, the position is not worth much.
 const FIX_LOST_MS: u64 = 4000;
+/// A forgotten guided test must not take the place of the map on the road.
+const PARKED_KMH: f32 = 15.0;
 /// Short links lead to another link and that one to the place. More hops are a loop.
 const MAX_HOPS: u8 = 4;
 
@@ -271,6 +273,9 @@ impl Engine {
             }
             Event::BikeSpeed { kmh } => {
                 self.stats.bike_kmh = Some(kmh);
+                if kmh > PARKED_KMH && self.trial.take().is_some() {
+                    self.log("test: ended, the bike moves");
+                }
                 return self.navigator.on_bike_speed(now_ms, kmh);
             }
             _ => self.log(format!("dash: {event:?}")),

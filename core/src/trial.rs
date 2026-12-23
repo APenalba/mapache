@@ -303,20 +303,22 @@ impl Trial {
         };
         self.report
             .push(format!("{}. {what}: {reply}", self.current + 1));
-        if matches!(step, Step::Turns { .. }) && answer == Some(true) {
-            self.steps.retain(|step| !step.is_last_attempt());
-        }
         self.current += 1;
+        if matches!(step, Step::Turns { .. }) && answer == Some(true) {
+            let left = self.steps.split_off(self.current);
+            let left = left.into_iter().filter(|step| !step.is_last_attempt());
+            self.steps.extend(left);
+        }
         self.started_ms = now_ms;
     }
 }
 
 impl Step {
-    fn is_last_attempt(&self) -> bool {
+    fn is_last_attempt(self) -> bool {
         let Self::Turns { attempt, .. } = self else {
             return false;
         };
-        *attempt == Attempt::Again
+        attempt == Attempt::Again
     }
 
     fn duration_ms(self) -> u64 {
@@ -360,5 +362,20 @@ mod tests {
         assert!(trial.is_over());
         assert_eq!(trial.report().len(), trial.count());
         assert_eq!(trial.report()[3], "4. Próximo giro y lista: sí");
+    }
+
+    #[test]
+    fn the_last_attempt_only_comes_when_nothing_worked() {
+        let mut trial = Trial::new(0, Lang::En);
+        trial.picture_shown();
+        trial.answer(0, true);
+        trial.answer(0, true);
+        trial.view_changed(0, false);
+        trial.answer(0, false);
+        trial.answer(0, false);
+        assert!(trial.setup(0).again);
+        trial.answer(0, true);
+        assert!(trial.setup(0).alert.is_some(), "nothing is skipped");
+        assert_eq!(trial.count(), 9);
     }
 }
