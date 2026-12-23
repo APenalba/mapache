@@ -12,8 +12,9 @@ use crate::geo::World;
 use crate::map::{AreaKind, Cell, CellId, Level, RoadClass};
 use crate::route::{Route, Traffic};
 
-/// Where the rider is on the picture: low, to see far ahead, and right of the zoom buttons.
-pub const RIDER: (f32, f32) = (256.0, 152.0);
+/// Where the rider is on the picture: as low as the dash's street bar allows, to see far ahead, and
+/// right of its zoom buttons.
+pub const RIDER: (f32, f32) = (256.0, 170.0);
 /// Detailed cells are too many beyond this scale.
 const OVERVIEW_FROM: f64 = 7.0;
 /// With a route to follow, small streets get thinner from the first scale and are gone at the
