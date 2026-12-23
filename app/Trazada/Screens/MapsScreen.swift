@@ -21,7 +21,11 @@ struct MapsScreen: View {
             }
             ForEach(countries, id: \.code) { country in
                 Section(country.name) {
-                    ForEach(country.regions, id: \.id) { RegionRow(region: $0) }
+                    ForEach(country.regions, id: \.id) { region in
+                        // Only the names of regions are in their own language.
+                        let isWhole = country.regions.count == 1
+                        RegionRow(region: region, name: isWhole ? country.name : region.name)
+                    }
                 }
             }
         }
@@ -53,6 +57,7 @@ struct MapsScreen: View {
 private struct RegionRow: View {
     @Environment(Engine.self) private var engine
     let region: Region
+    let name: String
 
     var body: some View {
         Button {
@@ -64,7 +69,7 @@ private struct RegionRow: View {
         } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(region.name)
+                    Text(name)
                     if region.isDownloading {
                         ProgressView(value: Double(region.kept), total: Double(region.count))
                     } else {
