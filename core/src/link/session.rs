@@ -419,7 +419,6 @@ impl Session {
             (from_dash::HIDE, _) => match first {
                 Some(1) | None => {
                     self.hidden = true;
-                    self.outgoing.clear();
                     self.outgoing.push_back(encode(to_dash::PAUSED, false, &[]));
                     Event::Hidden
                 }
