@@ -114,7 +114,8 @@ impl Blocks {
         self.near.values().flatten().flat_map(Pack::cameras)
     }
 
-    /// The next block to fetch, one at a time. `is_needed` tells whether something else has it.
+    /// The next block to fetch, one at a time. `is_needed` is false for what something else has:
+    /// only a rider who asks for it gets it.
     pub fn poll(
         &mut self,
         now_ms: u64,
@@ -124,19 +125,16 @@ impl Blocks {
         if self.turns.values().any(|turn| turn.in_flight(now_ms)) {
             return None;
         }
-        let is_missing = |pack: &Option<Pack>| {
-            let built = pack.as_ref().map(|pack| days(pack.build_date()));
-            built.is_none_or(|built| built + OLD_AFTER_DAYS < self.today)
-        };
-        let near = self.near.iter().filter(|(_, pack)| is_missing(pack));
-        let ahead = self.ahead.iter();
-        let ahead = ahead.chain(&self.chosen);
-        let ahead = ahead.filter(|id| !self.near.contains_key(id));
-        let id = near.map(|(id, _)| id).chain(ahead).copied().find(|id| {
+        let is_old = |pack: &Pack| days(pack.build_date()) + OLD_AFTER_DAYS < self.today;
+        let near = self.near.iter();
+        let near = near.filter(|(_, pack)| pack.as_ref().is_none_or(is_old));
+        let ahead = self.ahead.iter().filter(|id| !self.near.contains_key(id));
+        let ahead = ahead.filter(|id| !shelf.has(&id.file_name()));
+        let on_the_way = near.map(|(id, _)| id).chain(ahead);
+        let wanted = on_the_way.filter(|id| is_needed(**id)).chain(&self.chosen);
+        let id = wanted.copied().find(|id| {
             let turn = self.turns.get(id).copied().unwrap_or_default();
             turn.is_due(now_ms)
-                && is_needed(*id)
-                && (self.near.contains_key(id) || !shelf.has(&id.file_name()))
         })?;
         self.turns.insert(id, Turn::ask(now_ms, PATIENCE_MS));
         let request = Request {
@@ -200,12 +198,16 @@ impl Blocks {
         self.regions.iter().map(state).collect()
     }
 
+    /// The blocks that are not here yet.
     pub fn download_region(&mut self, id: &str) {
+        let Some(shelf) = &self.shelf else {
+            return;
+        };
         for region in self.regions.iter().filter(|region| region.id == id) {
             for block in &region.blocks {
-                // Now, whatever happened before.
-                self.turns.remove(block);
-                if !self.chosen.contains(block) {
+                if !self.chosen.contains(block) && !shelf.has(&block.file_name()) {
+                    // Now, whatever happened before.
+                    self.turns.remove(block);
                     self.chosen.push(*block);
                 }
             }
@@ -216,6 +218,7 @@ impl Blocks {
         for region in self.regions.iter().filter(|region| region.id == id) {
             self.chosen.retain(|block| !region.blocks.contains(block));
             for block in &region.blocks {
+                self.turns.remove(block);
                 if let Some(shelf) = &self.shelf {
                     shelf.remove(&block.file_name());
                 }
@@ -345,6 +348,14 @@ mod tests {
         let region = &blocks.regions()[0];
         assert_eq!((region.kept, region.count, region.bytes), (2, 3, 1510));
         assert!(!region.is_downloading);
+
+        // What is here is not fetched again.
+        blocks.download_region("a");
+        let (id, _) = blocks.poll(200, |_| false).expect("the missing one");
+        blocks.answered(201, id, &answer(200, block(20_261_201)));
+        assert!(blocks.poll(202, |_| false).is_none());
+        assert_eq!(blocks.regions()[0].kept, 3);
+        assert!(!blocks.regions()[0].is_downloading);
 
         blocks.remove_region("a");
         assert_eq!(blocks.regions()[0].kept, 0);
