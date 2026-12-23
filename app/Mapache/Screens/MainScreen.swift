@@ -5,7 +5,7 @@ struct MainScreen: View {
     @State private var sheet: Sheet?
 
     enum Sheet: Identifiable {
-        case search(SearchScreen.Purpose), settings, maps, test
+        case search(SearchScreen.Purpose), map, settings, maps, test
 
         var id: String { "\(self)" }
     }
@@ -30,7 +30,7 @@ struct MainScreen: View {
                     }
                 }
                 if let trip = engine.status.trip {
-                    TripSections(trip: trip)
+                    TripSections(trip: trip) { sheet = .map }
                     Section { searchButton("Change destination") }
                 } else {
                     Section {
@@ -40,11 +40,13 @@ struct MainScreen: View {
                             workButton
                         }
                         .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
+                        bigButton("Look at the map", symbol: "map") { sheet = .map }
                     }
                     PlaceSection(title: "Favourites", places: engine.places.favourites) { go($0) }
                     PlaceSection(title: "Recent", places: engine.places.otherRecents) { go($0) }
                 }
             }
+            .contentMargins(.top, 8, for: .scrollContent)
             .navigationTitle(Text(verbatim: "Mapache"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -57,6 +59,7 @@ struct MainScreen: View {
         .fullScreenCover(item: $sheet) { sheet in
             switch sheet {
             case .search(let purpose): SearchScreen(purpose: purpose)
+            case .map: MapScreen()
             case .settings: SettingsScreen()
             case .maps: NavigationStack { MapsScreen() }
             case .test: TestScreen()
@@ -73,6 +76,7 @@ struct MainScreen: View {
             .onAppear {
                 switch Demo.screen {
                 case "search": sheet = .search(.go)
+                case "map", "around": sheet = .map
                 case "settings": sheet = .settings
                 case "maps": sheet = .maps
                 case "test": sheet = .test
@@ -83,10 +87,14 @@ struct MainScreen: View {
     }
 
     private func searchButton(_ title: LocalizedStringKey) -> some View {
-        Button {
-            sheet = .search(.go)
-        } label: {
-            Label(title, systemImage: "magnifyingglass")
+        bigButton(title, symbol: "magnifyingglass") { sheet = .search(.go) }
+    }
+
+    private func bigButton(
+        _ title: LocalizedStringKey, symbol: String, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol)
                 .font(.title2.weight(.semibold))
                 .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
                 .contentShape(.rect)

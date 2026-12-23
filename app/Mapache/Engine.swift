@@ -116,6 +116,13 @@ final class Engine {
         return UIImage(data: jpeg)?.preparingForDisplay()
     }
 
+    /// Another number means that ``overview()`` has news. `nil` while nobody can see a map.
+    var overviewNews: UInt64? { isVisible ? status.overviewRevision : nil }
+
+    nonisolated func overview() async -> Overview {
+        core.overview()
+    }
+
     /// What a turn and a camera sound like, to set the volume of the helmet before leaving.
     func trySound() {
         voice.beep()
