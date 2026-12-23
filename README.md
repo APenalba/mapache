@@ -34,7 +34,7 @@ You need an iPhone with iOS 18 and [SideStore](https://sidestore.io) or AltStore
 1. Add this source: `https://github.com/APenalba/trazada/releases/latest/download/source.json`. Or download `Trazada.ipa` from the [latest release](https://github.com/APenalba/trazada/releases/latest) and open it with SideStore.
 2. Open Trazada once and allow the location always.
 3. Close any other app that uses the dash, such as StreetCross or Y-Connect: only one can hold it.
-4. Switch the bike on, press HOME on it, and do the guided test in the settings. It learns what your dash can draw by itself.
+4. The first time, switch the bike on with Trazada open, press HOME on it and wait for the map. Then do the guided test in the settings: it learns what your dash can draw by itself.
 
 ## Build
 
