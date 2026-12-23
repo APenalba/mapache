@@ -12,7 +12,7 @@ struct WelcomeScreen: View {
                 .foregroundStyle(.tint)
                 .accessibilityHidden(true)
             Text("Trazada needs your location").font(.largeTitle.weight(.bold))
-            Text("It draws the map around you while the phone is locked in your pocket. When the motorcycle goes off, so does the GPS.")
+            Text("It draws the map around you while the phone is locked in your pocket. The GPS goes off ten minutes after the motorcycle.")
                 .font(.title3)
             VStack(alignment: .leading, spacing: 12) {
                 Label("First, tap Allow While Using App", systemImage: "1.circle.fill")

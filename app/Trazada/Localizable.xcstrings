@@ -408,13 +408,13 @@
         }
       }
     },
-    "It draws the map around you while the phone is locked in your pocket. When the motorcycle goes off, so does the GPS." : {
+    "It draws the map around you while the phone is locked in your pocket. The GPS goes off ten minutes after the motorcycle." : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dibuja el mapa a tu alrededor con el móvil bloqueado en el bolsillo. Cuando apagas la moto, el GPS también se apaga."
+            "value" : "Dibuja el mapa a tu alrededor con el móvil bloqueado en el bolsillo. El GPS se apaga diez minutos después que la moto."
           }
         }
       }
