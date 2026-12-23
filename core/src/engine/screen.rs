@@ -88,13 +88,14 @@ impl Engine {
         self.tell_dash(now_ms);
         let night = self.is_night(now_ms);
         if let Some(trial) = self.trial.as_ref().filter(|trial| trial.is_on_dash(now_ms)) {
-            let setup = trial.setup(now_ms);
+            let remaining_s = (trial.remaining_ms(now_ms) / 1000) as u32;
             let card = TrialCard {
                 number: trial.number(),
                 count: trial.count(),
                 text: trial.text(),
-                remaining_s: (trial.remaining_ms(now_ms) / 1000) as u32,
-                grid: setup.grid,
+                // Until then the picture stays the same, and so gets sharp.
+                remaining_s: if remaining_s < 10 { remaining_s } else { 0 },
+                grid: trial.setup(now_ms).grid,
                 answers: if trial.is_question() {
                     self.lang.pick("+ yes   − no", "+ sí   − no")
                 } else {

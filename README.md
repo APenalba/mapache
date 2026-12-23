@@ -6,7 +6,7 @@ Navigation on the dash of a Yamaha MT-07, with the iPhone locked in your pocket.
 
 ![Nine seconds of a simulated ride](docs/images/ride.webp)
 
-The dash of this bike shows whatever picture the phone sends it, a few times a second. Mapache draws its own map for this one screen, 480×240 pixels, and sends about 24 pictures a second of 2.5 KB each.
+The dash of this bike shows whatever picture the phone sends it, a few times a second. Mapache draws its own map for this one screen, 480×240 pixels, and sends about 20 pictures a second of 4 KB each.
 
 | Day | Night, with a red-light camera ahead |
 |---|---|
@@ -24,10 +24,11 @@ These are the pictures themselves, byte for byte as the dash gets them. On the p
 - Fixed cameras, average-speed sections and the alerts of Waze, only those on your side of the road.
 - Speed limits, day and night colours, zoom from the handlebar, favourites and petrol stations from the menus of the bike.
 - "Take me home with Mapache": Siri, shortcuts, and links shared from Google Maps, Apple Maps or Waze.
+- The street, the speed limit and the next turns also go to the dash as text, so that it can draw them by itself.
 - In a tunnel it goes on with the speed the bike reports.
 - An offline map of Luxembourg and 80 km around it. In Spain, Portugal, Andorra, France, Belgium and the west of Germany the app downloads what is around you and along your route, or a whole region before you leave. Elsewhere there is a map while there is a connection, without speed limits or fixed cameras, and Mapache says so.
 
-**Status:** everything runs against a simulated dash built from the recorded behaviour of a real one. The first real ride is still to come.
+**Status:** in use on an MT-07 of 2025. The dash's own view with turns only is new and not confirmed yet.
 
 ## Install
 
@@ -36,7 +37,7 @@ You need an iPhone with iOS 18 and [SideStore](https://sidestore.io) or AltStore
 1. Add this source: `https://github.com/APenalba/mapache/releases/latest/download/source.json`. Or download `Mapache.ipa` from the [latest release](https://github.com/APenalba/mapache/releases/latest) and open it with SideStore.
 2. Open Mapache once and allow the location always.
 3. Close any other app that uses the dash, such as StreetCross or Y-Connect: only one can hold it.
-4. The first time, switch the bike on with Mapache open, press HOME on it and wait for the map. Then do the guided test in the settings: it learns what your dash can draw by itself.
+4. The first time, switch the bike on with Mapache open, press HOME on it and wait for the map.
 
 ## Build
 
