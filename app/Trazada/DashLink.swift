@@ -177,10 +177,13 @@ private final class DashSession: NSObject, StreamDelegate, @unchecked Sendable {
                 wake.wait(seconds: 0.1)
                 continue
             }
-            let count = message.withUnsafeBytes { bytes in
-                output.write(
-                    bytes.baseAddress!.assumingMemoryBound(to: UInt8.self) + sent,
-                    maxLength: message.count - sent)
+            // This thread lasts for the whole ride, and so would what the stream leaves behind.
+            let count = autoreleasepool {
+                message.withUnsafeBytes { bytes in
+                    output.write(
+                        bytes.baseAddress!.assumingMemoryBound(to: UInt8.self) + sent,
+                        maxLength: message.count - sent)
+                }
             }
             if count < 0 { return end(failure(of: output)) }
             if count == 0 {

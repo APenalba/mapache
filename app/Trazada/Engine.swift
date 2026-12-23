@@ -253,9 +253,9 @@ final class Engine {
 
         let isRiding = status.trip != nil && speed > 3
         if dash.isPresent || isVisible || isRiding { usedAt = now }
-        // Without the motorcycle the GPS goes off soon. A trip waits for a refuelling stop.
-        let patience: UInt64 = status.trip == nil ? 60_000 : 600_000
-        let isNeeded = usedAt.map { now < $0 + patience } ?? false
+        // Without the motorcycle the GPS goes off, but not while somebody puts gloves on or refuels:
+        // with the phone locked it may not start again.
+        let isNeeded = usedAt.map { now < $0 + 600_000 } ?? false
         position.turn(on: isNeeded && permission != .notDetermined)
         if !position.isOn { speed = 0 }
 
