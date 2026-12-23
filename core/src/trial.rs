@@ -271,19 +271,21 @@ impl Trial {
         let per_second = self.shown as f32 * 1000.0 / measured_ms as f32;
         let took_ms = self.took_ms as f32 / self.shown.max(1) as f32;
         let reply = match answer {
-            Some(true) => "yes",
+            Some(true) => self.lang.pick("yes", "sí"),
             Some(false) => "no",
-            None => "no answer",
+            None => self.lang.pick("no answer", "sin respuesta"),
         };
+        let pick = |english: &str, spanish: &str| self.lang.pick(english, spanish).to_string();
         let line = match step {
-            Step::Grid => format!("grid readable: {reply}"),
+            Step::Grid => pick("Edges readable: ", "Se leen los bordes: ") + reply,
             Step::Speed { in_flight, size } => {
                 self.speeds.push(Speed {
                     in_flight,
                     size,
                     per_second,
                 });
-                format!("{size} bytes, {in_flight} in flight: {per_second:.1}/s, {took_ms:.0} ms")
+                pick("Pictures of ", "Imágenes de ")
+                    + &format!("{size} B × {in_flight}: {per_second:.1}/s, {took_ms:.0} ms")
             }
             Step::Spinner => {
                 // Without an answer, or without pictures to judge by, nothing is risked.
@@ -291,15 +293,21 @@ impl Trial {
                 if self.speeds.iter().any(|speed| speed.per_second > 0.0) {
                     self.findings.push(Finding::InFlight(best as u8));
                 }
-                format!("spinner: {reply}; best with {best} in flight")
+                pick("Loading circle: ", "Círculo de carga: ")
+                    + reply
+                    + &pick(
+                        ". Best pictures at a time: ",
+                        ". Mejor número de imágenes a la vez: ",
+                    )
+                    + &best.to_string()
             }
             Step::Street => {
                 self.findings.extend(answer.map(Finding::NativeStreet));
-                format!("native street name: {reply}")
+                pick("Street written by the bike: ", "La moto escribe la calle: ") + reply
             }
             Step::Limit => {
                 self.findings.extend(answer.map(Finding::NativeLimit));
-                format!("native speed sign: {reply}")
+                pick("Sign drawn by the bike: ", "La moto dibuja la señal: ") + reply
             }
             Step::Turn { layout } => {
                 if answer == Some(true) {
@@ -309,11 +317,24 @@ impl Trial {
                 } else if self.steps.get(self.current + 1) == Some(&Step::Buttons) {
                     self.findings.push(Finding::NativeTurns(None));
                 }
-                format!("native turn, layout {layout}: {reply}")
+                pick(
+                    "Turn drawn by the bike, way ",
+                    "La moto dibuja el giro, forma ",
+                ) + &format!("{}: {reply}", layout + 1)
             }
-            Step::Buttons => format!("zoom in {}, zoom out {}", self.pressed.0, self.pressed.1),
-            Step::Lists => format!("favourites opened: {}", self.list_opened),
-            Step::Locked => format!("locked: {per_second:.1}/s, {took_ms:.0} ms"),
+            Step::Buttons => {
+                let mark = |pressed| if pressed { "✓" } else { "✗" };
+                pick("Handlebar: ", "Manillar: ")
+                    + &format!("+ {}  − {}", mark(self.pressed.0), mark(self.pressed.1))
+            }
+            Step::Lists => {
+                pick("Favourites from the bike: ", "Favoritos desde la moto: ")
+                    + if self.list_opened { "✓" } else { "✗" }
+            }
+            Step::Locked => {
+                pick("With the phone locked: ", "Con el móvil bloqueado: ")
+                    + &format!("{per_second:.1}/s, {took_ms:.0} ms")
+            }
         };
         self.report.push(format!("{}. {line}", self.current + 1));
         self.current += 1;
