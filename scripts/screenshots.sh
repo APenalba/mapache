@@ -40,11 +40,12 @@ sim privacy "$phone" grant location-always "$app"
 for screen in main search trip settings maps test; do shoot "$screen" es light; done
 shoot main en light
 
-# A real trip, with real services: left unfinished as if iOS had closed the app at a petrol station.
+# A real trip, with real services and beyond the offline map: left unfinished as if iOS had closed the app at a petrol station.
 sim terminate "$phone" "$app" || true
+sim location "$phone" start --speed=12 41.3705,2.1440 41.3751,2.1490 41.3826,2.1590 || true
 data="$(xcrun simctl get_app_container "$phone" "$app" data)/Library/Application Support"
 since_2001=$(($(date +%s) - 978307200))
-echo "{\"date\":$since_2001,\"destination\":{\"name\":\"Vianden\",\"detail\":\"\",\"latitude\":49.9350,\"longitude\":6.2023}}" \
+echo "{\"date\":$since_2001,\"destination\":{\"name\":\"Montserrat\",\"detail\":\"\",\"latitude\":41.5933,\"longitude\":1.8376}}" \
   >"$data/trip.json"
 sim launch "$phone" "$app" -AppleLanguages "(es)" -AppleLocale es_ES || true
 sleep 25
