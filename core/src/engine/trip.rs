@@ -35,6 +35,9 @@ pub struct Trip {
     no_way: Option<Provider>,
     is_waiting: bool,
     is_wanted: bool,
+    /// Asked only for the traffic: without an answer nothing changes.
+    is_refresh: bool,
+    is_riders_choice: bool,
     asked_ms: Option<u64>,
     arrived_ms: Option<u64>,
 }
@@ -44,6 +47,8 @@ pub struct News {
     /// The route goes along the same roads as before.
     pub is_same: bool,
     pub saved_minutes: Option<u32>,
+    /// The way so far is not offered any more, perhaps because it was closed.
+    pub is_other_way: bool,
     pub log: String,
 }
 
@@ -59,6 +64,8 @@ impl Trip {
             no_way: None,
             is_waiting: false,
             is_wanted: true,
+            is_refresh: false,
+            is_riders_choice: false,
             asked_ms: None,
             arrived_ms: None,
         }
@@ -80,7 +87,7 @@ impl Trip {
 
     pub fn choose(&mut self, index: usize) -> Option<Arc<Route>> {
         let route = self.routes.get(index)?.clone();
-        self.chosen = index;
+        (self.chosen, self.is_riders_choice) = (index, true);
         Some(route)
     }
 
@@ -116,10 +123,15 @@ impl Trip {
         if !is_due {
             return None;
         }
+        let is_refresh = !self.is_wanted && !is_lost && self.route().is_some();
         let provider = match self.no_way.take() {
             Some(Provider::Google) => Provider::OpenStreetMap,
             _ => self.turns.next(now_ms)?,
         };
+        if is_refresh && provider != Provider::Google {
+            return None;
+        }
+        self.is_refresh = is_refresh;
         // After a failure it stays so until there is an answer.
         if state == Some(RouteState::OffRoute) && self.state == TripState::Ready {
             self.state = TripState::Calculating;
@@ -148,6 +160,7 @@ impl Trip {
             route: None,
             is_same: false,
             saved_minutes: None,
+            is_other_way: false,
             log: String::new(),
         };
         let Some(provider) = self.provider else {
@@ -155,8 +168,12 @@ impl Trip {
         };
         let routes = match provider.routes(response) {
             Ok(routes) if routes.is_empty() => {
-                self.no_way = (provider == Provider::Google).then_some(provider);
-                self.is_wanted = self.no_way.is_some();
+                let asks_other = provider == Provider::Google && !self.is_refresh;
+                self.no_way = asks_other.then_some(provider);
+                self.is_wanted |= asks_other;
+                if provider != Provider::Google {
+                    self.asked_ms = Some(now_ms + TRAFFIC_EVERY_MS);
+                }
                 self.fail_without_route();
                 news.log = format!("trip: {provider:?} knows no way");
                 return news;
@@ -165,7 +182,7 @@ impl Trip {
             Err(failure) => {
                 self.turns.failed(provider, &failure, now_ms);
                 // The other provider takes over at once.
-                self.is_wanted = self.turns.next(now_ms).is_some();
+                self.is_wanted |= !self.is_refresh && self.turns.next(now_ms).is_some();
                 self.fail_without_route();
                 news.log = format!("trip: {provider:?} failed, {failure:?}");
                 return news;
@@ -182,13 +199,19 @@ impl Trip {
             best.filter(|(_, part)| *part > 0.9)
                 .max_by(|a, b| a.1.total_cmp(&b.1))
         });
+        if remaining_m.is_none() {
+            self.is_riders_choice = false;
+        } else if self.is_riders_choice && current.is_none() {
+            news.log = "trip: the rider's own route stays".into();
+            return news;
+        }
         let fastest = fastest(&routes, fix);
         self.chosen = match current {
             Some((same, _)) => {
                 let saved = routes[same]
                     .duration_s
                     .saturating_sub(routes[fastest].duration_s);
-                if saved > WORTH_CHANGING_S {
+                if saved > WORTH_CHANGING_S && !self.is_riders_choice {
                     news.saved_minutes = Some(saved / 60);
                     fastest
                 } else {
@@ -196,7 +219,10 @@ impl Trip {
                     same
                 }
             }
-            None => fastest,
+            None => {
+                news.is_other_way = remaining_m.is_some();
+                fastest
+            }
         };
         self.routes = routes;
         let route = &self.routes[self.chosen];
@@ -254,4 +280,60 @@ fn overlap(route: &Route, from_m: f32, other: &Route) -> f32 {
         })
         .count();
     shared as f32 / SAMPLES as f32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_ride_keeps_its_route_when_the_traffic_fails_or_offers_a_quicker_one() {
+        let sample = Response {
+            status: 200,
+            body: include_bytes!("../service/google_sample.json").into(),
+            ..Response::default()
+        };
+        let routes = Provider::Google.routes(&sample).unwrap();
+        let (slow, _) = (routes.iter().enumerate())
+            .max_by_key(|(_, route)| route.duration_s)
+            .unwrap();
+        let start = routes[0].points[0].to_lat_lon();
+        let fix = Fix {
+            time_ms: 0,
+            position: start,
+            accuracy_m: 5.0,
+            speed_mps: None,
+            course_deg: None,
+        };
+        let mut trip = Trip::new(
+            0,
+            Place {
+                name: String::new(),
+                detail: String::new(),
+                position: start,
+            },
+        );
+        let (on_route, avoid) = (Some(RouteState::OnRoute), Avoid::default());
+        let ask = |trip: &mut Trip, now_ms, state| {
+            trip.poll(now_ms, &fix, state, avoid, Lang::Es).is_some()
+        };
+        assert!(ask(&mut trip, 0, None));
+        assert!(trip.answered(0, &fix, None, &sample).route.is_some());
+        let chosen = trip.choose(slow).unwrap();
+        let remaining_m = Some(chosen.length_m());
+
+        let mut now_ms = TRAFFIC_EVERY_MS + 1;
+        assert!(ask(&mut trip, now_ms, on_route));
+        let news = trip.answered(now_ms, &fix, remaining_m, &Response::default());
+        assert!(news.route.is_none());
+        assert!(
+            !ask(&mut trip, now_ms + 1000, on_route),
+            "nobody else is asked"
+        );
+
+        now_ms += 2 * TRAFFIC_EVERY_MS;
+        assert!(ask(&mut trip, now_ms, on_route));
+        let news = trip.answered(now_ms, &fix, remaining_m, &sample);
+        assert!(news.is_same && news.saved_minutes.is_none());
+    }
 }
