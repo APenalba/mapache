@@ -35,8 +35,8 @@ struct TestScreen: View {
 
     private var introduction: some View {
         VStack(alignment: .leading, spacing: 20) {
-            Text("Do it once, parked and with the ignition on.").font(.title2.weight(.semibold))
-            Text("It tries what this dash can do and asks you what you see. The answers become settings. The last step is five minutes with the phone locked.")
+            Text("Do it parked and with the ignition on.").font(.title2.weight(.semibold))
+            Text("It takes about four minutes with the phone in your hand. It asks for a photo and a video of the dash: send them with the log.")
                 .font(.title3)
             Spacer()
             if !isReady {

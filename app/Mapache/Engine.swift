@@ -27,11 +27,6 @@ final class Engine {
             log("options", "\(options)")
         }
     }
-    /// Whether the dash draws the turns, in the layout that the guided test found.
-    var hasNativeTurns: Bool {
-        get { options.nativeTurns != nil }
-        set { options.nativeTurns = newValue ? turnLayout : nil }
-    }
     var isVisible = false {
         didSet {
             guard isVisible != oldValue else { return }
@@ -55,10 +50,6 @@ final class Engine {
     @ObservationIgnored private var speed = 0.0
     @ObservationIgnored private var hasLoggedPlace = false
     @ObservationIgnored private var unfinished: UnfinishedTrip?
-    private var turnLayout: UInt8 {
-        get { UInt8(clamping: UserDefaults.standard.integer(forKey: "turnLayout")) }
-        set { UserDefaults.standard.set(Int(newValue), forKey: "turnLayout") }
-    }
 
     private init() {
         let language = Bundle.main.preferredLocalizations.first?.hasPrefix("es") == true ? "es" : "en"
@@ -74,7 +65,7 @@ final class Engine {
             core = Mapache(setup: setup)
             places = Store.load("places.json") ?? Places()
         #endif
-        options = Store.load("options.json") ?? .initial
+        options = Store.load("options.json", over: .initial)
         dash = DashLink(core: core)
         voice = Voice(language: language)
         status = core.status(nowMs: Clock.nowMs)
@@ -123,6 +114,13 @@ final class Engine {
     nonisolated func preview() async -> UIImage? {
         guard let jpeg = await core.preview(nowMs: Clock.nowMs) else { return nil }
         return UIImage(data: jpeg)?.preparingForDisplay()
+    }
+
+    /// What a turn and a camera sound like, to set the volume of the helmet before leaving.
+    func trySound() {
+        voice.beep()
+        let example = String(localized: "In 200 metres, turn right")
+        voice.speak([Spoken(text: example, language: nil)])
     }
 
     func askPermission() {
@@ -293,16 +291,14 @@ final class Engine {
                 log("voice", parts.map(\.text).joined())
                 voice.speak(parts)
             case .chime:
-                voice.chime()
+                log("voice", "beep")
+                voice.beep()
             case .save(let data):
                 Store.save(data, as: "core.json")
             case .remember(let place):
                 places.remember(place)
             case .linkFailed:
                 linkFailed = true
-            case .adopt(let found):
-                turnLayout = found.nativeTurns ?? turnLayout
-                options = found
             case .log(let line):
                 log("core", line)
             }

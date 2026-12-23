@@ -35,6 +35,23 @@ enum Store {
         }
     }
 
+    /// Fills in what an older version did not know yet.
+    static func load<Value: Codable>(_ name: String, over initial: Value) -> Value {
+        guard let data = try? Data(contentsOf: folder.appending(path: name)) else { return initial }
+        do {
+            let known = try JSONSerialization.jsonObject(with: JSONEncoder().encode(initial))
+            let saved = try JSONSerialization.jsonObject(with: data)
+            guard let known = known as? [String: Any], let saved = saved as? [String: Any] else {
+                return initial
+            }
+            let whole = try JSONSerialization.data(withJSONObject: known.merging(saved) { $1 })
+            return try JSONDecoder().decode(Value.self, from: whole)
+        } catch {
+            LogFile.shared.add("store", "\(name) cannot be read: \(error)")
+            return initial
+        }
+    }
+
     static func remove(_ name: String) {
         try? FileManager.default.removeItem(at: folder.appending(path: name))
     }
@@ -101,6 +118,5 @@ extension PlaceInfo: Identifiable {
 extension Options {
     static let initial = Options(
         speak: true, appearance: .automatic, avoidTolls: false, avoidMotorways: false,
-        avoidFerries: false, waze: true, nativeStreet: true, nativeLimit: true,
-        nativeTurns: nil, picturesInFlight: 2)
+        avoidFerries: false, waze: true, quality: .balanced)
 }

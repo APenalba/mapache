@@ -1,17 +1,44 @@
 import AVFoundation
 
+enum VoiceVolume: String, CaseIterable {
+    case normal, loud, loudest
+
+    static let key = "voiceVolume"
+
+    static var chosen: VoiceVolume {
+        UserDefaults.standard.string(forKey: key).flatMap(VoiceVolume.init) ?? .loud
+    }
+
+    fileprivate var gain: Float {
+        switch self {
+        case .normal: 1
+        case .loud: 2.5
+        case .loudest: 5
+        }
+    }
+}
+
 /// Speaks over the music, which goes down meanwhile and comes back afterwards.
-final class Voice: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable {
+final class Voice: NSObject, @unchecked Sendable {
+    private enum Item {
+        case beep
+        case words(Spoken, delay: TimeInterval)
+    }
+
     /// Everything happens here: starting an audio session can take a while.
     private let queue = DispatchQueue(label: "voice", qos: .userInitiated)
     private let synthesizer = AVSpeechSynthesizer()
     private let language: String
     /// By language, each looked for once.
     private var voices: [String: AVSpeechSynthesisVoice?] = [:]
-    private lazy var chimePlayer = try? AVAudioPlayer(data: Self.chimeSound())
+    private var waiting: [Item] = []
+    private var player: AVAudioPlayer?
+    private var utterance: AVSpeechUtterance?
+    /// What sounds now ends before this, or it never will.
+    private var busyUntil: ContinuousClock.Instant?
+    /// Counts everything that happens, to know what came in the meantime.
+    private var moment = 0
     private var isActive = false
-    /// Counts what was said, so that only the end of the last one gives the music back.
-    private var turn = 0
 
     init(language: String) {
         self.language = language
@@ -31,7 +58,7 @@ final class Voice: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable {
             guard let self, kind == AVAudioSession.InterruptionType.began.rawValue else { return }
             queue.async {
                 // What a phone call cuts short would keep all that comes after waiting.
-                self.synthesizer.stopSpeaking(at: .immediate)
+                self.silence()
                 self.isActive = false
             }
         }
@@ -39,68 +66,158 @@ final class Voice: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable {
 
     func speak(_ parts: [Spoken]) {
         queue.async { [self] in
-            guard activate() else { return }
-            if synthesizer.isPaused { synthesizer.stopSpeaking(at: .immediate) }
             for (index, part) in parts.enumerated() {
-                let utterance = AVSpeechUtterance(string: part.text)
-                utterance.voice = voice(for: part.language ?? language)
                 // Bluetooth helmets swallow the first moment of a sound.
-                utterance.preUtteranceDelay = index == 0 ? 0.2 : 0
-                synthesizer.speak(utterance)
+                waiting.append(.words(part, delay: index == 0 ? 0.25 : 0))
+            }
+            start()
+        }
+    }
+
+    func beep() {
+        queue.async { [self] in
+            waiting.insert(.beep, at: 0)
+            start()
+        }
+    }
+
+    // MARK: One after another
+
+    private func start() {
+        if let busyUntil, ContinuousClock.now < busyUntil { return }
+        if busyUntil != nil {
+            log("the last sound never ended")
+            let left = waiting
+            silence()
+            waiting = left
+        }
+        guard activate() else { return waiting.removeAll() }
+        next()
+    }
+
+    private func next() {
+        guard !waiting.isEmpty else { return releaseSoon(after: 0.3) }
+        switch waiting.removeFirst() {
+        case .beep:
+            if !play(.beep) { ended() }
+        case .words(let words, let delay):
+            if VoiceVolume.chosen.gain > 1 {
+                render(words, delay: delay)
+            } else {
+                say(words, delay: delay)
             }
         }
     }
 
-    func chime() {
-        queue.async { [self] in
-            guard let chimePlayer, activate() else { return }
-            chimePlayer.currentTime = 0
-            chimePlayer.play()
-            releaseSoon(after: chimePlayer.duration + 0.2)
+    private func ended() {
+        busyUntil = nil
+        player = nil
+        utterance = nil
+        moment += 1
+        next()
+    }
+
+    private func silence() {
+        waiting.removeAll()
+        player?.stop()
+        player = nil
+        utterance = nil
+        busyUntil = nil
+        moment += 1
+        synthesizer.stopSpeaking(at: .immediate)
+    }
+
+    private func say(_ words: Spoken, delay: TimeInterval) {
+        let utterance = utterance(of: words)
+        utterance.preUtteranceDelay = delay
+        self.utterance = utterance
+        busyUntil = .now + .seconds(20)
+        synthesizer.speak(utterance)
+    }
+
+    /// A new one each time: the synthesizer takes none twice.
+    private func utterance(of words: Spoken) -> AVSpeechUtterance {
+        let utterance = AVSpeechUtterance(string: words.text)
+        utterance.voice = voice(for: words.language ?? language)
+        return utterance
+    }
+
+    private func play(_ sound: Sound) -> Bool {
+        guard let player = try? AVAudioPlayer(data: sound.wav) else { return false }
+        player.delegate = self
+        self.player = player
+        busyUntil = .now + .seconds(player.duration + 2)
+        return player.play()
+    }
+
+    /// Has the words written instead of spoken, to play them louder than iOS would.
+    private func render(_ words: Spoken, delay: TimeInterval) {
+        let rendering = Rendering(words: words, delay: delay)
+        moment += 1
+        let start = moment
+        busyUntil = .now + .seconds(20)
+        synthesizer.write(utterance(of: words)) { [weak self] buffer in
+            let piece = Sound(buffer)
+            self?.queue.async {
+                guard let self, self.moment == start + rendering.pieces else { return }
+                if piece.samples.isEmpty {
+                    // The end, unless nothing has come yet.
+                    if rendering.pieces > 0 { self.finish(rendering) }
+                    return
+                }
+                rendering.add(piece)
+                self.moment += 1
+                self.finish(rendering, unlessMoreIn: 1)
+            }
+        }
+        finish(rendering, unlessMoreIn: 3)
+    }
+
+    private func finish(_ rendering: Rendering, unlessMoreIn seconds: TimeInterval) {
+        let now = moment
+        queue.asyncAfter(deadline: .now() + seconds) { [self] in
+            if moment == now { finish(rendering) }
         }
     }
 
-    func speechSynthesizer(
-        _ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance
-    ) {
-        ended()
+    private func finish(_ rendering: Rendering) {
+        moment += 1
+        let sound = rendering.sound.louder(by: VoiceVolume.chosen.gain)
+        if rendering.pieces > 0, play(sound.after(seconds: rendering.delay)) { return }
+        log("not rendered, so spoken as it is")
+        synthesizer.stopSpeaking(at: .immediate)
+        say(rendering.words, delay: rendering.delay)
     }
 
-    func speechSynthesizer(
-        _ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance
-    ) {
-        ended()
-    }
-
-    private func ended() {
-        queue.async { [self] in releaseSoon(after: 0.3) }
-    }
+    // MARK: The audio session
 
     private func activate() -> Bool {
-        turn += 1
         let session = AVAudioSession.sharedInstance()
         do {
             // Every time, because a phone call takes the session away without a word.
             try session.setCategory(.playback, mode: .voicePrompt, options: .duckOthers)
             try session.setActive(true)
             isActive = true
+            let output = session.currentRoute.outputs.first?.portType.rawValue ?? "nothing"
+            log("to \(output), volume \(Int(session.outputVolume * 100)) %")
         } catch {
             isActive = false
-            LogFile.shared.add("voice", "no sound now: \(error.localizedDescription)")
+            log("no sound now: \(error.localizedDescription)")
         }
         return isActive
     }
 
     private func releaseSoon(after seconds: TimeInterval) {
-        let turn = turn
+        moment += 1
+        let now = moment
         queue.asyncAfter(deadline: .now() + seconds) { [self] in
-            guard isActive, !synthesizer.isSpeaking, turn == self.turn else { return }
+            guard isActive, busyUntil == nil, moment == now else { return }
             do {
                 try AVAudioSession.sharedInstance().setActive(
                     false, options: .notifyOthersOnDeactivation)
                 isActive = false
             } catch {
-                LogFile.shared.add("voice", "sound not given back: \(error.localizedDescription)")
+                log("sound not given back: \(error.localizedDescription)")
                 releaseSoon(after: 1)
             }
         }
@@ -129,36 +246,53 @@ final class Voice: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable {
         return best ?? AVSpeechSynthesisVoice(language: usual)
     }
 
-    /// Two short rising notes, as a WAV file. The silence before them is for Bluetooth helmets,
-    /// which swallow the first moment of a sound.
-    private static func chimeSound() -> Data {
-        let rate = 22_050
-        var samples = [Int16](repeating: 0, count: rate / 4)
-        for note in [988.0, 1319.0] {
-            let count = rate * 14 / 100
-            for i in 0..<count {
-                let fade = min(1, Double(i) / 200) * pow(1 - Double(i) / Double(count), 1.5)
-                samples.append(Int16(24_000 * fade * sin(2 * .pi * note * Double(i) / Double(rate))))
-            }
+    private func log(_ text: String) {
+        LogFile.shared.add("voice", text)
+    }
+}
+
+/// What has arrived so far of a sentence. Used on the voice's queue only.
+private final class Rendering: @unchecked Sendable {
+    let words: Spoken
+    let delay: TimeInterval
+    private(set) var sound = Sound()
+    private(set) var pieces = 0
+
+    init(words: Spoken, delay: TimeInterval) {
+        self.words = words
+        self.delay = delay
+    }
+
+    func add(_ piece: Sound) {
+        sound.rate = piece.rate
+        sound.samples += piece.samples
+        pieces += 1
+    }
+}
+
+extension Voice: AVSpeechSynthesizerDelegate, AVAudioPlayerDelegate {
+    // Also called for what is only rendered, which is not the one kept.
+    func speechSynthesizer(
+        _ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance
+    ) {
+        spoken(utterance)
+    }
+
+    func speechSynthesizer(
+        _ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance
+    ) {
+        spoken(utterance)
+    }
+
+    private func spoken(_ utterance: AVSpeechUtterance) {
+        queue.async { [self] in
+            if utterance === self.utterance { ended() }
         }
-        var wav = Data()
-        func add<T: FixedWidthInteger>(_ value: T) {
-            withUnsafeBytes(of: value.littleEndian) { wav.append(contentsOf: $0) }
+    }
+
+    func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully: Bool) {
+        queue.async { [self] in
+            if player === self.player { ended() }
         }
-        let size = UInt32(samples.count * 2)
-        wav.append(contentsOf: "RIFF".utf8)
-        add(36 + size)
-        wav.append(contentsOf: "WAVEfmt ".utf8)
-        add(UInt32(16))
-        add(UInt16(1))
-        add(UInt16(1))
-        add(UInt32(rate))
-        add(UInt32(rate * 2))
-        add(UInt16(2))
-        add(UInt16(16))
-        wav.append(contentsOf: "data".utf8)
-        add(size)
-        for sample in samples { add(sample) }
-        return wav
     }
 }
