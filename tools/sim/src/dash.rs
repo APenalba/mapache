@@ -16,6 +16,8 @@ pub struct LinkModel {
     fixed_ms: f32,
     ms_per_kb: f32,
     delay_ms: f32,
+    /// With the stalls, slow spells and losses of a real ride.
+    troubled: bool,
 }
 
 impl LinkModel {
@@ -24,6 +26,14 @@ impl LinkModel {
         fixed_ms: 22.0,
         ms_per_kb: 8.0,
         delay_ms: 30.0,
+        troubled: false,
+    };
+    /// As two rides on an MT-07: half of the stretches of ten seconds with a picture above 400 ms,
+    /// one in six with one above 1200 ms, and some spells of three pictures a second. Answers get
+    /// lost more often than there, so that a short ride has one.
+    pub const RIDE: Self = Self {
+        troubled: true,
+        ..Self::QUICK
     };
     /// Half an hour of riding with an app that also recorded the phone's screen. Which part of it
     /// was the dash's is not known.
@@ -31,7 +41,37 @@ impl LinkModel {
         fixed_ms: 56.0,
         ms_per_kb: 4.4,
         delay_ms: 37.0,
+        troubled: false,
     };
+
+    /// What a picture costs at this time without counting its bytes.
+    fn fixed_ms(&self, now_ms: u64) -> f32 {
+        const SPELL_EVERY_MS: u64 = 200_000;
+        const SPELL_MS: u64 = 20_000;
+        let since_spell_ms = (now_ms + SPELL_EVERY_MS / 2) % SPELL_EVERY_MS;
+        if !self.troubled || since_spell_ms >= SPELL_MS {
+            self.fixed_ms
+        } else if (now_ms / SPELL_EVERY_MS).is_multiple_of(2) {
+            300.0
+        } else {
+            100.0
+        }
+    }
+
+    /// The next time that everything stands still, and for how long.
+    fn stall_after(&self, now_ms: u64) -> (u64, f32) {
+        const EVERY_MS: u64 = 17_000;
+        if !self.troubled {
+            return (u64::MAX, 0.0);
+        }
+        let number = now_ms / EVERY_MS + 1;
+        let is_long = number.is_multiple_of(4);
+        (number * EVERY_MS, if is_long { 1300.0 } else { 450.0 })
+    }
+
+    fn loses(&self, picture: usize) -> bool {
+        self.troubled && picture % 1500 == 1499
+    }
 }
 
 pub struct Picture {
@@ -44,8 +84,12 @@ pub struct Dash {
     model: LinkModel,
     decoder: Decoder,
     answers: VecDeque<(u64, Vec<u8>)>,
+    /// The phone has the right key.
+    greeted: bool,
+    hidden_ms: Option<u64>,
     link_free_ms: f32,
     last_picture_ms: u64,
+    stall: (u64, f32),
     pub pictures: Vec<Picture>,
     /// The latest text, limit and so on, by command.
     pub shown: HashMap<u8, Vec<u8>>,
@@ -58,8 +102,11 @@ impl Dash {
             model,
             decoder: Decoder::new(LONGEST_PICTURE),
             answers: VecDeque::new(),
+            greeted: false,
+            hidden_ms: None,
             link_free_ms: 0.0,
             last_picture_ms: 0,
+            stall: model.stall_after(now_ms),
             pictures: vec![],
             shown: HashMap::new(),
             problems: BTreeSet::new(),
@@ -72,6 +119,7 @@ impl Dash {
     pub fn restart(&mut self, now_ms: u64) {
         self.decoder = Decoder::new(LONGEST_PICTURE);
         self.answers.clear();
+        (self.greeted, self.hidden_ms) = (false, None);
         self.link_free_ms = 0.0;
         self.say(now_ms + 60, 66, b"0000000000");
     }
@@ -79,6 +127,12 @@ impl Dash {
     pub fn say(&mut self, at_ms: u64, command: u8, payload: &[u8]) {
         self.answers
             .push_back((at_ms, encode(command, false, &[payload])));
+    }
+
+    /// The rider opens another page of the dash, or comes back to the map.
+    pub fn show_map(&mut self, now_ms: u64, shown: bool) {
+        self.hidden_ms = (!shown).then_some(now_ms);
+        self.say(now_ms, if shown { 55 } else { 56 }, &[1, 0]);
     }
 
     /// What the phone can read by now.
@@ -106,10 +160,16 @@ impl Dash {
                         .collect();
                     self.say(now_ms + 70, 83, &part);
                 }
-                84 if frame.payload != [0x11, 0x22, 0x33, 0x44] => {
-                    self.problems.insert("wrong key".into());
+                84 => {
+                    self.greeted = frame.payload == [0x11, 0x22, 0x33, 0x44];
+                    if !self.greeted {
+                        self.problems.insert("wrong key".into());
+                    }
                 }
                 command => {
+                    if !has_right_length(command, &frame.payload) {
+                        self.problems.insert(format!("message {command} is cut"));
+                    }
                     self.shown.insert(command, frame.payload);
                 }
             }
@@ -124,6 +184,14 @@ impl Dash {
             self.problems.insert("picture without a header".into());
             return;
         };
+        if !self.greeted {
+            self.problems.insert("picture before the greeting".into());
+            return;
+        }
+        // Those on their way when the map was left are fine.
+        if self.hidden_ms.is_some_and(|since| now_ms > since + 100) {
+            self.problems.insert("picture for a hidden map".into());
+        }
         if let Err(problem) = check(jpeg) {
             self.problems.insert(problem);
         }
@@ -134,15 +202,40 @@ impl Dash {
         };
         self.last_picture_ms = now_ms;
         let kb = payload.len() as f32 / 1024.0;
-        self.link_free_ms = start + self.model.fixed_ms + self.model.ms_per_kb * kb;
+        self.link_free_ms = start + self.model.fixed_ms(now_ms) + self.model.ms_per_kb * kb;
+        let (stall_ms, lasts_ms) = self.stall;
+        if now_ms >= stall_ms {
+            self.link_free_ms += lasts_ms;
+            self.stall = self.model.stall_after(now_ms);
+        }
         let answer_ms = (self.link_free_ms + self.model.delay_ms) as u64;
-        self.say(answer_ms, 80, &[low, high]);
+        if !self.model.loses(self.pictures.len()) {
+            self.say(answer_ms, 80, &[low, high]);
+        }
         self.pictures.push(Picture {
             at_ms: answer_ms,
             bytes: jpeg.len(),
             jpeg: jpeg.to_vec(),
         });
     }
+}
+
+/// Whether the lengths a message gives for its texts add up to its own.
+fn has_right_length(command: u8, payload: &[u8]) -> bool {
+    let texts = |places: &[usize]| -> usize {
+        let length = |place: &usize| payload.get(*place).map_or(0, |length| (*length).into());
+        places.iter().map(length).sum()
+    };
+    let right = match command {
+        1 => 4,
+        17 => 5 + texts(&[4]),
+        19 => 17 + texts(&[5, 6, 11, 16]),
+        31 => 2,
+        97 => 9 + texts(&[3, 4]),
+        98 | 99 => 11 + texts(&[5, 6]),
+        _ => return true,
+    };
+    payload.len() == right
 }
 
 /// Everything the real dash is known to insist on, and a decoder that did not come from us.
