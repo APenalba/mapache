@@ -192,6 +192,9 @@ pub enum LinkProblem {
     NoConnection,
     /// It was understood but led to no place.
     NoPlace,
+    /// It only has a name. The places called like that are in [`Mapache::search_results`], for the
+    /// rider to choose.
+    SeveralPlaces,
 }
 
 /// What the phone has to reach others with.

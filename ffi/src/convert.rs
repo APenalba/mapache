@@ -170,6 +170,7 @@ impl From<engine::Effect> for Effect {
                     engine::LinkProblem::NotUnderstood => LinkProblem::NotUnderstood,
                     engine::LinkProblem::NoConnection => LinkProblem::NoConnection,
                     engine::LinkProblem::NoPlace => LinkProblem::NoPlace,
+                    engine::LinkProblem::SeveralPlaces => LinkProblem::SeveralPlaces,
                 },
             },
             engine::Effect::Log(line) => Self::Log { line },

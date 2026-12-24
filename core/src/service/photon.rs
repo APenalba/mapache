@@ -19,6 +19,15 @@ pub fn search(text: &str, near: Option<LatLon>, lang: Lang) -> Request {
     ))
 }
 
+/// By kind of place: few petrol stations are called "petrol station".
+pub fn fuel(near: LatLon, lang: Lang) -> Request {
+    let lang = lang.pick("&lang=en", "");
+    get(format!(
+        "https://photon.komoot.io/reverse?lat={:.4}&lon={:.4}&radius=30&osm_tag=amenity:fuel&limit=10{lang}",
+        near.lat, near.lon
+    ))
+}
+
 pub fn places(response: &Response) -> Result<Vec<Place>, Failure> {
     let answer: Value = serde_json::from_slice(response.success()?)
         .map_err(|_| Failure::Unexpected("damaged JSON"))?;
