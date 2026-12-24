@@ -144,6 +144,11 @@ final class Engine {
         work()
     }
 
+    func searchNow(_ text: String) {
+        core.searchSubmit(text: text)
+        work()
+    }
+
     func searchResults() -> SearchResults {
         core.searchResults()
     }

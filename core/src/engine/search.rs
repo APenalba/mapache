@@ -8,7 +8,7 @@ use crate::service::{Provider, Turns};
 #[derive(Default)]
 pub struct Search {
     text: String,
-    /// What the request in flight is about, and whether it is for a destination.
+    /// What the request in flight is about, and whether it is a full search.
     asked: Option<(String, Provider, bool)>,
     found: Vec<Place>,
     found_for: String,
@@ -16,6 +16,8 @@ pub struct Search {
     turns: Turns,
     /// The text came from a link: set out for the first result.
     is_destination: bool,
+    /// Suggestions are not enough: they gave no place, or the rider pressed "search".
+    is_full: bool,
 }
 
 pub struct SearchState<'a> {
@@ -32,11 +34,16 @@ impl Search {
             return;
         }
         self.text = text.trim().into();
-        (self.failed, self.is_destination) = (false, false);
+        (self.failed, self.is_destination, self.is_full) = (false, false, false);
         if self.text.is_empty() {
             self.found.clear();
             self.found_for.clear();
         }
+    }
+
+    pub fn submit(&mut self, text: &str) {
+        self.type_text(text);
+        self.is_full = !self.text.is_empty();
     }
 
     pub fn go_to_first(&mut self, text: &str) {
@@ -79,31 +86,30 @@ impl Search {
         SearchState {
             text: &self.found_for,
             places: &self.found,
-            searching: !self.failed && self.text != self.found_for,
+            searching: !self.failed && (self.is_full || self.text != self.found_for),
             failed: self.failed,
         }
     }
 
     pub fn poll(&mut self, now_ms: u64, near: Option<LatLon>, lang: Lang) -> Option<Request> {
-        if self.asked.is_some() || self.failed || self.text == self.found_for {
+        if self.asked.is_some() || self.failed || (self.text == self.found_for && !self.is_full) {
             return None;
         }
         let provider = self.turns.next(now_ms)?;
-        // Without a position yet, the middle of Luxembourg is as good as any place.
-        let near = near.unwrap_or(LatLon::new(49.75, 6.13));
-        self.asked = Some((self.text.clone(), provider, self.is_destination));
-        Some(if self.is_destination {
-            provider.search(&self.text, near, lang)
-        } else {
-            provider.suggest(&self.text, near, lang)
+        // Suggestions need a place to look around.
+        let centre = near.filter(|_| !self.is_destination && !self.is_full);
+        self.asked = Some((self.text.clone(), provider, centre.is_none()));
+        Some(match centre {
+            Some(near) => provider.suggest(&self.text, near, lang),
+            None => provider.search(&self.text, near, lang),
         })
     }
 
     pub fn answered(&mut self, now_ms: u64, response: &Response) {
-        let Some((text, provider, is_destination)) = self.asked.take() else {
+        let Some((text, provider, is_full)) = self.asked.take() else {
             return;
         };
-        let found = if is_destination {
+        let found = if is_full {
             provider.found(response)
         } else {
             provider.suggestions(response)
@@ -111,6 +117,14 @@ impl Search {
         match found {
             Ok(places) => {
                 self.turns.succeeded(provider);
+                let is_current = text == self.text;
+                if is_current && !is_full && places.is_empty() {
+                    self.is_full = true;
+                    return;
+                }
+                if is_current && is_full {
+                    self.is_full = false;
+                }
                 (self.found, self.found_for) = (places, text);
             }
             Err(failure) => {
@@ -118,5 +132,34 @@ impl Search {
                 self.failed = self.turns.next(now_ms).is_none();
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn words_without_a_place_and_the_search_key_ask_for_a_full_search() {
+        let near = Some(LatLon::new(49.6, 6.13));
+        let nothing = Response {
+            status: 200,
+            body: b")]}'\n[[\"\",[]]]".into(),
+            ..Response::default()
+        };
+        let mut search = Search::default();
+        search.type_text("fuel");
+        let request = search.poll(0, near, Lang::En).unwrap();
+        assert!(request.url.contains("suggest=p"));
+        search.answered(0, &nothing);
+        let request = search.poll(0, near, Lang::En).unwrap();
+        assert!(!request.url.contains("suggest=p"));
+        search.answered(0, &nothing);
+        assert!(!search.state().searching);
+        assert!(search.poll(0, near, Lang::En).is_none());
+
+        search.submit("fuel");
+        let request = search.poll(0, near, Lang::En).unwrap();
+        assert!(!request.url.contains("suggest=p"));
     }
 }
