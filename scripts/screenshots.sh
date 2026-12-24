@@ -33,23 +33,27 @@ for _ in 1 2 3; do
   limit=120 sim bootstatus "$phone" -b >/dev/null || true
 done
 [ -n "${installed:-}" ] || { echo "The simulator does not answer"; exit 1; }
+data="$(sim get_app_container "$phone" "$app" data)/Library/Application Support"
+
+# How often the app has said in its log that it is in front.
+shown() { cat "$data"/log*.txt 2>/dev/null | grep -c 'app: on screen' || true; }
 
 shoot() {
   if is_late; then return; fi
-  local locale=es_ES
+  local locale=es_ES before
   [ "$2" = es ] || locale=en_GB
+  before=$(shown)
   # In one step: iOS starts the app again by itself when the position moves.
   limit=60 sim launch --terminate-running-process "$phone" "$app" -AppleLanguages "($2)" -AppleLocale "$locale" -screen "$1" || true
-  sleep 8
+  # Two seconds, or twenty when the machine is busy.
+  for _ in {1..40}; do
+    [ "$(shown)" -le "$before" ] || break
+    sleep 1
+  done
+  sleep 5
   # The ground of Apple's map comes from the network.
   case $1 in home | showing | trip | offline) sleep 8 ;; esac
-  local file="build/screenshots/$1-$2-$3.png"
-  sim io "$phone" screenshot "$file" || true
-  # An empty screen is a small file: the app was still starting.
-  if [ "$(wc -c <"$file" 2>/dev/null || echo 0)" -lt 150000 ]; then
-    sleep 15
-    sim io "$phone" screenshot "$file" || true
-  fi
+  sim io "$phone" screenshot "build/screenshots/$1-$2-$3.png" || true
 }
 
 mkdir -p build/screenshots
@@ -78,7 +82,6 @@ for screen in settings route log; do shoot "$screen" en light; done
 # A real trip, with real services: left unfinished as if iOS had closed the app at a petrol station.
 sim terminate "$phone" "$app" || true
 sim location "$phone" start --speed=12 38.7105,-9.1372 38.7139,-9.1395 38.7220,-9.1455 || true
-data="$(sim get_app_container "$phone" "$app" data)/Library/Application Support" || exit 0
 since_2001=$(($(date +%s) - 978307200))
 echo "{\"date\":$since_2001,\"destination\":{\"name\":\"Cabo da Roca\",\"detail\":\"\",\"latitude\":38.7804,\"longitude\":-9.4989}}" \
   >"$data/trip.json"
