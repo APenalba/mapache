@@ -1,6 +1,8 @@
 import SwiftUI
 
 extension Color {
+    /// Not `accentColor`, which is blue wherever the catalogue has no say.
+    static let brand = Color("AccentColor")
     /// The dash card and what belongs to it, the same by day and by night.
     static let ink = routeEdge
     /// Text over the accent colour, which is dark by day and bright at night.
@@ -16,11 +18,16 @@ extension View {
         if #available(iOS 26, *) {
             glassEffect(.regular.tint(Color(.systemBackground).opacity(0.72)), in: shape)
         } else {
-            background(
-                AnyShapeStyle(
-                    Material.thick.shadow(.drop(color: .black.opacity(0.25), radius: 8, y: 2))),
-                in: shape)
+            solid(in: shape)
         }
+    }
+
+    /// For what is large and has to be read in the sun.
+    func solid(in shape: some Shape) -> some View {
+        background(
+            AnyShapeStyle(
+                Material.ultraThick.shadow(.drop(color: .black.opacity(0.25), radius: 8, y: 2))),
+            in: shape)
     }
 
     /// An action of the panel, big enough for gloves.
@@ -69,7 +76,7 @@ struct RoundButton: View {
             Image(systemName: symbol)
                 .font(.title3.weight(.semibold))
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(Color.brand)
                 .frame(width: 56, height: 56)
                 .contentShape(.circle)
                 .floating(in: .circle)
@@ -91,7 +98,7 @@ struct StarButton: View {
         } label: {
             Image(systemName: isFavourite ? "star.fill" : "star")
                 .font(.title2)
-                .foregroundStyle(isFavourite ? Color.accentColor : .primary)
+                .foregroundStyle(isFavourite ? Color.brand : .primary)
                 .frame(width: 52, height: 52)
                 .contentShape(.rect)
         }

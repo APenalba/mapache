@@ -11,7 +11,7 @@ sim() {
 }
 within() { perl -e 'alarm shift; exec @ARGV' "$@"; }
 # Whatever is not photographed by then is left out.
-is_late() { [ "$SECONDS" -gt 900 ]; }
+is_late() { [ "$SECONDS" -gt 1200 ]; }
 
 phone=$(within 60 xcrun simctl list devices available | grep -E 'iPhone [0-9]+ Pro \(' | tail -1 | grep -oE '[0-9A-F-]{36}')
 app=io.github.apenalba.mapache
@@ -40,7 +40,7 @@ shoot() {
   [ "$2" = es ] || locale=en_GB
   sim terminate "$phone" "$app" 2>/dev/null || true
   sim launch "$phone" "$app" -AppleLanguages "($2)" -AppleLocale "$locale" -screen "$1" || true
-  sleep 5
+  sleep 8
   # The ground of Apple's map comes from the network.
   case $1 in home | showing | trip | offline) sleep 8 ;; esac
   sim io "$phone" screenshot "build/screenshots/$1-$2-$3.png" || true
@@ -53,20 +53,20 @@ sim privacy "$phone" grant location-always "$app" || true
 # MapKit takes its time the first time.
 sim launch "$phone" "$app" -screen home || true
 sleep 30
-for screen in home trip offline search search-found search-failing \
-  settings route voice alerts dash maps connection log about; do
+for screen in trip home offline settings voice alerts dash search search-found search-failing \
+  maps connection about; do
   shoot "$screen" es light
 done
-shoot home en light
-shoot settings en light
-
-sim ui "$phone" content_size accessibility-extra-extra-extra-large || true
-for screen in home trip settings; do shoot "$screen" es largest; done
-sim ui "$phone" content_size large || true
 
 sim ui "$phone" appearance dark || true
-for screen in home showing trip settings; do shoot "$screen" es dark; done
+for screen in showing trip settings; do shoot "$screen" es dark; done
 sim ui "$phone" appearance light || true
+
+sim ui "$phone" content_size accessibility-extra-extra-extra-large || true
+for screen in home trip; do shoot "$screen" es largest; done
+sim ui "$phone" content_size large || true
+
+for screen in settings route log; do shoot "$screen" en light; done
 
 # A real trip, with real services: left unfinished as if iOS had closed the app at a petrol station.
 sim terminate "$phone" "$app" || true

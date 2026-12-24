@@ -44,7 +44,7 @@ struct WelcomeScreen: View {
         HStack(spacing: 6) {
             ForEach(Page.allCases, id: \.self) { one in
                 Capsule()
-                    .fill(one == page ? Color.accentColor : Color(.tertiaryLabel))
+                    .fill(one == page ? Color.brand : Color(.tertiaryLabel))
                     .frame(width: one == page ? 22 : 8, height: 8)
             }
         }
@@ -107,7 +107,7 @@ struct WelcomeScreen: View {
         VStack(alignment: .leading, spacing: 20) {
             VStack(alignment: .leading, spacing: 10) {
                 Text(title).font(.largeTitle.weight(.bold)).accessibilityAddTraits(.isHeader)
-                Text(text).font(.body).foregroundStyle(.secondary)
+                Text(text).font(.body).foregroundStyle(.primary.opacity(0.75))
             }
             VStack(alignment: .leading, spacing: 10, content: content)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -145,12 +145,12 @@ struct WelcomeScreen: View {
                 Button {
                     if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                 } label: {
-                    Text("Open Settings").panelAction(.accentColor, .onAccent)
+                    Text("Open Settings").panelAction(.brand, .onAccent)
                 }
                 Button { next() } label: { Text("Not now").panelAction(.quiet, .primary) }
             } else {
                 Button { next() } label: {
-                    Text(page == .hands ? "Start" : "Continue").panelAction(.accentColor, .onAccent)
+                    Text(page == .hands ? "Start" : "Continue").panelAction(.brand, .onAccent)
                 }
             }
         }

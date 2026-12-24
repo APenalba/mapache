@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The glass at the bottom. With very large text it scrolls instead of covering the map.
+/// The panel at the bottom. With very large text it scrolls instead of covering the map.
 struct PanelFrame<Content: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @ViewBuilder let content: Content
@@ -17,7 +17,7 @@ struct PanelFrame<Content: View>: View {
         }
         .frame(maxWidth: .infinity)
         .clipShape(shape)
-        .floating(in: shape)
+        .solid(in: shape)
     }
 }
 
@@ -36,6 +36,8 @@ struct HomePanel: View {
                 Button { search(.go) } label: {
                     Label("Where to?", systemImage: "magnifyingglass")
                         .font(.headline)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.6)
                         .padding(.horizontal, 18)
                         .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
                         .background(Color.quiet, in: .rect(cornerRadius: 28, style: .continuous))
@@ -82,7 +84,7 @@ struct HomePanel: View {
                         hasLink = false
                         engine.goToCopiedLink()
                     }
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(Color.brand)
                 }
                 ForEach(engine.places.favourites) { place in
                     chip("\(place.name)", symbol: "star.fill") { engine.go(to: place) }
@@ -93,7 +95,7 @@ struct HomePanel: View {
             }
         }
         .scrollIndicators(.hidden)
-        // To the very edge of the glass.
+        // To the very edge of the panel.
         .contentMargins(.horizontal, 14, for: .scrollContent)
         .padding(.horizontal, -14)
     }
@@ -133,7 +135,7 @@ private struct PlaceTile: View {
             VStack(alignment: .leading, spacing: 4) {
                 Label(title, systemImage: symbol).font(.headline)
                 Group {
-                    if let place { Text(place.address) } else { Text("Tap to set") }
+                    if let place { Text(place.name) } else { Text("Tap to set") }
                 }
                 .font(.subheadline)
                 .lineLimit(1)
@@ -144,7 +146,7 @@ private struct PlaceTile: View {
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, minHeight: 76, maxHeight: .infinity, alignment: .leading)
             .background(
-                place == nil ? Color.quiet : .accentColor,
+                place == nil ? Color.quiet : .brand,
                 in: .rect(cornerRadius: 22, style: .continuous))
             .contentShape(.rect(cornerRadius: 22))
         }
@@ -184,7 +186,7 @@ struct PickedPlace: View {
             .padding(.leading, 6)
             HStack(spacing: 10) {
                 Button(action: cancel) { Text("Cancel").panelAction(.quiet, .primary) }
-                Button(action: go) { Text("Go here").panelAction(.accentColor, .onAccent) }
+                Button(action: go) { Text("Go here").panelAction(.brand, .onAccent) }
             }
             .buttonStyle(.press)
         }

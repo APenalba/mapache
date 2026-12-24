@@ -17,11 +17,13 @@ struct RouteSettings: View {
                 Text("If there is no other way, the route uses them all the same.")
             }
             Section {
-                Picker("Change to a quicker route", selection: $engine.options.changeRouteFromMin) {
+                Picker("Change by itself", selection: $engine.options.changeRouteFromMin) {
                     Text("Never").tag(UInt8?.none)
                     Text("From 3 min").tag(UInt8?.some(3))
                     Text("From 10 min").tag(UInt8?.some(10))
                 }
+            } header: {
+                Text("When another way is quicker")
             } footer: {
                 Text("It changes by itself when the traffic makes another way this much quicker. A route you chose by hand stays.")
             }

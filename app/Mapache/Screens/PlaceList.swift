@@ -53,7 +53,7 @@ struct PlaceRow: View {
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.headline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.secondary)
                     .frame(width: 48, height: 52)
                     .contentShape(.rect)
             }

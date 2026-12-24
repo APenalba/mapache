@@ -131,7 +131,7 @@ struct TripMapContent: MapContent {
                 destination.name, systemImage: "flag.checkered",
                 coordinate: CLLocationCoordinate2D(destination)
             )
-            .tint(Color.accentColor)
+            .tint(Color.brand)
         }
     }
 }

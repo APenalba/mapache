@@ -80,6 +80,8 @@ struct SettingsScreen: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: "Mapache \(AppFacts.version)")
                         .font(.headline)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
                         .foregroundStyle(.white)
                     Text(AppFacts.expiry(engine.signatureEnds) ?? String(localized: "The map of your motorcycle"))
                         .font(.subheadline)

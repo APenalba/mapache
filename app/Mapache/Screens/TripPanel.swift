@@ -28,7 +28,6 @@ struct TripPanel: View {
                 Button { engine.stopTrip() } label: {
                     Text("End route").panelAction(.ending, .white)
                 }
-                .layoutPriority(1)
             }
             .buttonStyle(.press)
         }
@@ -99,7 +98,7 @@ private struct TripOutlook: View {
     private func state(_ text: LocalizedStringKey, symbol: String? = nil) -> some View {
         HStack(spacing: 12) {
             if let symbol {
-                Image(systemName: symbol).foregroundStyle(Color.accentColor)
+                Image(systemName: symbol).foregroundStyle(Color.brand)
             } else {
                 ProgressView()
             }

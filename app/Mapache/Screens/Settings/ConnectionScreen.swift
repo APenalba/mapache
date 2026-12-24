@@ -164,7 +164,7 @@ private struct Check<Action: View>: View {
 
     private var look: (symbol: String, colour: Color, name: LocalizedStringKey) {
         switch state {
-        case .right: ("checkmark.circle.fill", .accentColor, "Right")
+        case .right: ("checkmark.circle.fill", .brand, "Right")
         case .wrong: ("exclamationmark.triangle.fill", .orange, "To fix")
         case .unknown: ("circle.dotted", .secondary, "Not checked")
         }

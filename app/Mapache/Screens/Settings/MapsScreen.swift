@@ -5,6 +5,7 @@ struct MapsScreen: View {
     @Environment(Engine.self) private var engine
     @State private var regions: [Region] = []
     @State private var isStuck = false
+    @State private var isFull = false
     @State private var text = ""
 
     private struct Country: Identifiable {
@@ -26,7 +27,10 @@ struct MapsScreen: View {
                 } footer: {
                     Text("Maps bring roads, speed limits and fixed cameras. Mapache downloads by itself what is around you and along your route, and renews it. Download a region to have all of it without signal.")
                 }
-                if isStuck {
+                if isFull {
+                    Label("The phone has no room for the map", systemImage: "externaldrive.badge.xmark")
+                        .font(.subheadline.weight(.semibold))
+                } else if isStuck {
                     Label(
                         "No connection. The download resumes when you are back online.",
                         systemImage: "wifi.slash"
@@ -73,6 +77,7 @@ struct MapsScreen: View {
             while !Task.isCancelled {
                 regions = await engine.regions()
                 isStuck = engine.isDownloadStuck
+                isFull = engine.isStorageFull
                 try? await Task.sleep(for: .milliseconds(700))
             }
         }
@@ -143,7 +148,7 @@ private struct RegionRow: View {
             } else if isComplete {
                 button("Remove", symbol: "trash", .secondary) { isRemoving = true }
             } else {
-                button("Download", symbol: "arrow.down.circle.fill", .accentColor) {
+                button("Download", symbol: "arrow.down.circle.fill", .brand) {
                     engine.download(region: region)
                 }
             }

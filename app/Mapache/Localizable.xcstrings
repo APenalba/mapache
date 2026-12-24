@@ -298,6 +298,17 @@
         }
       }
     },
+    "Change by itself" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambiar sola"
+          }
+        }
+      }
+    },
     "Change the place of Home?" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -316,17 +327,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "¿Cambiar el lugar de Trabajo?"
-          }
-        }
-      }
-    },
-    "Change to a quicker route" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cambiar a una ruta más rápida"
           }
         }
       }
@@ -2740,6 +2740,17 @@
         }
       }
     },
+    "The phone has no room for the map" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El móvil no tiene sitio para el mapa"
+          }
+        }
+      }
+    },
     "The search service does not answer right now." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3143,6 +3154,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lo de otros conductores viene de Waze, que recibe tu posición aproximada. Con los tres últimos apagados no se le pregunta."
+          }
+        }
+      }
+    },
+    "When another way is quicker" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuando hay otra más rápida"
           }
         }
       }

@@ -52,7 +52,7 @@ struct AboutScreen: View {
             Link(destination: url) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: name).foregroundStyle(Color.primary)
-                    Text(what).font(.subheadline).foregroundStyle(.secondary)
+                    Text(what).font(.subheadline).foregroundStyle(Color.secondary)
                 }
             }
         }
