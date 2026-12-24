@@ -41,10 +41,22 @@ impl<'a> Line<'a> {
     }
 
     /// Where a roundabout entered at `in_m` is left, looking no further than `end_m`.
+    pub fn roundabout_exit(&self, in_m: f32, end_m: f32, clockwise: bool) -> Option<f32> {
+        self.round(in_m, end_m, clockwise).map(|(exit_m, _)| exit_m)
+    }
+
+    /// The way traffic goes round, if the line stays in the circle long enough to tell.
+    pub fn goes_clockwise(&self, in_m: f32, end_m: f32) -> Option<bool> {
+        let (_, right) = self.round(in_m, end_m, true)?;
+        let (_, left) = self.round(in_m, end_m, false)?;
+        (right.max(left) > 60.0 && (right - left).abs() > 30.0).then_some(right > left)
+    }
+
+    /// The end of a roundabout and how many degrees it turns until there.
     ///
     /// Driving round turns steadily to one side and leaving turns back to the other, so the road out
     /// starts where the bearing has stopped advancing.
-    pub fn roundabout_exit(&self, in_m: f32, end_m: f32, clockwise: bool) -> Option<f32> {
+    fn round(&self, in_m: f32, end_m: f32, clockwise: bool) -> Option<(f32, f64)> {
         let side = if clockwise { 1.0 } else { -1.0 };
         let mut previous = self.bearing(in_m, in_m + STEP_M)?;
         let (mut turned, mut furthest, mut exit_m) = (0.0, 0.0, in_m);
@@ -58,7 +70,7 @@ impl<'a> Line<'a> {
             }
             here_m += STEP_M;
         }
-        Some(exit_m)
+        Some((exit_m, furthest))
     }
 
     fn bearing(&self, from_m: f32, to_m: f32) -> Option<f64> {

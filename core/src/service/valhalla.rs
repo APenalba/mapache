@@ -91,8 +91,11 @@ fn maneuvers(steps: &Value, points: &[World], along_m: &[f32]) -> Result<Vec<Man
         let kind = step["type"].as_u64().unwrap_or_default();
         if kind == LEAVES_ROUNDABOUT
             && let Some(entry) = maneuvers.last_mut()
-            && let Turn::Roundabout { degrees, .. } = &mut entry.turn
+            && let Turn::Roundabout {
+                degrees, clockwise, ..
+            } = &mut entry.turn
         {
+            *clockwise = line.goes_clockwise(entry.along_m, at_m).unwrap_or(false);
             *degrees = line
                 .bend(entry.along_m, at_m)
                 .map(|bend| bend.round() as i16);

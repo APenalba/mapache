@@ -324,7 +324,9 @@ struct Step<'a> {
     pieces: &'a [Value],
 }
 
-const TURN_WORD: u64 = 14;
+fn is_name(piece: &Value) -> bool {
+    piece[0] == 2 && piece[1][1] == 1
+}
 
 impl<'a> Step<'a> {
     fn read(step: &'a Value) -> Self {
@@ -343,7 +345,7 @@ impl<'a> Step<'a> {
             return self.roundabout(line, at_m, end_m);
         }
         if has("merge") {
-            return self.on_ramp(line, at_m).unwrap_or(Turn::Merge);
+            return self.merge(line, at_m);
         }
         if has("ferry") {
             return Turn::Ferry;
@@ -369,18 +371,37 @@ impl<'a> Step<'a> {
     /// "Keep left" comes with the icon of a turn, and without markup only the sentence tells.
     fn says_keep(&self) -> bool {
         self.markup.contains("type='KEEP'")
-            || self.pieces.iter().any(|piece| {
-                let words = text(&piece[1][0]);
-                words.starts_with("Mantente") || words.starts_with("Keep")
-            })
+            || self
+                .words()
+                .any(|word| matches!(word.as_str(), "keep" | "mantente" | "mantenerte"))
     }
 
-    /// A ramp onto a motorway shares its icon with plain merging, but names a side.
-    fn on_ramp(&self, line: &Line, at_m: f32) -> Option<Turn> {
-        let word = self.pieces.iter().find(|p| p[0] == TURN_WORD)?;
-        let word = text(&word[1][0]);
-        let left = word.starts_with("izq") || word.starts_with("left");
-        Some(line.ramp(at_m, left))
+    /// Joining a road has one icon for all sides. Without a side it is just merging.
+    fn merge(&self, line: &Line, at_m: f32) -> Turn {
+        let markup = between(self.markup, "side='", "'").map(|side| side == "LEFT");
+        let words = || {
+            self.words().find_map(|word| match word.as_str() {
+                "left" => Some(true),
+                "right" => Some(false),
+                word if word.starts_with("izquierd") => Some(true),
+                word if word.starts_with("derech") => Some(false),
+                _ => None,
+            })
+        };
+        let bend = || {
+            let bend = line.bend(at_m, at_m).filter(|bend| bend.abs() > 25.0);
+            bend.map(|bend| bend < 0.0)
+        };
+        let left = markup.or_else(words).or_else(bend);
+        left.map_or(Turn::Merge, |left| line.ramp(at_m, left))
+    }
+
+    /// The sentence without the names of roads and places.
+    fn words(&self) -> impl Iterator<Item = String> {
+        let plain = self.pieces.iter().filter(|piece| !is_name(piece));
+        plain
+            .flat_map(|piece| text(&piece[1][0]).split(|c: char| !c.is_alphabetic()))
+            .map(str::to_lowercase)
     }
 
     fn roundabout(&self, line: &Line, at_m: f32, end_m: f32) -> Turn {
@@ -392,7 +413,9 @@ impl<'a> Step<'a> {
         let exit = ordinal.and_then(|word| ORDINALS.iter().position(|o| *o == word));
         // Entering and leaving are separate steps when a stop lies in the circle.
         let whole = !self.markup.contains("'ROUNDABOUT_EXIT'");
-        let clockwise = self.icon.ends_with("left");
+        let clockwise = line
+            .goes_clockwise(at_m, end_m)
+            .unwrap_or(self.icon.ends_with("left"));
         let out_m = line.roundabout_exit(at_m, end_m, clockwise);
         let degrees = out_m
             .filter(|_| whole && at_m > 15.0)
@@ -426,23 +449,22 @@ impl<'a> Step<'a> {
     /// The first highlighted name, once past the road the rider is already on ("X turns left onto Y"),
     /// the roundabout's own name and the exit's number.
     fn road(&self, turn: Turn) -> String {
-        let highlighted = |piece: &Value| piece[0] == 2 && piece[1][1] == 1;
         let label = self.exit_label().and_then(|label| {
-            let is_label = |p: &Value| highlighted(p) && text(&p[1][0]) == label;
+            let is_label = |p: &Value| is_name(p) && text(&p[1][0]) == label;
             self.pieces.iter().position(is_label)
         });
         let pieces = match label {
             Some(label) => &self.pieces[label + 1..],
             None => {
-                let current = self.pieces.iter().take_while(|p| highlighted(p)).count();
+                let current = self.pieces.iter().take_while(|p| is_name(p)).count();
                 &self.pieces[current..]
             }
         };
         // One name may come in several pieces: "Avenue de l", "'", "Aéroport".
         let name: String = pieces
             .iter()
-            .skip_while(|p| !highlighted(p))
-            .take_while(|p| highlighted(p))
+            .skip_while(|p| !is_name(p))
+            .take_while(|p| is_name(p))
             .map(|p| text(&p[1][0]))
             .collect();
         let compass_point = turn == Turn::Depart && name.starts_with(char::is_lowercase);
@@ -473,6 +495,59 @@ mod tests {
 
     fn sample() -> Route {
         routes(&answer(SAMPLE)).unwrap().remove(0)
+    }
+
+    /// A bend of `degrees` in the middle of 200 m.
+    fn corner(degrees: f64) -> Vec<World> {
+        let start = LatLon::new(49.6, 6.13).to_world();
+        let corner = start.moved_by(0.0, -100.0);
+        let (east, north) = degrees.to_radians().sin_cos();
+        vec![start, corner, corner.moved_by(east * 100.0, -north * 100.0)]
+    }
+
+    fn turn_at(degrees: f64, icon: &str, markup: &str, sentence: &str) -> Turn {
+        let points = corner(degrees);
+        let along_m = Route::measure(&points);
+        let pieces = serde_json::json!([[1, [sentence]], [2, ["Right Keep Rd", 1]]]);
+        let step = Step {
+            icon,
+            markup,
+            pieces: items(&pieces),
+        };
+        step.turn(&Line::new(&points, &along_m), 100.0, 200.0)
+    }
+
+    #[test]
+    fn joining_a_road_has_a_side_only_when_something_tells() {
+        let lanes = "Usa los 2 carriles izquierdos para tomar la rampa hacia ";
+        for (degrees, markup, sentence, turn) in [
+            (5.0, "<turn side='LEFT'>x</turn>", "", Turn::SlightLeft),
+            (5.0, "", lanes, Turn::SlightLeft),
+            (
+                5.0,
+                "",
+                "Use the right 2 lanes to merge onto ",
+                Turn::SlightRight,
+            ),
+            (65.0, "", "Merge onto ", Turn::Right),
+            (5.0, "", "Merge onto ", Turn::Merge),
+        ] {
+            assert_eq!(
+                turn_at(degrees, "merge", markup, sentence),
+                turn,
+                "{sentence}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_fork_is_not_a_turn() {
+        let lanes = "Usa los 2 carriles izquierdos y mantente a la izquierda hacia ";
+        assert_eq!(turn_at(-30.0, "turn-left", "", lanes), Turn::KeepLeft);
+        assert_eq!(
+            turn_at(-80.0, "turn-left", "", "Turn left onto "),
+            Turn::Left
+        );
     }
 
     #[test]
