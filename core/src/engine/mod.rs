@@ -859,6 +859,11 @@ impl Engine {
         self.atlas.is_stuck(now_ms)
     }
 
+    /// Whether the phone has no room for the map that is downloaded.
+    pub fn is_storage_full(&self) -> bool {
+        self.atlas.is_full()
+    }
+
     /// Finding out where a link leads.
     pub fn is_opening_link(&self) -> bool {
         let is_link = |purpose: &Purpose| matches!(purpose, Purpose::Link { act, .. } if *act == self.last_act);
@@ -905,6 +910,7 @@ impl Engine {
 
     pub fn set_connection(&mut self, connection: Connection) {
         self.connection = connection;
+        self.atlas.set_free(connection == Connection::Free);
     }
 
     pub fn app_visible(&mut self, visible: bool) {

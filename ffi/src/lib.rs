@@ -597,6 +597,12 @@ impl Mapache {
     pub fn is_download_stuck(&self, now_ms: u64) -> bool {
         guarded(|| self.engine().is_download_stuck(now_ms))
     }
+
+    /// The phone has no room for the map. A download goes on by itself some minutes after there is,
+    /// or at once when the rider asks for a region again or removes one.
+    pub fn is_storage_full(&self) -> bool {
+        guarded(|| self.engine().is_storage_full())
+    }
 }
 
 impl Mapache {
