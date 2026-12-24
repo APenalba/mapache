@@ -113,7 +113,8 @@ struct MainScreen: View {
             Map(position: $position) {
                 UserAnnotation()
                 TripMapContent(
-                    drawing: drawing, destination: trip?.destination, detail: detail, choose: choose)
+                    drawing: drawing, destination: trip?.destination, detail: detail,
+                    extras: extras, choose: choose)
                 if let picked {
                     Marker(picked.name, coordinate: CLLocationCoordinate2D(picked)).tint(.orange)
                 }
@@ -125,6 +126,14 @@ struct MainScreen: View {
             .onTapGesture(coordinateSpace: .global) { choose(at: $0, on: map) }
             .gesture(HoldGesture { pick(at: $0, on: map) })
         }
+    }
+
+    /// None while the drawing is of another list than the panel.
+    private var extras: [Int32] {
+        guard let trip, trip.remainingS != nil, trip.routes.count == drawing.routes.count else {
+            return []
+        }
+        return trip.routes.map(\.extraS)
     }
 
     private var overPanel: some View {

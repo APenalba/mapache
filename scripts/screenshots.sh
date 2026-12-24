@@ -39,11 +39,17 @@ shoot() {
   local locale=es_ES
   [ "$2" = es ] || locale=en_GB
   # In one step: iOS starts the app again by itself when the position moves.
-  sim launch --terminate-running-process "$phone" "$app" -AppleLanguages "($2)" -AppleLocale "$locale" -screen "$1" || true
+  limit=60 sim launch --terminate-running-process "$phone" "$app" -AppleLanguages "($2)" -AppleLocale "$locale" -screen "$1" || true
   sleep 8
   # The ground of Apple's map comes from the network.
   case $1 in home | showing | trip | offline) sleep 8 ;; esac
-  sim io "$phone" screenshot "build/screenshots/$1-$2-$3.png" || true
+  local file="build/screenshots/$1-$2-$3.png"
+  sim io "$phone" screenshot "$file" || true
+  # An empty screen is a small file: the app was still starting.
+  if [ "$(wc -c <"$file" 2>/dev/null || echo 0)" -lt 150000 ]; then
+    sleep 15
+    sim io "$phone" screenshot "$file" || true
+  fi
 }
 
 mkdir -p build/screenshots
@@ -54,7 +60,7 @@ sim privacy "$phone" grant location-always "$app" || true
 # MapKit takes its time the first time.
 sim launch --terminate-running-process "$phone" "$app" -screen home || true
 sleep 30
-for screen in trip home settings voice alerts maps connection search-failing; do
+for screen in home trip settings voice alerts maps connection search-failing; do
   shoot "$screen" es light
 done
 

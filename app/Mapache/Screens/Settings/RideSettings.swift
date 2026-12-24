@@ -101,7 +101,10 @@ struct VoiceSettings: View {
         .navigationTitle("Voice")
         .task {
             let language = Bundle.main.preferredLocalizations.first ?? "en"
-            voices = Voice.options(language: String(language.prefix(2)))
+            // iOS takes its time to list them, the first time above all.
+            voices = await Task.detached {
+                Voice.options(language: String(language.prefix(2)))
+            }.value
             // A voice may have been deleted from the phone.
             if !voices.isEmpty, !voices.contains(where: { $0.id == voice }) { voice = "" }
         }

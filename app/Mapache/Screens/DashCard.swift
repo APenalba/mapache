@@ -66,7 +66,7 @@ struct DashCard: View {
             )
         case .wrongWay:
             return (
-                String(localized: "You are riding the wrong way"),
+                String(localized: "You are riding away from the route"),
                 line ?? String(localized: "Turn round when it is safe.")
             )
         case .arrived:

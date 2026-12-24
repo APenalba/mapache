@@ -19,7 +19,9 @@ struct TripPanel: View {
             }
             .padding(.leading, 6)
             TripOutlook(trip: trip).padding(.horizontal, 6)
-            if trip.routes.count > 1, trip.phase != .arrived { RouteCards(trip: trip) }
+            if trip.routes.count > 1, trip.remainingS != nil, trip.phase != .arrived {
+                RouteCards(trip: trip)
+            }
             let sides =
                 typeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
@@ -53,6 +55,10 @@ private struct TripOutlook: View {
         default:
             if let seconds = trip.remainingS, let metres = trip.remainingM {
                 figures(seconds, metres)
+            } else if trip.phase == .wrongWay {
+                state(
+                    "The times come back when you follow the route",
+                    symbol: "arrow.uturn.backward")
             } else {
                 state("Calculating the route")
             }
