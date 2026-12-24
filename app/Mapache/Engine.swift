@@ -371,7 +371,7 @@ final class Engine {
         while let effect = core.nextEffect() {
             switch effect {
             case .speak(let parts):
-                log("voice", parts.map(\.text).joined())
+                log(LogFile.speech, parts.map(\.text).joined())
                 voice.speak(parts)
             case .chime:
                 log("voice", "beep")
