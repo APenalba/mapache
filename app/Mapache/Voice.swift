@@ -211,9 +211,10 @@ final class Voice: NSObject, @unchecked Sendable {
         let start = moment
         isBusy = true
         synthesizer.write(utterance(of: words)) { [weak self] buffer in
+            guard let self else { return }
             let piece = Sound(buffer)
-            self?.queue.async {
-                guard let self, self.moment == start + rendering.pieces else { return }
+            queue.async {
+                guard self.moment == start + rendering.pieces else { return }
                 if piece.samples.isEmpty {
                     // The end, unless nothing has come yet.
                     if rendering.pieces > 0 { self.finish(rendering) }
@@ -363,14 +364,16 @@ extension Voice: AVSpeechSynthesizerDelegate, AVAudioPlayerDelegate {
     }
 
     private func spoken(_ utterance: AVSpeechUtterance) {
+        let finished = ObjectIdentifier(utterance)
         queue.async { [self] in
-            if utterance === self.utterance { ended() }
+            if self.utterance.map(ObjectIdentifier.init) == finished { ended() }
         }
     }
 
     func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully: Bool) {
+        let finished = ObjectIdentifier(player)
         queue.async { [self] in
-            if player === self.player { ended() }
+            if self.player.map(ObjectIdentifier.init) == finished { ended() }
         }
     }
 }
