@@ -7,8 +7,9 @@ final class Network: Sendable {
     private let session = Network.makeSession(patience: 100)
     /// For the map: some megabytes on a bad connection take a while, and must not hold up the rest.
     private let mapSession = Network.makeSession(patience: 600)
-    /// Pages behind a shared link can be of any size. Nothing that is of use comes near this.
-    private static let limit = 10_000_000
+    /// Pages behind a shared link can be of any size. Nothing that is of use comes near this: the
+    /// largest piece of the map, Tokyo, has nine megabytes.
+    private static let limit = 20_000_000
 
     private static func makeSession(patience: TimeInterval) -> URLSession {
         let configuration = URLSessionConfiguration.ephemeral
