@@ -14,7 +14,7 @@ The dash of this bike shows whatever picture the phone sends it, a few times a s
 
 These are the pictures themselves, byte for byte as the dash gets them. The bike adds the street, the speed limit and a panel with the next turn and the arrival. On the phone there is little to do, and nothing while riding:
 
-![A trip, its route on the map and the settings, on the phone](docs/images/phone.webp)
+![The phone with the motorcycle connected at night, on a trip and in the settings](docs/images/phone.webp)
 
 ## What it does
 
