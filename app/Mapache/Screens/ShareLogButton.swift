@@ -11,14 +11,19 @@ struct ShareLogButton: View {
         var id: URL { url }
     }
 
+    /// Two megabytes to read, so not on the main thread.
+    private nonisolated static func export() async -> Log {
+        let url = await LogFile.shared.export()
+        let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+        // The oldest lines go first, so any of these tells that there was a ride.
+        let signs = [" position: first one", " \(LogFile.speech): ", " core: trip"]
+        return Log(url: url, hasPlaces: signs.contains { text.contains($0) })
+    }
+
     var body: some View {
         Button {
             Task {
-                let url = await LogFile.shared.export()
-                let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
-                // The oldest lines go first, so any of these tells that there was a ride.
-                let signs = [" position: first one", " voice: ", " core: trip"]
-                log = Log(url: url, hasPlaces: signs.contains { text.contains($0) })
+                log = await Self.export()
             }
         } label: {
             if isBig {

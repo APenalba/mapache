@@ -24,12 +24,20 @@ final class LogFile: @unchecked Sendable {
         queue.async { self.write("\(date.formatted(self.stamp)) \(topic): \(text)\n") }
     }
 
-    /// Both files in one, ready to share.
-    func export() async -> URL {
+    /// The topic of what the voice says, which names streets.
+    static let speech = "says"
+
+    /// Both files in one, ready to share. Without places, the streets that were spoken are left out.
+    func export(withPlaces: Bool = true) async -> URL {
         await withCheckedContinuation { done in
             queue.async {
                 var all = (try? Data(contentsOf: self.older)) ?? Data()
                 all.append((try? Data(contentsOf: self.current)) ?? Data())
+                if !withPlaces {
+                    let lines = String(decoding: all, as: UTF8.self).split(separator: "\n")
+                    let others = lines.filter { !$0.contains(" \(Self.speech): ") }
+                    all = Data(others.joined(separator: "\n").utf8)
+                }
                 let url = URL.temporaryDirectory.appending(path: "mapache-log.txt")
                 try? all.write(to: url)
                 done.resume(returning: url)
