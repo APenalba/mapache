@@ -83,7 +83,14 @@ pub fn road(tags: &Tags) -> Option<RoadTags> {
     };
     let limit = |key: &str| tags.get(key).and_then(|value| parse_limit(value));
     let both = limit("maxspeed");
-    let mut limits = ["maxspeed:forward", "maxspeed:backward"].map(|key| limit(key).or(both));
+    let of_lanes = |key: &str| tags.get(key).and_then(|value| limit_of_lanes(value));
+    let all_lanes = of_lanes("maxspeed:lanes");
+    let mut limits = ["forward", "backward"].map(|way| {
+        limit(&format!("maxspeed:{way}"))
+            .or(both)
+            .or_else(|| of_lanes(&format!("maxspeed:lanes:{way}")))
+            .or(all_lanes)
+    });
     if reversed {
         limits.swap(0, 1);
     }
@@ -119,6 +126,13 @@ pub fn road(tags: &Tags) -> Option<RoadTags> {
         reference: text("ref").split(';').next().unwrap_or("").to_owned(),
         reversed,
     })
+}
+
+/// The limit of a road that only has those of its lanes, if they are all the same.
+fn limit_of_lanes(value: &str) -> Option<Limit> {
+    let mut lanes = value.split('|').map(parse_limit);
+    let first = lanes.next()??;
+    lanes.all(|lane| lane == Some(first)).then_some(first)
 }
 
 /// Reads a `maxspeed` value. Limits that depend on the hour, the weather or a changing sign are
@@ -287,6 +301,22 @@ mod tests {
         ] {
             assert_eq!(parse_limit(value), expected, "{value}");
         }
+    }
+
+    #[test]
+    fn lanes_count_when_they_agree() {
+        let limits = |tags: &[(&'static str, &'static str)]| {
+            let tags = tags.iter().copied().chain([("highway", "primary")]);
+            super::road(&tags.collect()).unwrap().limits
+        };
+        let kmh = |kmh| Some(Limit::Kmh(kmh));
+        assert_eq!(limits(&[("maxspeed:lanes", "70|70|70")]), [kmh(70); 2]);
+        assert_eq!(limits(&[("maxspeed:lanes", "70|70|50")]), [None; 2]);
+        assert_eq!(limits(&[("maxspeed:lanes", "70||70")]), [None; 2]);
+        let both = [("maxspeed", "90"), ("maxspeed:lanes", "70|70")];
+        assert_eq!(limits(&both), [kmh(90); 2]);
+        let forward = [("maxspeed:lanes:forward", "70|70")];
+        assert_eq!(limits(&forward), [kmh(70), None]);
     }
 
     #[test]
