@@ -4,7 +4,9 @@ use crate::alert::{Alert, AlertKind};
 use crate::geo::{Fix, LatLon, World};
 use crate::lang::Lang;
 use crate::map::{Cell, CellId, Level, Road, RoadClass, SpeedLimit};
+use crate::options::{AlertSound, Directions, Options};
 use crate::route::{Maneuver, Route, Turn};
+use crate::units::Units;
 
 const TOWN: f64 = 13.9;
 const MOTORWAY: f64 = 33.0;
@@ -388,7 +390,7 @@ fn the_street_does_not_change_at_crossings_nor_beside_another_road() {
 fn a_route_that_comes_on_the_move_starts_where_the_bike_is() {
     let points = path(&[(0.0, 0.0), (0.0, 800.0), (400.0, 800.0)]);
     let turns = [
-        (30.0, Turn::Left, "Pl. Mayor"),
+        (30.0, Turn::Left, "Plaza Mayor"),
         (800.0, Turn::Right, "Av. de América"),
         (1200.0, Turn::Arrive, ""),
     ];
@@ -405,7 +407,7 @@ fn a_route_that_comes_on_the_move_starts_where_the_bike_is() {
     });
     assert_eq!(
         said[0].text,
-        "En 300 metros, gira a la derecha por la Avenue de América"
+        "En 300 metros, gira a la derecha por la Avenida de América"
     );
 }
 
@@ -472,6 +474,7 @@ fn a_roundabout_lasts_until_its_exit() {
         let turn = Turn::Roundabout {
             exit: None,
             degrees: Some(-90),
+            clockwise: false,
         };
         let after = exit_m as f32 + 100.0;
         let plan = Plan::new(&route(
@@ -552,4 +555,40 @@ fn a_long_tunnel_goes_on_along_the_map_without_a_route() {
     }
     let end = ride.last().unwrap().time_ms;
     assert_eq!(navigator.guidance(end).limit_kmh, Some(70));
+}
+
+#[test]
+fn a_rider_who_wants_few_words_in_miles_gets_them_and_news_wait_for_the_turn() {
+    let points = path(&[(0.0, 0.0), (0.0, 3000.0), (1000.0, 3000.0)]);
+    let mut navigator = Navigator::new(Lang::En);
+    navigator.set_options(Options {
+        units: Units::Feet,
+        directions: Directions::Brief,
+        speak_streets: false,
+        alert_sound: AlertSound::VoiceAndTone,
+        ..Options::default()
+    });
+    navigator.set_route(&route(&points, &[(3000.0, Turn::SlightRight, "Main St")]));
+    let ride = ride(&points, MOTORWAY, &[]);
+    let fixes = fixes(&ride, 4.0, &mut Noise::new(3));
+    let mut news = Some("From here on I know no speed limits or fixed cameras");
+    let mut said = vec![];
+    play(&mut navigator, &ride, &fixes, |navigator, moment, _| {
+        if let Some(news) = news.take_if(|_| moment.along_m > 2750.0) {
+            navigator.tell(news);
+        }
+        if let Some(sentence) = navigator.next_announcement(moment.time_ms) {
+            said.push((moment.along_m, sentence.text));
+        }
+    });
+    let texts: Vec<_> = said.iter().map(|(_, text)| text.as_str()).collect();
+    assert_eq!(
+        texts,
+        [
+            "In half a mile, bear right",
+            "Now, slightly to the right",
+            "From here on I know no speed limits or fixed cameras",
+            "You have arrived",
+        ]
+    );
 }

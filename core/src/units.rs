@@ -1,6 +1,6 @@
 //! Distances and speeds as the rider reads them. Everything inside stays metric.
 
-const METRES_IN_MILE: f64 = 1609.344;
+pub const METRES_IN_MILE: f64 = 1609.344;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Units {

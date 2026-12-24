@@ -4,10 +4,10 @@ use std::sync::Arc;
 
 use super::KMH;
 use super::line::Line;
-use super::speeding::tolerance;
 use super::tracker::Course;
 use crate::alert::{Alert, AlertKind};
 use crate::geo::{World, bearing_difference};
+use crate::options::{AlertSound, AlertTiming, Options};
 use crate::route::Route;
 
 /// An alert the rider is coming to.
@@ -30,6 +30,7 @@ pub struct Section {
 
 #[derive(Default)]
 pub struct Warnings {
+    pub(super) options: Options,
     alerts: Vec<Alert>,
     /// Alerts on the line ahead, as distances along it, ordered.
     on_line: Vec<(f64, usize)>,
@@ -88,6 +89,15 @@ impl Warnings {
         let mut coming = self.coming(course);
         coming.sort_by(|a, b| a.distance_m.total_cmp(&b.distance_m));
         self.ahead.clear();
+        let timing = match self.options.alert_timing {
+            AlertTiming::Early => 1.5,
+            AlertTiming::Normal => 1.0,
+            AlertTiming::Late => 0.7,
+        };
+        let beep_over = self.options.beep_over_kmh.map(f64::from);
+        let beep_over = beep_over.filter(|_| self.options.alert_sound != AlertSound::Silent);
+        let is_too_fast =
+            |limit: u8| beep_over.is_some_and(|over| speed_mps * KMH > f64::from(limit) + over);
         for warning in coming {
             let near = |distance: f64| warning.distance_m < distance;
             let known = self
@@ -96,7 +106,7 @@ impl Warnings {
                 .position(|m| is_same(m.kind, m.position, warning.kind, warning.position));
             // Slowing down must not hide it again, but a route may also come back here much later.
             let slack = if known.is_some() { 2.0 } else { 1.0 };
-            if !near(slack * reach(warning.kind, speed_mps)) {
+            if !near(slack * timing * reach(warning.kind, speed_mps)) {
                 continue;
             }
             let index = known.unwrap_or_else(|| {
@@ -125,7 +135,7 @@ impl Warnings {
             if is_speed_camera(warning.kind)
                 && !memory.chimed
                 && near((speed_mps * 8.0).max(80.0))
-                && limit.is_some_and(|l| speed_mps * KMH > f64::from(l) + tolerance(l))
+                && limit.is_some_and(is_too_fast)
             {
                 memory.chimed = true;
                 self.chime = true;
@@ -168,7 +178,7 @@ impl Warnings {
         })
     }
 
-    /// True once when a camera is close and the bike too fast for it.
+    /// True once when a sound should warn.
     pub fn take_chime(&mut self) -> bool {
         std::mem::take(&mut self.chime)
     }
@@ -184,6 +194,14 @@ impl Warnings {
                     .iter()
                     .any(|m| !m.said && is_same(m.kind, m.position, warning.kind, warning.position))
         })
+    }
+
+    /// A tone instead of words for the next one.
+    pub(super) fn sound_unsaid(&mut self, speed_mps: f64) {
+        if let Some(warning) = self.unsaid(speed_mps).cloned() {
+            self.said(&warning);
+            self.chime = true;
+        }
     }
 
     pub(super) fn said(&mut self, warning: &Warning) {
