@@ -161,7 +161,22 @@ extension PlaceInfo: Identifiable {
     }
 }
 
+/// The names 0.5.1 had for what is several options now.
+private struct OldOptions: Decodable {
+    let speak: Bool?
+    let waze: Bool?
+}
+
 extension Options {
+    /// Those of the rider. What they had switched off in an older version stays off.
+    @MainActor static func saved(over initial: Options) -> Options {
+        let old: OldOptions? = Store.load("options.json")
+        var initial = initial
+        if old?.speak == false { (initial.directions, initial.alertSound) = (.off, .tone) }
+        if old?.waze == false { initial.asksWaze = false }
+        return Store.load("options.json", over: initial)
+    }
+
     static let initial = Options(
         avoidTolls: false, avoidMotorways: false, avoidFerries: false, changeRouteFromMin: 3,
         units: .metric, directions: .all, speakStreets: true, alertCameras: true,
