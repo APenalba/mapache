@@ -16,6 +16,8 @@ pub struct Request {
     pub headers: Vec<(String, String)>,
     /// A `POST` when present.
     pub body: Option<Vec<u8>>,
+    /// How long the whole answer may take. Without it there is time enough for a large file.
+    pub timeout_ms: Option<u32>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

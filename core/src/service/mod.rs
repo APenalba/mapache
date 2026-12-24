@@ -18,7 +18,10 @@ use crate::route::{Avoid, Place, Route};
 pub use bend::departure_bearing;
 pub use turns::Turns;
 
+/// The volunteers behind the open services want to know who asks.
 const USER_AGENT: &str = "Mapache (github.com/APenalba/mapache)";
+/// After this, asking another service is quicker than waiting.
+const TIMEOUT_MS: u32 = 8_000;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Trip {
@@ -86,10 +89,15 @@ impl Provider {
 }
 
 fn get(url: String) -> Request {
+    get_as(USER_AGENT, url)
+}
+
+fn get_as(agent: &str, url: String) -> Request {
     Request {
         url,
-        headers: vec![("User-Agent".into(), USER_AGENT.into())],
+        headers: vec![("User-Agent".into(), agent.into())],
         body: None,
+        timeout_ms: Some(TIMEOUT_MS),
     }
 }
 

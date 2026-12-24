@@ -2,12 +2,16 @@
 //! missing. Indexing a `Value` out of range gives null instead of a panic.
 
 use super::bend::Line;
-use super::{Trip, get, position};
+use super::{Trip, get_as, position};
 use crate::geo::{LatLon, World};
 use crate::http::{Failure, Request, Response, escape};
 use crate::lang::Lang;
 use crate::route::{Maneuver, Place, Route, Traffic, TrafficSpan, Turn};
 use serde_json::Value;
+
+fn get(url: String) -> Request {
+    get_as("Mozilla/5.0", url)
+}
 
 /// A group of the `pb` parameter: it announces how many items it holds, those of inner groups included.
 fn group(field: u8, items: &str) -> String {
