@@ -18,6 +18,10 @@ const BEST_ACCURACY_M: f64 = 9.0;
 const FIX_LOST_MS: u64 = 3500;
 /// Below this the course is mostly noise.
 const COURSE_MPS: f64 = 1.5;
+/// In a row, to believe that the bike is on a road beside the route.
+const FIXES_BESIDE: u32 = 5;
+/// The map and the route may disagree here, and then another route would not help either.
+const BESIDE_AGAIN_MS: u64 = 120_000;
 
 /// Where to draw the bike.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -51,6 +55,11 @@ pub struct Tracker {
     progress: Option<(Arc<Line>, Progress)>,
     roads: RoadMatcher,
     road_line: Option<Arc<Line>>,
+    /// The road that the GPS alone tells, while a route tells another one.
+    seen_roads: RoadMatcher,
+    fixes_beside: u32,
+    /// When the bike was last taken off the route for being beside it.
+    left_beside_ms: Option<u64>,
     anchor: Option<Anchor>,
     motion: Option<Motion>,
 }
@@ -91,6 +100,7 @@ impl Tracker {
                 course: (speed > COURSE_MPS).then_some(free.heading),
                 speed,
                 moved_m: 0.0,
+                is_beside: false,
             });
         }
         self.choose_anchor();
@@ -150,6 +160,7 @@ impl Tracker {
                 .filter(|c| c.is_finite() && speed > COURSE_MPS),
             speed,
             moved_m: self.travelled_until(fix.time_ms),
+            is_beside: self.fixes_beside >= FIXES_BESIDE,
         };
         self.last_fix_ms = Some(fix.time_ms);
         self.travelled = (fix.time_ms, 0.0);
@@ -169,6 +180,7 @@ impl Tracker {
         if let Some((_, progress)) = &mut self.progress {
             progress.on_fix(&seen);
         }
+        self.look_beside(&seen, roads);
 
         // The route knows better than the GPS which of two parallel roads this is.
         let on_route = self.on_route();
@@ -185,6 +197,38 @@ impl Tracker {
                 .map(Arc::new)
         });
         self.choose_anchor();
+    }
+
+    /// The position alone cannot tell the route from a road some metres away, but the map knows
+    /// whether there is one, and fix after fix it shows which of them the bike is on.
+    fn look_beside(&mut self, seen: &Seen, roads: &[RoadSegment]) {
+        let (Some((line, progress)), Some(free)) = (&self.progress, &self.free) else {
+            return;
+        };
+        let is_near = matches!(progress.state, RouteState::OnRoute | RouteState::Doubtful);
+        let is_checked = self
+            .left_beside_ms
+            .is_none_or(|left| seen.time_ms - left > BESIDE_AGAIN_MS);
+        if !is_near || !is_checked {
+            if seen.is_beside && progress.state == RouteState::OffRoute {
+                self.left_beside_ms = Some(seen.time_ms);
+            }
+            (self.seen_roads, self.fixes_beside) = Default::default();
+            return;
+        }
+        if seen.course.is_none() {
+            return;
+        }
+        let seen = Seen {
+            position: free.position,
+            ..*seen
+        };
+        self.seen_roads.on_fix(&seen, roads);
+        let (place, bearing) = (line.at(progress.along_m), line.bearing_at(progress.along_m));
+        self.fixes_beside = match self.seen_roads.is_beside(place, bearing, roads) {
+            true => self.fixes_beside + 1,
+            false => 0,
+        };
     }
 
     /// The bike's own speed, which goes on in tunnels.

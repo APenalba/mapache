@@ -174,6 +174,26 @@ impl RoadMatcher {
         }
     }
 
+    /// Whether the current road is not the one at `position`, which another road of the map fits,
+    /// but runs beside it.
+    pub fn is_beside(&self, position: World, bearing: f64, segments: &[RoadSegment]) -> bool {
+        let Some(current) = self.current.as_ref().filter(|road| road.road.oneway) else {
+            return false;
+        };
+        let nearest = |is_current: bool| {
+            segments
+                .iter()
+                .filter(|s| (s.id == current.id) == is_current)
+                .filter(|s| {
+                    ridden(s, bearing)
+                        .is_some_and(|r| bearing_difference(r.bearing(), bearing) < 40.0)
+                })
+                .map(|s| distance(s, position))
+                .fold(f64::INFINITY, f64::min)
+        };
+        nearest(true) > 12.0 && nearest(false) < 8.0
+    }
+
     /// The current road from the bike on, as far as the segments go, with a little behind it.
     /// At a fork it follows the road, then whatever goes straightest.
     pub fn ahead(&self, position: World, heading: f64, segments: &[RoadSegment]) -> Option<Line> {
