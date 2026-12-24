@@ -325,7 +325,9 @@ impl Tracker {
 
     /// The road ahead, for choosing alerts.
     pub fn course(&self, now_ms: u64) -> Option<Course> {
-        if let Some(along_m) = self.along_m(now_ms)
+        // What lies ahead on the route is behind a bike that rides away from it.
+        if self.state() != Some(RouteState::WrongWay)
+            && let Some(along_m) = self.along_m(now_ms)
             && let Some((line, _)) = &self.progress
         {
             return Some(Course {
