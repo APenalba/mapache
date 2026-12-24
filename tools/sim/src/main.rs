@@ -11,7 +11,9 @@
 //! - `tunnel=40..70`: no GPS in between.
 //! - `drop=80`: the link to the dash breaks.
 //! - `instead=other.json`: the rider takes this other route to the same place.
-//! - `link=busy`: the slowest link known, instead of the quickest.
+//! - `pause=60..70`: the rider looks at another page of the dash.
+//! - `link=quick`, `link=busy`: the quickest or the slowest link known, always the same, instead of
+//!   one with the stalls and losses of a real ride.
 
 mod dash;
 mod ride;
@@ -43,6 +45,7 @@ struct Options {
     hour: f32,
     tunnel: Range<f32>,
     drop: Option<f32>,
+    pause: Range<f32>,
     instead: Option<String>,
     link: LinkModel,
 }
@@ -56,8 +59,9 @@ impl Options {
             hour: 12.0,
             tunnel: 0.0..0.0,
             drop: None,
+            pause: 0.0..0.0,
             instead: None,
-            link: LinkModel::QUICK,
+            link: LinkModel::RIDE,
         };
         for arg in args {
             let (name, value) = arg.split_once('=')?;
@@ -66,12 +70,18 @@ impl Options {
                 "kmh" => options.cruise_kmh = value.parse().ok()?,
                 "from" => options.from_m = value.parse().ok()?,
                 "hour" => options.hour = value.parse().ok()?,
-                "tunnel" => {
+                "tunnel" | "pause" => {
                     let (start, end) = value.split_once("..")?;
-                    options.tunnel = start.parse().ok()?..end.parse().ok()?;
+                    let range = start.parse().ok()?..end.parse().ok()?;
+                    if name == "tunnel" {
+                        options.tunnel = range;
+                    } else {
+                        options.pause = range;
+                    }
                 }
                 "drop" => options.drop = Some(value.parse().ok()?),
                 "instead" => options.instead = Some(value.into()),
+                "link" if value == "quick" => options.link = LinkModel::QUICK,
                 "link" if value == "busy" => options.link = LinkModel::BUSY,
                 _ => return None,
             }
@@ -107,12 +117,20 @@ fn main() {
     engine.dash_opened(0);
     engine.go(0, destination);
     let end_ms = (options.seconds * 1000.0) as u64;
-    let mut errors = vec![];
+    // Where the rider was at every step, and what each picture showed as the place.
+    let mut path = vec![];
+    let mut drawn = vec![];
+    let mut is_paused = false;
     let start_unix_s = MIDNIGHT_UNIX_S + (options.hour * 3600.0) as i64;
     let mut drop_ms = options.drop.map(|at| (at * 1000.0) as u64);
     let mut now_ms = 0;
     while now_ms < end_ms && !rider.has_arrived() {
         rider.advance(now_ms, STEP_MS);
+        path.push(rider.position());
+        if options.pause.contains(&(now_ms as f32 / 1000.0)) != is_paused {
+            is_paused = !is_paused;
+            dash.show_map(now_ms, !is_paused);
+        }
         if drop_ms.is_some_and(|at| at <= now_ms) {
             drop_ms = None;
             engine.dash_closed(now_ms);
@@ -160,20 +178,27 @@ fn main() {
             dash.write(now_ms, &message);
         }
         if let Some(scene) = engine.next_scene(now_ms) {
-            if let Some(view) = &scene.map {
-                let error = view.camera.position.distance_to(rider.position());
-                errors.push(error as usize);
-            }
             let start = Instant::now();
             let jpeg = painter.next(now_ms, &scene).map(<[u8]>::to_vec);
             drawing.push(start.elapsed());
             if let Some(message) = jpeg.and_then(|jpeg| engine.picture(now_ms, &jpeg)) {
+                drawn.push(scene.map.as_ref().map(|view| view.camera.position));
                 dash.write(now_ms, &message);
             }
         }
         now_ms += STEP_MS;
     }
     println!("\nSpoken:\n{}", spoken.join("\n"));
+    // The rider sees a picture when it arrives, not when it was drawn.
+    let mut errors: Vec<_> = dash
+        .pictures
+        .iter()
+        .zip(drawn)
+        .filter_map(|(picture, drawn)| {
+            let there = path.get((picture.at_ms / STEP_MS) as usize)?;
+            Some(drawn?.distance_to(*there) as usize)
+        })
+        .collect();
     report(&dash, &mut drawing, &mut errors, now_ms);
     save(&dash, Path::new(out)).expect("the output folder");
 }
