@@ -18,6 +18,12 @@ final class Engine {
         didSet { UserDefaults.standard.set(bikeSeen, forKey: "bikeSeen") }
     }
     private(set) var isLowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+    /// Without it iOS may not start the app again once it has closed it.
+    private(set) var refreshesInBackground = Refresh.isAllowed
+    /// When the shortcut that finds the dash last ran, by itself or by hand.
+    private(set) var shortcutRan = UserDefaults.standard.object(forKey: "shortcutRan") as? Date {
+        didSet { UserDefaults.standard.set(shortcutRan, forKey: "shortcutRan") }
+    }
     let signatureEnds = Signature.ends
     /// Why the last link led nowhere, until the rider has read it.
     var linkProblem: LinkProblem?
@@ -106,6 +112,7 @@ final class Engine {
         resumeTrip()
         conditions.onChange = { [weak self] in
             self?.isLowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+            self?.refreshesInBackground = Refresh.isAllowed
             self?.readAgain()
         }
         conditions.start()
@@ -126,6 +133,7 @@ final class Engine {
             self?.core.setConnection(connection: $0)
         }
         dash.start()
+        Task { await Signature.warnBeforeEnd() }
     }
 
     /// Something happened that may mean that the motorcycle is there: look for it for a while.
@@ -137,6 +145,7 @@ final class Engine {
 
     /// Waits for the dash, for as long as iOS lets a shortcut run.
     func waitForDash() async -> Bool {
+        shortcutRan = .now
         wake("shortcut")
         for _ in 0..<40 where !dash.isPresent {
             try? await Task.sleep(for: .milliseconds(500))

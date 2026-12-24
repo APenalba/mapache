@@ -13,10 +13,15 @@
 			</array>
 		</dict>
 	</array>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>mapache.refresh</string>
+	</array>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
 		<string>external-accessory</string>
+		<string>fetch</string>
 		<string>location</string>
 	</array>
 	<key>UISupportedExternalAccessoryProtocols</key>

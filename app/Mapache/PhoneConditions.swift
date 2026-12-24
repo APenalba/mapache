@@ -22,6 +22,7 @@ final class PhoneConditions {
             app.protectedDataDidBecomeAvailableNotification: "phone unlocked",
             ProcessInfo.thermalStateDidChangeNotification: "temperature changed",
             .NSProcessInfoPowerStateDidChange: "low power mode changed",
+            app.backgroundRefreshStatusDidChangeNotification: "refresh in the background changed",
             UIDevice.batteryStateDidChangeNotification: "charger changed",
             UIDevice.batteryLevelDidChangeNotification: "battery changed",
             AVAudioSession.routeChangeNotification: "sound output changed",
@@ -50,7 +51,8 @@ final class PhoneConditions {
             \(event); battery \(Int(device.batteryLevel * 100)) %, \
             \(device.batteryState == .unplugged ? "unplugged" : "plugged"), \
             \(heat[min(process.thermalState.rawValue, 3)])\
-            \(process.isLowPowerModeEnabled ? ", low power mode" : ""), \
+            \(process.isLowPowerModeEnabled ? ", low power mode" : "")\
+            \(Refresh.isAllowed ? "" : ", no refresh in the background"), \
             sound to \(outputs.joined(separator: "+"))
             """)
     }
