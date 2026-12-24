@@ -20,7 +20,7 @@ uniffi::setup_scaffolding!();
 
 #[derive(uniffi::Record)]
 pub struct Setup {
-    /// Random bytes, at least 32, different on every start.
+    /// Random bytes, at least 16, different on every start.
     pub seed: Vec<u8>,
     /// Where to keep the map.
     pub map_folder: String,

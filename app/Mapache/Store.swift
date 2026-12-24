@@ -20,9 +20,9 @@ enum UnitChoice: String, CaseIterable {
 /// What stays on the phone between rides, one JSON file each.
 enum Store {
     /// Readable with the phone locked, as long as it was unlocked once since it was switched on.
-    static let protection: [FileAttributeKey: Any] = [
-        .protectionKey: FileProtectionType.completeUntilFirstUserAuthentication
-    ]
+    static var protection: [FileAttributeKey: Any] {
+        [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]
+    }
 
     static let folder: URL = {
         let url = URL.applicationSupportDirectory
