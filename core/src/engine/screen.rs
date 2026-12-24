@@ -158,9 +158,6 @@ impl View {
 
 impl Engine {
     pub(super) fn scene(&mut self, now_ms: u64, target: usize) -> Scene {
-        let road = self.navigator.guidance(now_ms).road;
-        let in_tunnel = road.is_some_and(|road| road.road.tunnel);
-        self.view.passes_tunnel(now_ms, in_tunnel);
         self.tell_dash(now_ms);
         let night = self.is_night(now_ms);
         let trip_ms = self.session.as_ref().and_then(|s| s.pace.usual_trip_ms());
@@ -261,6 +258,9 @@ impl Engine {
 
     /// Keeps what the dash writes by itself up to date.
     pub(super) fn tell_dash(&mut self, now_ms: u64) {
+        let road = self.navigator.guidance(now_ms).road;
+        let in_tunnel = road.is_some_and(|road| road.road.tunnel);
+        self.view.passes_tunnel(now_ms, in_tunnel);
         let night = self.is_night(now_ms);
         let limit_kmh = self.shown_limit(now_ms);
         let guidance = self.navigator.guidance(now_ms);
