@@ -362,11 +362,7 @@ impl Engine {
 
     /// What the dash would show, for the phone's own screen.
     pub fn preview_scene(&mut self, now_ms: u64) -> Scene {
-        let mut scene = self.scene(now_ms, 0);
-        let guidance = self.navigator.guidance(now_ms);
-        scene.hud.limit_kmh = guidance.limit_kmh;
-        scene.hud.street = guidance.road.map_or("", |road| road.name()).into();
-        scene
+        self.scene(now_ms, 0)
     }
 
     /// Wraps a picture that was drawn for [`Engine::next_scene`].

@@ -256,7 +256,7 @@ impl Encoder {
 /// cards on top and the road ahead.
 fn neglect(mcu: usize) -> f32 {
     let (x, y) = (mcu % MCUS_PER_ROW, mcu / MCUS_PER_ROW);
-    if y < 4 || (y < 12 && (10..22).contains(&x)) {
+    if y < 4 || (10..22).contains(&x) {
         0.6
     } else {
         1.0
