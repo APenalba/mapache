@@ -4,6 +4,7 @@ use super::{Appearance, Engine, sun};
 use crate::alert::AlertKind;
 use crate::draw::hud::{AlertCard, Hud};
 use crate::draw::map::{Camera, MapView, Marker};
+use crate::geo::bearing_difference;
 use crate::lang::Lang;
 use crate::link::{self, ListedTurn, turn_icon};
 use crate::nav::{Guidance, RouteState, describe_maneuver, short_distance};
@@ -17,6 +18,7 @@ const THEN_WITHIN_M: f64 = 500.0;
 const BARE_NOTICE_MS: u64 = 8_000;
 const ZOOM_NOTICE_MS: u64 = 1_500;
 const MARKERS_WITHIN_M: f64 = 2500.0;
+const STOPPED_MPS: f64 = 0.5;
 
 /// Everything a picture needs, so that drawing it holds up nothing else.
 pub struct Scene {
@@ -34,6 +36,7 @@ pub struct View {
     last_ms: u64,
     /// Since when the rider has been asking for more than there is.
     stuck_ms: Option<u64>,
+    last_camera: Option<Camera>,
 }
 
 impl Default for View {
@@ -43,6 +46,7 @@ impl Default for View {
             metres_per_pixel: 1.6,
             last_ms: 0,
             stuck_ms: None,
+            last_camera: None,
         }
     }
 }
@@ -77,6 +81,22 @@ impl View {
             (wanted - self.metres_per_pixel) * (1.0 - (-elapsed_s / 0.8).exp());
         self.metres_per_pixel
     }
+
+    fn camera(&mut self, camera: Camera, stopped: bool) -> Camera {
+        let stable = self.last_camera.is_some_and(|last| {
+            stopped
+                && last.position.distance_to(camera.position) / last.metres_per_pixel <= 1.0
+                && (last.metres_per_pixel - camera.metres_per_pixel).abs() / last.metres_per_pixel
+                    <= 0.01
+                && bearing_difference(last.heading_deg, camera.heading_deg) <= 1.0
+        });
+        if stable {
+            self.last_camera.unwrap_or(camera)
+        } else {
+            self.last_camera = Some(camera);
+            camera
+        }
+    }
 }
 
 impl Engine {
@@ -91,11 +111,15 @@ impl Engine {
             .as_ref()
             .and_then(|outlook| Some(outlook.next.as_ref()?.distance_m));
         let map = pose.map(|pose| {
-            let camera = Camera {
-                position: pose.position,
-                heading_deg: pose.heading_deg,
-                metres_per_pixel: self.view.scale(now_ms, pose.speed_mps, turn_m),
-            };
+            let metres_per_pixel = self.view.scale(now_ms, pose.speed_mps, turn_m);
+            let camera = self.view.camera(
+                Camera {
+                    position: pose.position,
+                    heading_deg: pose.heading_deg,
+                    metres_per_pixel,
+                },
+                pose.speed_mps < STOPPED_MPS,
+            );
             let route = self.trip.as_ref().and_then(|trip| trip.route());
             // Drawn from the bike, or from where it is easiest to come back to.
             let from_m = pose
@@ -270,5 +294,40 @@ fn road_with_exit(lang: Lang, maneuver: &Maneuver) -> String {
     match maneuver.road.as_str() {
         "" => format!("{exit} {number}"),
         road => format!("{exit} {number} · {road}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::geo::LatLon;
+
+    #[test]
+    fn a_stopped_camera_ignores_small_position_scale_and_heading_noise() {
+        let origin = LatLon::new(0.0, 0.0).to_world();
+        let mut view = View::default();
+        let first = Camera {
+            position: origin,
+            heading_deg: 90.0,
+            metres_per_pixel: 2.0,
+        };
+        let shown = view.camera(first, true);
+        assert_eq!(shown.position, first.position);
+        assert_eq!(shown.heading_deg, first.heading_deg);
+        assert_eq!(shown.metres_per_pixel, first.metres_per_pixel);
+
+        let noisy = Camera {
+            position: origin.moved_by(1.0, 0.0),
+            heading_deg: 90.8,
+            metres_per_pixel: 2.01,
+        };
+        let shown = view.camera(noisy, true);
+        assert_eq!(shown.position, first.position);
+        assert_eq!(shown.heading_deg, first.heading_deg);
+        assert_eq!(shown.metres_per_pixel, first.metres_per_pixel);
+        let moving = view.camera(noisy, false);
+        assert_eq!(moving.position, noisy.position);
+        assert_eq!(moving.heading_deg, noisy.heading_deg);
+        assert_eq!(moving.metres_per_pixel, noisy.metres_per_pixel);
     }
 }
