@@ -4,6 +4,8 @@ import UIKit
 /// Writes to the log what the phone was going through: heat, battery, memory, sound.
 @MainActor
 final class PhoneConditions {
+    var onChange: () -> Void = {}
+
     var isPlugged: Bool {
         [.charging, .full].contains(UIDevice.current.batteryState)
     }
@@ -26,8 +28,12 @@ final class PhoneConditions {
             AVAudioSession.interruptionNotification: "sound interrupted",
         ]
         for (name, text) in events {
-            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
-                MainActor.assumeIsolated { Self.log(text) }
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) {
+                [weak self] _ in
+                MainActor.assumeIsolated {
+                    Self.log(text)
+                    self?.onChange()
+                }
             }
         }
         Self.log("start")

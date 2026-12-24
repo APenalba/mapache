@@ -18,6 +18,30 @@ enum VoiceVolume: String, CaseIterable {
     }
 }
 
+enum VoiceSpeed: String, CaseIterable {
+    case slow, normal, fast
+
+    static var chosen: VoiceSpeed {
+        UserDefaults.standard.string(forKey: "voiceSpeed").flatMap(VoiceSpeed.init) ?? .normal
+    }
+
+    fileprivate var rate: Float {
+        switch self {
+        case .slow: AVSpeechUtteranceDefaultSpeechRate * 0.88
+        case .normal: AVSpeechUtteranceDefaultSpeechRate
+        case .fast: AVSpeechUtteranceDefaultSpeechRate * 1.12
+        }
+    }
+}
+
+/// A voice of the phone that the rider can choose.
+struct VoiceOption: Identifiable {
+    let id: String
+    let name: String
+    /// Not one of the small ones that every phone brings.
+    let isGood: Bool
+}
+
 /// Speaks over the music, which goes down meanwhile and comes back afterwards.
 final class Voice: NSObject, @unchecked Sendable {
     private enum Item {
@@ -29,8 +53,8 @@ final class Voice: NSObject, @unchecked Sendable {
     private let queue = DispatchQueue(label: "voice", qos: .userInitiated)
     private let synthesizer = AVSpeechSynthesizer()
     private let language: String
-    /// By language, each looked for once.
-    private var voices: [String: AVSpeechSynthesisVoice?] = [:]
+    /// By language, each looked for once. The best one comes first.
+    private var voices: [String: [AVSpeechSynthesisVoice]] = [:]
     private var waiting: [Item] = []
     private var player: AVAudioPlayer?
     private var utterance: AVSpeechUtterance?
@@ -153,6 +177,7 @@ final class Voice: NSObject, @unchecked Sendable {
     private func utterance(of words: Spoken) -> AVSpeechUtterance {
         let utterance = AVSpeechUtterance(string: words.text)
         utterance.voice = voice(for: words.language ?? language)
+        utterance.rate = VoiceSpeed.chosen.rate
         return utterance
     }
 
@@ -213,7 +238,10 @@ final class Voice: NSObject, @unchecked Sendable {
         let session = AVAudioSession.sharedInstance()
         do {
             // Every time, because a phone call takes the session away without a word.
-            try session.setCategory(.playback, mode: .voicePrompt, options: .duckOthers)
+            // Music goes down. A podcast stops meanwhile: two people talking are not understood.
+            try session.setCategory(
+                .playback, mode: .voicePrompt,
+                options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers])
             try session.setActive(true)
             isActive = true
             let output = session.currentRoute.outputs.first?.portType.rawValue ?? "nothing"
@@ -242,26 +270,36 @@ final class Voice: NSObject, @unchecked Sendable {
     }
 
     private func voice(for language: String) -> AVSpeechSynthesisVoice? {
-        if let known = voices[language] { return known }
-        let voice = Self.bestVoice(for: language)
-        voices[language] = voice
-        return voice
+        let known = voices[language] ?? Self.voices(language: language)
+        voices[language] = known
+        let chosen = UserDefaults.standard.string(forKey: "voice")
+        return known.first { $0.identifier == chosen } ?? known.first
+            ?? AVSpeechSynthesisVoice(language: language)
     }
 
-    private static func bestVoice(for language: String) -> AVSpeechSynthesisVoice? {
-        let region = Locale.preferredLanguages.first { $0.hasPrefix(language) }
-        let usual = ["es": "es-ES", "en": "en-GB"][language] ?? language
-        let voices = AVSpeechSynthesisVoice.speechVoices().filter {
-            $0.language.hasPrefix(language) && !$0.voiceTraits.contains(.isNoveltyVoice)
+    /// The best first, for the settings.
+    static func options(language: String) -> [VoiceOption] {
+        voices(language: language).map { voice in
+            let region = Locale(identifier: voice.language).region
+            let place = region.flatMap { Locale.current.localizedString(forRegionCode: $0.identifier) }
+            return VoiceOption(
+                id: voice.identifier, name: [voice.name, place].compactMap { $0 }.joined(separator: " · "),
+                isGood: voice.quality != .default)
         }
-        // A better recording matters more than the accent.
-        let best = voices.max { score($0) < score($1) }
+    }
+
+    private static func voices(language: String) -> [AVSpeechSynthesisVoice] {
+        let accent =
+            Locale.preferredLanguages.first { $0.hasPrefix(language) }
+            ?? AVSpeechSynthesisVoice(language: language)?.language
+        // A better recording matters more than the accent. The robots of Eloquence go last.
         func score(_ voice: AVSpeechSynthesisVoice) -> Int {
-            voice.quality.rawValue * 10 + (voice.language == region ? 2 : 0)
-                + (voice.language == usual ? 1 : 0)
+            voice.quality.rawValue * 10 + (voice.language == accent ? 1 : 0)
+                - (voice.identifier.contains("eloquence") ? 100 : 0)
         }
-        LogFile.shared.add("voice", "\(best?.identifier ?? "none") for \(language)")
-        return best ?? AVSpeechSynthesisVoice(language: usual)
+        return AVSpeechSynthesisVoice.speechVoices()
+            .filter { $0.language.hasPrefix(language) && !$0.voiceTraits.contains(.isNoveltyVoice) }
+            .sorted { score($0) > score($1) }
     }
 
     private func log(_ text: String) {

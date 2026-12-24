@@ -1,5 +1,22 @@
 import Foundation
 
+enum UnitChoice: String, CaseIterable {
+    case automatic, metric, miles
+
+    static var chosen: UnitChoice {
+        UserDefaults.standard.string(forKey: "units").flatMap(UnitChoice.init) ?? .automatic
+    }
+
+    var units: Units {
+        let region = Locale.current.measurementSystem
+        return switch self {
+        case .metric: .metric
+        case .automatic where region == .metric: .metric
+        case .automatic, .miles: region == .uk ? .yards : .feet
+        }
+    }
+}
+
 /// What stays on the phone between rides, one JSON file each.
 enum Store {
     /// Readable with the phone locked, as long as it was unlocked once since it was switched on.
