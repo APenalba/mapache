@@ -137,6 +137,7 @@ fn turn(kind: u64, step: &Value, line: &Line, at_m: f32) -> Turn {
                 .as_u64()
                 .and_then(|exit| exit.try_into().ok()),
             degrees: None,
+            clockwise: false,
         },
         28 => Turn::Ferry,
         _ => Turn::Straight,
@@ -206,6 +207,7 @@ mod tests {
         let roundabout = Turn::Roundabout {
             exit: Some(3),
             degrees: Some(-90),
+            clockwise: false,
         };
         assert_eq!(turns, [Turn::Depart, roundabout, Turn::Arrive]);
         assert_eq!(routes[0].maneuvers[1].road, "Rue du Pont");

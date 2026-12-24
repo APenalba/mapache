@@ -93,15 +93,16 @@ pub fn turn_icon(turn: Turn) -> u8 {
         Turn::ExitLeft => 10,
         Turn::ExitRight => 11,
         Turn::Ferry => 13,
-        Turn::Roundabout { degrees: None, .. } => 14,
-        // Counted in eighths of the way round, anticlockwise.
         Turn::Roundabout {
-            degrees: Some(degrees),
-            ..
+            degrees, clockwise, ..
         } => {
-            14 + ((180.0 - f32::from(degrees)) / 45.0)
-                .round()
-                .clamp(1.0, 8.0) as u8
+            let (any_way, side) = if clockwise { (23, 1.0) } else { (14, -1.0) };
+            // Counted in eighths of the way round.
+            let eighths = degrees.map_or(0.0, |degrees| {
+                let ridden = 180.0 + side * f32::from(degrees);
+                (ridden / 45.0).round().clamp(1.0, 8.0)
+            });
+            any_way + eighths as u8
         }
         Turn::SharpLeft => 32,
         Turn::SharpRight => 33,
@@ -146,13 +147,16 @@ mod tests {
 
     #[test]
     fn roundabouts_show_the_way_out() {
-        let icon = |degrees| {
-            turn_icon(Turn::Roundabout {
-                exit: None,
-                degrees,
+        let icons = |clockwise| {
+            [Some(90), Some(0), Some(-90), Some(-180), None].map(|degrees| {
+                turn_icon(Turn::Roundabout {
+                    exit: None,
+                    degrees,
+                    clockwise,
+                })
             })
         };
-        let icons = [Some(90), Some(0), Some(-90), Some(-180), None].map(icon);
-        assert_eq!(icons, [16, 18, 20, 22, 14]);
+        assert_eq!(icons(false), [16, 18, 20, 22, 14]);
+        assert_eq!(icons(true), [29, 27, 25, 24, 23]);
     }
 }

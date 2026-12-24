@@ -384,6 +384,7 @@ impl<'a> Step<'a> {
         Turn::Roundabout {
             exit: exit.map(|i| i as u8 + 1),
             degrees: degrees.map(|degrees| degrees.round() as i16),
+            clockwise,
         }
     }
 
@@ -471,6 +472,7 @@ mod tests {
         let fourth = Turn::Roundabout {
             exit: Some(4),
             degrees: Some(143),
+            clockwise: false,
         };
         step(&route, "Pass. de Plantières", fourth);
         step(&route, "Av. Foch", Turn::KeepRight);
