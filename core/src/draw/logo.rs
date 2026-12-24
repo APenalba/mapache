@@ -20,11 +20,11 @@ static SHAPES: LazyLock<[Option<Path>; 2]> = LazyLock::new(|| {
     [(); 2].map(|()| shapes.next().flatten())
 });
 
-/// Clear of the dash's own buttons and street bar, and of the notice on the right.
+/// Clear of the dash's own buttons, and of the notice on the right.
 pub fn draw(canvas: &mut Canvas) {
     canvas.clear(GROUND);
     let scale = 192.0 / SIDE;
-    let place = Transform::from_row(scale, 0.0, 0.0, scale, 80.0, 0.0);
+    let place = Transform::from_row(scale, 0.0, 0.0, scale, 80.0, 24.0);
     for (shape, colour) in SHAPES.iter().zip([FACE, GLOW]) {
         if let Some(shape) = shape {
             canvas.fill(shape, colour, place);

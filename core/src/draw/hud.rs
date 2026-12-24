@@ -1,8 +1,7 @@
-//! What is written over the map: the next turn, the next alert and the arrival.
+//! What is written over the map: only what the dash does not say by itself.
 //!
-//! The dash covers parts of the picture with its own buttons (left, y 68 to 148), street bar (from
-//! y 188 down) and speed sign (around x 442, y 166). Turns, alerts and the arrival keep clear of
-//! them.
+//! With a route the dash puts a panel with the next turn and the arrival on the left of the picture,
+//! and it always writes the street below. All it covers are the zoom buttons: x 3 to 45, y 98 to 193.
 
 use tiny_skia::{PathBuilder, Transform};
 
@@ -16,32 +15,17 @@ const RED: Colour = Colour(0xD8232A);
 const BLUE: Colour = Colour(0x1E63D0);
 const AMBER: Colour = Colour(0xF0A000);
 const CARD_HEIGHT: f32 = 64.0;
-/// The rider is drawn at x 256.
-const WIDEST_CARD: f32 = 240.0;
 const RULE: Colour = Colour(0x5A646E);
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Hud {
-    pub turn: Option<TurnCard>,
+    /// The turn right after the next one, when there is no time to look twice, and the word for it.
+    pub then: Option<(&'static str, Turn)>,
     pub alert: Option<AlertCard>,
-    /// Arrival line, such as "12:43 · 18 km".
-    pub arrival: String,
-    /// The dash writes these two by itself, so they are only drawn for the phone.
-    pub limit_kmh: Option<u8>,
-    pub street: String,
     /// Over the limit: shown as a red frame, seen without reading.
     pub speeding: bool,
     /// Something the rider should know, such as a lost GPS signal.
     pub notice: Option<String>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct TurnCard {
-    pub turn: Turn,
-    pub distance: String,
-    pub road: String,
-    /// The turn right after this one, when there is no time to look twice.
-    pub then: Option<Turn>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -60,28 +44,17 @@ pub fn draw(canvas: &mut Canvas, hud: &Hud) {
         canvas.rect(0.0, 0.0, width, 8.0, RED);
         canvas.rect(0.0, 0.0, 8.0, height, RED);
         canvas.rect(width - 8.0, 0.0, 8.0, height, RED);
+        canvas.rect(0.0, height - 8.0, width, 8.0, RED);
     }
-    if let Some(card) = &hud.turn {
-        turn_card(canvas, card);
+    if let Some((word, turn)) = hud.then {
+        // Whole blocks of the JPEG, which stay flat and cost next to nothing.
+        let width = ((canvas.text_width(word, 26.0) + 68.0) / 16.0).ceil() * 16.0;
+        canvas.rect(0.0, 0.0, width, CARD_HEIGHT, CARD);
+        canvas.text(word, 12.0, 41.0, 26.0, Align::Left, INK);
+        turn_arrow(canvas, turn, width - 30.0, 32.0, 0.9);
     }
     if let Some(card) = &hud.alert {
         alert_card(canvas, card);
-    }
-    if !hud.arrival.is_empty() {
-        // Its edges are those of the JPEG's blocks, which leaves the bytes to the text.
-        let width = whole_blocks(canvas.text_width(&hud.arrival, 22.0) + 14.0, 8.0);
-        let middle = 64.0 + width / 2.0;
-        canvas.rect(64.0, 160.0, width, 24.0, CARD);
-        canvas.text(&hud.arrival, middle, 180.0, 22.0, Align::Centre, INK);
-    }
-    if !hud.street.is_empty() {
-        let street = canvas.fitting(&hud.street, 22.0, 330.0);
-        let width = canvas.text_width(&street, 22.0) + 24.0;
-        canvas.rect(262.0 - width / 2.0, 200.0, width, 32.0, CARD);
-        canvas.text(&street, 262.0, 224.0, 22.0, Align::Centre, INK);
-    }
-    if let Some(limit) = hud.limit_kmh {
-        limit_sign(canvas, 442.0, 166.0, 27.0, limit);
     }
     if let Some(notice) = &hud.notice {
         let notice = canvas.fitting(notice, 22.0, 330.0);
@@ -90,53 +63,6 @@ pub fn draw(canvas: &mut Canvas, hud: &Hud) {
         canvas.rect(464.0 - width, 80.0, width, 32.0, AMBER);
         canvas.text(&notice, 452.0, 104.0, 22.0, Align::Right, CARD);
     }
-}
-
-fn turn_card(canvas: &mut Canvas, card: &TurnCard) {
-    let exit = match card.turn {
-        Turn::Roundabout { exit, .. } => exit,
-        _ => None,
-    };
-    let badge = if exit.is_some() { 48.0 } else { 0.0 };
-    let then = if card.then.is_some() { 44.0 } else { 0.0 };
-    // The road straight ahead stays in sight, so the name gives way.
-    let distance = canvas.text_width(&card.distance, 38.0);
-    let room = (WIDEST_CARD - 82.0 - badge - then).max(distance);
-    let road = canvas.fitting(&card.road, 21.0, room);
-    let text = distance.max(canvas.text_width(&road, 21.0));
-    let width = whole_blocks(70.0 + text + badge + then + 12.0, 16.0);
-    canvas.rect(0.0, 0.0, width, CARD_HEIGHT, CARD);
-    turn_arrow(canvas, card.turn, 34.0, 32.0, 1.0);
-    let (distance_y, distance_size) = if road.is_empty() {
-        (46.0, 42.0)
-    } else {
-        (35.0, 38.0)
-    };
-    canvas.text(
-        &card.distance,
-        70.0,
-        distance_y,
-        distance_size,
-        Align::Left,
-        INK,
-    );
-    canvas.text(&road, 70.0, 56.0, 21.0, Align::Left, INK);
-    if let Some(exit) = exit {
-        // The exit to take is as important as the distance.
-        let (x, size) = (70.0 + text + 30.0, 34.0);
-        canvas.disc(x, 32.0, 21.0, INK);
-        let baseline = 32.0 + size * 0.36;
-        canvas.text(&exit.to_string(), x, baseline, size, Align::Centre, CARD);
-    }
-    if let Some(then) = card.then {
-        canvas.rect(width - 48.0, 8.0, 2.0, CARD_HEIGHT - 16.0, RULE);
-        turn_arrow(canvas, then, width - 24.0, 32.0, 0.6);
-    }
-}
-
-/// Up to whole blocks of the JPEG, which stay flat and cost next to nothing.
-fn whole_blocks(length: f32, block: f32) -> f32 {
-    (length / block).ceil() * block
 }
 
 fn alert_card(canvas: &mut Canvas, card: &AlertCard) {
@@ -176,7 +102,7 @@ fn is_camera(kind: AlertKind) -> bool {
     )
 }
 
-pub fn limit_sign(canvas: &mut Canvas, x: f32, y: f32, radius: f32, limit: u8) {
+fn limit_sign(canvas: &mut Canvas, x: f32, y: f32, radius: f32, limit: u8) {
     canvas.disc(x, y, radius, RED);
     canvas.disc(x, y, radius * 0.76, INK);
     let size = if limit < 100 { radius * 1.25 } else { radius };

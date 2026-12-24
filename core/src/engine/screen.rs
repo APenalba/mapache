@@ -2,7 +2,7 @@
 
 use super::{Appearance, Engine, sun};
 use crate::alert::AlertKind;
-use crate::draw::hud::{AlertCard, Hud, TurnCard};
+use crate::draw::hud::{AlertCard, Hud};
 use crate::draw::map::{Camera, MapView, Marker};
 use crate::draw::trial::TrialCard;
 use crate::lang::Lang;
@@ -225,21 +225,11 @@ impl Engine {
         let lang = self.lang;
         let has_arrived = guidance.route == Some(RouteState::Arrived);
         let outlook = guidance.outlook.as_ref().filter(|_| !has_arrived);
-        let turn = outlook.and_then(|outlook| {
+        let then = outlook.and_then(|outlook| {
             let next = outlook.next.as_ref()?;
-            Some(TurnCard {
-                turn: next.maneuver.turn,
-                distance: short_distance(lang, next.distance_m),
-                road: match &next.maneuver.exit {
-                    Some(exit) => format!("{exit} · {}", next.maneuver.road),
-                    None => next.maneuver.road.clone(),
-                },
-                then: outlook
-                    .then
-                    .as_ref()
-                    .filter(|_| next.distance_m < THEN_WITHIN_M)
-                    .map(|step| step.maneuver.turn),
-            })
+            let then = outlook.then.as_ref()?;
+            (next.distance_m < THEN_WITHIN_M)
+                .then_some((lang.pick("Then", "Luego"), then.maneuver.turn))
         });
         let alert = match (&guidance.section, guidance.alert) {
             (Some(section), _) => Some(AlertCard {
@@ -258,13 +248,6 @@ impl Engine {
             }),
             (None, None) => None,
         };
-        let arrival = outlook.map_or(String::new(), |outlook| {
-            let distance = short_distance(lang, outlook.remaining_m);
-            match self.local_time(now_ms, outlook.remaining_s) {
-                Some((hour, minute)) => format!("{hour}:{minute:02} · {distance}"),
-                None => distance,
-            }
-        });
         let is_calculating = self
             .trip
             .as_ref()
@@ -295,12 +278,10 @@ impl Engine {
             None
         };
         Hud {
-            turn,
+            then,
             alert,
-            arrival,
             speeding: guidance.speeding,
             notice: notice.map(Into::into),
-            ..Hud::default()
         }
     }
 
