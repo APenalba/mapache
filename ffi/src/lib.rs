@@ -135,6 +135,8 @@ pub struct HttpCall {
     /// A POST when present, otherwise a GET.
     pub body: Option<Vec<u8>>,
     pub follow_redirects: bool,
+    /// How long the whole answer may take, if there is a limit.
+    pub timeout_ms: Option<u32>,
 }
 
 #[derive(uniffi::Record)]

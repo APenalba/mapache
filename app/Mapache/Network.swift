@@ -15,6 +15,8 @@ final class Network: Sendable {
         configuration.timeoutIntervalForResource = 600
         return URLSession(configuration: configuration)
     }()
+    /// More than any answer the core knows how to read.
+    private let mostBytes = 10 * 1024 * 1024
 
     func perform(_ call: HttpCall) async -> HttpAnswer {
         let nothing = HttpAnswer(status: 0, headers: [], body: Data(), url: call.url)
@@ -34,7 +36,19 @@ final class Network: Sendable {
         let host = url.host() ?? "?"
         do {
             let redirects = call.followRedirects ? nil : StayHere()
-            let (body, response) = try await load(request, delegate: redirects)
+            let answer = Task { [request] in try await load(request, delegate: redirects) }
+            // The session's own limits hold for every request.
+            let limit = Task {
+                guard let ms = call.timeoutMs else { return }
+                try await Task.sleep(for: .milliseconds(ms))
+                answer.cancel()
+            }
+            defer { limit.cancel() }
+            let (body, response) = try await answer.value
+            guard body.count <= mostBytes else {
+                LogFile.shared.add("network", "\(call.id) \(host) sent \(body.count) bytes, too many")
+                return nothing
+            }
             guard let http = response as? HTTPURLResponse else { return nothing }
             LogFile.shared.add(
                 "network",

@@ -129,6 +129,7 @@ impl From<engine::Call> for HttpCall {
                 .collect(),
             body: call.request.body,
             follow_redirects: call.follow_redirects,
+            timeout_ms: call.request.timeout_ms,
         }
     }
 }
