@@ -112,6 +112,7 @@ struct Shown {
     limit_kmh: Option<u8>,
     units: Units,
     night: bool,
+    has_position: bool,
     home_saved: bool,
     work_saved: bool,
 }
@@ -160,6 +161,7 @@ impl Session {
                 limit_kmh: None,
                 units: Units::default(),
                 night: true,
+                has_position: false,
                 home_saved: false,
                 work_saved: false,
             },
@@ -263,6 +265,13 @@ impl Session {
         if self.shown.night != night {
             self.shown.night = night;
             self.when_ready(Self::send_night);
+        }
+    }
+
+    pub fn set_has_position(&mut self, has_position: bool) {
+        if self.shown.has_position != has_position {
+            self.shown.has_position = has_position;
+            self.when_ready(Self::send_has_position);
         }
     }
 
@@ -469,7 +478,7 @@ impl Session {
         };
         self.send_night();
         self.send_saved_places();
-        self.send_flag(to_dash::HAS_POSITION, true);
+        self.send_has_position();
         self.send_flag(to_dash::READY, false);
         self.send_data(to_dash::ZOOM, &[&ZOOM_ANSWER]);
         self.send_street();
@@ -487,6 +496,10 @@ impl Session {
     fn send_night(&mut self) {
         let light = if self.shown.night { NIGHT } else { DAY };
         self.send_value(to_dash::NIGHT, light);
+    }
+
+    fn send_has_position(&mut self) {
+        self.send_flag(to_dash::HAS_POSITION, self.shown.has_position);
     }
 
     fn send_saved_places(&mut self) {
