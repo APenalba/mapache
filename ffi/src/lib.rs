@@ -30,6 +30,20 @@ pub struct Setup {
     pub language: String,
 }
 
+impl Setup {
+    fn seed(&self) -> [u8; 16] {
+        let mut seed = [0; 16];
+        for (byte, random) in seed.iter_mut().zip(&self.seed) {
+            *byte = *random;
+        }
+        seed
+    }
+
+    fn shelf(&self) -> Box<dyn Shelf> {
+        Box::new(shelf::Folder(self.map_folder.clone().into()))
+    }
+}
+
 #[derive(uniffi::Record, Clone)]
 pub struct Options {
     pub avoid_tolls: bool,
@@ -413,17 +427,22 @@ impl Mapache {
     #[uniffi::constructor]
     pub fn new(setup: Setup) -> Arc<Self> {
         faults::watch();
-        let mut seed = [0; 16];
-        for (byte, random) in seed.iter_mut().zip(setup.seed) {
-            *byte = random;
-        }
         let lang = Lang::from_code(&setup.language);
-        let shelf: Box<dyn Shelf> = Box::new(shelf::Folder(setup.map_folder.into()));
+        let (seed, shelf) = (setup.seed(), setup.shelf());
         let engine = Engine::new(seed, lang, Some(shelf), setup.saved.as_deref());
         Arc::new(Self {
             engine: Mutex::new(engine),
             painter: Mutex::default(),
         })
+    }
+
+    /// Once the phone has been unlocked, if the files could not be read at the start.
+    pub fn read_again(&self, setup: Setup) {
+        let (seed, shelf) = (setup.seed(), setup.shelf());
+        guarded(|| {
+            self.engine()
+                .read_again(seed, shelf, setup.saved.as_deref());
+        });
     }
 
     pub fn set_options(&self, options: Options) {
