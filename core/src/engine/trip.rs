@@ -174,7 +174,10 @@ impl Trip {
             return news;
         };
         let was_no_way = self.no_way.take().is_some();
-        let routes = match provider.routes(response) {
+        let routes = provider
+            .routes(response)
+            .and_then(|routes| service::plausible(routes, fix.position, self.destination.position));
+        let routes = match routes {
             Ok(routes) if routes.is_empty() => {
                 let asks_other = provider == Provider::Google && !self.is_refresh;
                 self.no_way = asks_other.then_some(provider);
@@ -313,6 +316,7 @@ mod tests {
             .max_by_key(|(_, route)| route.duration_s)
             .unwrap();
         let start = routes[0].points[0].to_lat_lon();
+        let end = routes[0].points[routes[0].points.len() - 1].to_lat_lon();
         let fix = Fix {
             time_ms: 0,
             position: start,
@@ -325,7 +329,7 @@ mod tests {
             Place {
                 name: String::new(),
                 detail: String::new(),
-                position: start,
+                position: end,
             },
         );
         let (on_route, avoid) = (Some(RouteState::OnRoute), Avoid::default());
