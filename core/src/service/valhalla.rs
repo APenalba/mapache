@@ -74,7 +74,7 @@ fn longest_road(steps: &Value) -> String {
             let length = |step: &Value| step["length"].as_f64().unwrap_or(0.0);
             length(a).total_cmp(&length(b))
         })
-        .map_or(String::new(), road)
+        .map_or(String::new(), |step| road(step).0)
 }
 
 fn maneuvers(steps: &Value, points: &[World], along_m: &[f32]) -> Result<Vec<Maneuver>, Failure> {
@@ -99,14 +99,16 @@ fn maneuvers(steps: &Value, points: &[World], along_m: &[f32]) -> Result<Vec<Man
             *degrees = line
                 .bend(entry.along_m, at_m)
                 .map(|bend| bend.round() as i16);
-            entry.road = road(step);
+            (entry.road, entry.is_direction) = road(step);
             continue;
         }
         let exit = &step["sign"]["exit_number_elements"][0]["text"];
+        let (road, is_direction) = road(step);
         maneuvers.push(Maneuver {
             along_m: at_m,
             turn: turn(kind, step, &line, at_m),
-            road: road(step),
+            road,
+            is_direction,
             exit: exit.as_str().map(Into::into),
         });
     }
@@ -147,18 +149,19 @@ fn turn(kind: u64, step: &Value, line: &Line, at_m: f32) -> Turn {
     }
 }
 
-fn road(step: &Value) -> String {
+/// The road to take, or else the place on its sign, and which of them it is.
+fn road(step: &Value) -> (String, bool) {
     let sign = &step["sign"];
-    [
+    let road = [
         &sign["exit_branch_elements"][0]["text"],
         &step["begin_street_names"][0],
         &step["street_names"][0],
-        &sign["exit_toward_elements"][0]["text"],
-    ]
-    .into_iter()
-    .find_map(Value::as_str)
-    .unwrap_or_default()
-    .into()
+    ];
+    let toward = sign["exit_toward_elements"][0]["text"].as_str();
+    match road.into_iter().find_map(Value::as_str) {
+        Some(road) => (road.into(), false),
+        None => (toward.unwrap_or_default().into(), toward.is_some()),
+    }
 }
 
 /// Google's polyline encoding with six decimals.

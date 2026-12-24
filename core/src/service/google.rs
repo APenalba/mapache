@@ -294,10 +294,12 @@ fn maneuvers(
             let bend = line.bend(at_m, at_m);
             missed += usize::from(bend.is_some_and(|bend| bend.abs() > 30.0));
         }
+        let (road, is_direction) = step.road(turn);
         maneuvers.push(Maneuver {
             along_m: at_m,
             turn,
-            road: step.road(turn),
+            road,
+            is_direction,
             exit: step.motorway_exit(),
         });
     }
@@ -315,6 +317,7 @@ fn maneuvers(
         along_m: length_m,
         turn: Turn::Arrive,
         road: String::new(),
+        is_direction: false,
         exit: None,
     });
     Ok(maneuvers)
@@ -476,8 +479,8 @@ impl<'a> Step<'a> {
     }
 
     /// The first highlighted name, once past the road the rider is already on ("X turns left onto Y"),
-    /// the roundabout's own name and the exit's number.
-    fn road(&self, turn: Turn) -> String {
+    /// the roundabout's own name and the exit's number. With whether it is a direction on a sign.
+    fn road(&self, turn: Turn) -> (String, bool) {
         let label = self.exit_label().and_then(|label| {
             let is_label = |p: &Value| is_name(p) && text(&p[1][0]) == label;
             self.pieces.iter().position(is_label)
@@ -489,6 +492,9 @@ impl<'a> Step<'a> {
                 &self.pieces[current..]
             }
         };
+        let before = pieces.iter().take_while(|p| !is_name(p)).last();
+        let words = before.map_or("", |piece| text(&piece[1][0]).trim_end());
+        let is_direction = words.ends_with("dirección") || words.ends_with("toward");
         // One name may come in several pieces: "Avenue de l", "'", "Aéroport".
         let name: String = pieces
             .iter()
@@ -497,7 +503,8 @@ impl<'a> Step<'a> {
             .map(|p| text(&p[1][0]))
             .collect();
         let compass_point = turn == Turn::Depart && name.starts_with(char::is_lowercase);
-        if compass_point { String::new() } else { name }
+        let name = if compass_point { String::new() } else { name };
+        (name, is_direction)
     }
 }
 

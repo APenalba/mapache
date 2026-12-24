@@ -22,6 +22,8 @@ pub struct Maneuver {
     pub turn: Turn,
     /// The road to take, or the destination's name on arrival. May be empty.
     pub road: String,
+    /// `road` is a place, as on a sign, and not the road itself.
+    pub is_direction: bool,
     /// The motorway exit's number, as signed.
     pub exit: Option<String>,
 }
