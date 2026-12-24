@@ -134,16 +134,23 @@ impl Navigator {
         self.tracker.on_bike_speed(now_ms, kmh);
     }
 
-    /// Where to draw the bike. Call it for every picture, before [`Navigator::guidance`].
+    /// Where the bike is. Call it often, before [`Navigator::guidance`].
     pub fn pose(&mut self, now_ms: u64) -> Option<Pose> {
-        let pose = self.tracker.pose(now_ms)?;
+        self.pose_ahead(now_ms, 0)
+    }
+
+    /// Where to draw the bike in a picture that will be seen `ahead_ms` from now. Warnings and the
+    /// limit stay with where it is.
+    pub fn pose_ahead(&mut self, now_ms: u64, ahead_ms: u64) -> Option<Pose> {
+        let pose = self.tracker.pose(now_ms + ahead_ms)?;
+        let speed_mps = self.tracker.speed_mps(now_ms);
         let limit = self.limit_kmh();
         // A reproach needs a real sign, not a guess from the kind of road.
         let is_signed = self.limit().is_some_and(|limit| !limit.assumed);
         let signed = limit.filter(|_| is_signed);
-        self.is_speeding = self.speeding.update(pose.speed_mps, signed);
+        self.is_speeding = self.speeding.update(now_ms, speed_mps, signed);
         if let Some(course) = self.tracker.course(now_ms) {
-            self.warnings.update(now_ms, &course, pose.speed_mps, limit);
+            self.warnings.update(now_ms, &course, speed_mps, limit);
         }
         Some(pose)
     }
