@@ -51,7 +51,7 @@ struct ConnectionScreen: View {
             }
         }
         .settingsRows()
-        .navigationTitle("Connection with the motorcycle")
+        .navigationTitle("Motorcycle connection")
     }
 
     private var otherApp: String {
@@ -112,11 +112,11 @@ struct ConnectionScreen: View {
         if let ran = engine.shortcutRan {
             let when = ran.formatted(.relative(presentation: .named))
             Check(
-                state: .right, title: "Automation of Shortcuts",
+                state: .right, title: "Shortcuts automation",
                 detail: String(localized: "It last ran \(when)."))
         } else {
             Check(
-                state: .unknown, title: "Automation of Shortcuts",
+                state: .unknown, title: "Shortcuts automation",
                 detail: String(localized: "It has not run yet. Below are the steps to create it."))
         }
     }
@@ -164,7 +164,7 @@ private struct Check<Action: View>: View {
 
     private var look: (symbol: String, colour: Color, name: LocalizedStringKey) {
         switch state {
-        case .right: ("checkmark.circle.fill", .brand, "Right")
+        case .right: ("checkmark.circle.fill", .brand, "OK")
         case .wrong: ("exclamationmark.triangle.fill", .orange, "To fix")
         case .unknown: ("circle.dotted", .secondary, "Not checked")
         }

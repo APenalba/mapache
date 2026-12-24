@@ -14,22 +14,22 @@ struct RouteSettings: View {
             } header: {
                 Text("Avoid")
             } footer: {
-                Text("If there is no other way, the route uses them all the same.")
+                Text("If there is no other way, the route uses them anyway.")
             }
             Section {
-                Picker("Change by itself", selection: $engine.options.changeRouteFromMin) {
+                Picker("Switch automatically", selection: $engine.options.changeRouteFromMin) {
                     Text("Never").tag(UInt8?.none)
                     Text("From 3 min").tag(UInt8?.some(3))
                     Text("From 10 min").tag(UInt8?.some(10))
                 }
             } header: {
-                Text("When another way is quicker")
+                Text("When another route is quicker")
             } footer: {
-                Text("It changes by itself when the traffic makes another way this much quicker. A route you chose by hand stays.")
+                Text("Mapache switches when traffic makes another route this much quicker. It keeps a route you chose by hand.")
             }
             Section {
                 Picker("Units", selection: $units) {
-                    Text("Those of the phone").tag(UnitChoice.automatic)
+                    Text("Same as the phone").tag(UnitChoice.automatic)
                     Text("Kilometres").tag(UnitChoice.metric)
                     Text("Miles").tag(UnitChoice.miles)
                 }
@@ -60,12 +60,12 @@ struct VoiceSettings: View {
                     Text("None").tag(Directions.off)
                 }
                 .pickerStyle(.segmented)
-                Toggle("Say the names of the streets", isOn: $engine.options.speakStreets)
+                Toggle("Say street names", isOn: $engine.options.speakStreets)
                     .disabled(engine.options.directions == .off)
             } header: {
                 Text("Directions")
             } footer: {
-                Text("Essential: one warning near each turn and another one at it. With None the alerts still speak: that is chosen in Alerts.")
+                Text("Essential: one prompt before each turn and another at it. With None the alerts still speak: choose that in Alerts.")
             }
             Section {
                 Picker("Volume", selection: $volume) {
@@ -125,7 +125,7 @@ struct AlertSettings: View {
                 toggle("Accidents and hazards", "From other drivers", $engine.options.alertHazards)
                 toggle("Jams and closed roads", "From other drivers", $engine.options.alertJams)
             } header: {
-                Text("Warn me of")
+                Text("Warn me about")
             } footer: {
                 Text(
                     engine.options.asksWaze
@@ -221,13 +221,13 @@ struct DashSettings: View {
                 }
             }
             Section {
-                Toggle("Limits without confirmation", isOn: $engine.options.unconfirmedLimits)
+                Toggle("Unconfirmed limits", isOn: $engine.options.unconfirmedLimits)
             } footer: {
                 Text("Also shows the usual limit for that kind of road where nobody has noted the sign. It may be wrong.")
             }
         }
         .settingsRows()
-        .navigationTitle("Dash of the motorcycle")
+        .navigationTitle("Motorcycle dash")
     }
 }
 

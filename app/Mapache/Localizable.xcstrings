@@ -177,13 +177,13 @@
         }
       }
     },
-    "Automation of Shortcuts" : {
+    "Automatic start and help" : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Automatización de Atajos"
+            "value" : "Arranque solo y ayuda"
           }
         }
       }
@@ -294,17 +294,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cambiar"
-          }
-        }
-      }
-    },
-    "Change by itself" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cambiar sola"
           }
         }
       }
@@ -441,17 +430,6 @@
         }
       }
     },
-    "Connection with the motorcycle" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conexión con la moto"
-          }
-        }
-      }
-    },
     "Continue" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -503,17 +481,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "País o región"
-          }
-        }
-      }
-    },
-    "Dash of the motorcycle" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pantalla de la moto"
           }
         }
       }
@@ -595,6 +562,17 @@
         }
       }
     },
+    "Downloaded automatically" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se descargan solos"
+          }
+        }
+      }
+    },
     "Downloading" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -661,7 +639,7 @@
         }
       }
     },
-    "Essential: one warning near each turn and another one at it. With None the alerts still speak: that is chosen in Alerts." : {
+    "Essential: one prompt before each turn and another at it. With None the alerts still speak: choose that in Alerts." : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
@@ -859,17 +837,6 @@
         }
       }
     },
-    "Go on downloading" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Seguir descargando"
-          }
-        }
-      }
-    },
     "Go out under the open sky." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -947,7 +914,7 @@
         }
       }
     },
-    "If there is no other way, the route uses them all the same." : {
+    "If there is no other way, the route uses them anyway." : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
@@ -1020,17 +987,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "En el campo del enlace, elige Entrada del atajo."
-          }
-        }
-      }
-    },
-    "It changes by itself when the traffic makes another way this much quicker. A route you chose by hand stays." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cambia sola cuando, por el tráfico, otra ahorra ese tiempo. La que eliges a mano se queda."
           }
         }
       }
@@ -1112,6 +1068,17 @@
         }
       }
     },
+    "Keep downloading" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seguir descargando"
+          }
+        }
+      }
+    },
     "Keep what is here" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1174,17 +1141,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Licencias, fuentes y código"
-          }
-        }
-      }
-    },
-    "Limits without confirmation" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Límites sin confirmar"
           }
         }
       }
@@ -1453,7 +1409,18 @@
         }
       }
     },
-    "Maps bring roads, speed limits and fixed cameras. Mapache downloads by itself what is around you and along your route, and renews it. Download a region to have all of it without signal." : {
+    "Mapache switches when traffic makes another route this much quicker. It keeps a route you chose by hand." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambia sola cuando, por el tráfico, otra ahorra ese tiempo. La que eliges a mano se queda."
+          }
+        }
+      }
+    },
+    "Maps include roads, speed limits and fixed cameras. Mapache downloads what is around you and along your route, and keeps it up to date. Download a region to have all of it without signal." : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
@@ -1482,6 +1449,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Moto conectada"
+          }
+        }
+      }
+    },
+    "Motorcycle connection" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conexión con la moto"
+          }
+        }
+      }
+    },
+    "Motorcycle dash" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pantalla de la moto"
           }
         }
       }
@@ -1801,6 +1790,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ahora es %@"
+          }
+        }
+      }
+    },
+    "OK" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bien"
           }
         }
       }
@@ -2168,17 +2168,6 @@
         }
       }
     },
-    "Right" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bien"
-          }
-        }
-      }
-    },
     "Roads, limits and cameras. © OpenStreetMap contributors, ODbL" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2230,6 +2219,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rutas y búsqueda cuando Google no contesta"
+          }
+        }
+      }
+    },
+    "Same as the phone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las del móvil"
           }
         }
       }
@@ -2311,7 +2311,7 @@
         }
       }
     },
-    "Say the names of the streets" : {
+    "Say street names" : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
@@ -2395,6 +2395,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nítida"
+          }
+        }
+      }
+    },
+    "Shortcuts automation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatización de Atajos"
           }
         }
       }
@@ -2509,17 +2520,6 @@
         }
       }
     },
-    "Start by itself, and help" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Arranque solo y ayuda"
-          }
-        }
-      }
-    },
     "Starts the route home on the dash." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2593,6 +2593,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Deja de abrirse"
+          }
+        }
+      }
+    },
+    "Switch automatically" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambiar sola"
           }
         }
       }
@@ -2751,7 +2762,7 @@
         }
       }
     },
-    "The map of your motorcycle" : {
+    "The map on your motorcycle" : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
@@ -2894,17 +2905,6 @@
         }
       }
     },
-    "They download by themselves" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se descargan solos"
-          }
-        }
-      }
-    },
     "This is on the motorcycle now." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2912,17 +2912,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Esto se ve ahora en la moto."
-          }
-        }
-      }
-    },
-    "Those of the phone" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Las del móvil"
           }
         }
       }
@@ -3037,6 +3026,17 @@
         }
       }
     },
+    "Unconfirmed limits" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Límites sin confirmar"
+          }
+        }
+      }
+    },
     "Undo" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3136,7 +3136,7 @@
         }
       }
     },
-    "Warn me of" : {
+    "Warn me about" : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
@@ -3213,7 +3213,7 @@
         }
       }
     },
-    "When another way is quicker" : {
+    "When another route is quicker" : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
