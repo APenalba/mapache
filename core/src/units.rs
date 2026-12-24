@@ -37,6 +37,13 @@ impl Units {
             Self::Feet | Self::Yards => (kmh * 1000.0 / METRES_IN_MILE).round() as u16,
         }
     }
+
+    pub fn speed_unit(self) -> &'static str {
+        match self {
+            Self::Metric => "km/h",
+            Self::Feet | Self::Yards => "mph",
+        }
+    }
 }
 
 fn rounded(metres: f64) -> (f32, &'static str) {

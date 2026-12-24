@@ -2,6 +2,7 @@ use std::collections::VecDeque;
 
 use super::guidance::{Guidance, ListedTurn, encode_list, list_covers};
 use super::{Decoder, Frame, Pace, Quality, cut, encode};
+use crate::units::Units;
 
 /// Messages from the phone.
 mod to_dash {
@@ -109,6 +110,7 @@ pub enum Event {
 struct Shown {
     street: String,
     limit_kmh: Option<u8>,
+    units: Units,
     night: bool,
     home_saved: bool,
     work_saved: bool,
@@ -156,6 +158,7 @@ impl Session {
             shown: Shown {
                 street: String::new(),
                 limit_kmh: None,
+                units: Units::default(),
                 night: true,
                 home_saved: false,
                 work_saved: false,
@@ -248,6 +251,14 @@ impl Session {
         }
     }
 
+    pub fn set_units(&mut self, units: Units) {
+        if self.shown.units != units {
+            self.shown.units = units;
+            self.told.list_from = None;
+            self.when_ready(Self::send_limit);
+        }
+    }
+
     pub fn set_night(&mut self, night: bool) {
         if self.shown.night != night {
             self.shown.night = night;
@@ -314,7 +325,7 @@ impl Session {
             self.send_data(to_dash::ARRIVAL, &[&minutes.to_le_bytes()]);
             self.send_value(to_dash::STOPS, 0);
         }
-        let next = guidance.encode();
+        let next = guidance.encode(self.shown.units);
         let patience_ms = if next == self.told.next {
             REPEAT_TURN_MS
         } else {
@@ -327,11 +338,11 @@ impl Session {
         }
     }
 
-    /// Fills one of the dash's lists. The dash shows at most 30 entries.
+    /// Fills one of the dash's lists with names and metres. The dash shows at most 30 entries.
     pub fn show_list<'a>(
         &mut self,
         list: ListKind,
-        entries: impl IntoIterator<Item = (&'a str, f32)>,
+        entries: impl IntoIterator<Item = (&'a str, f64)>,
     ) {
         let (count, item, id) = match list {
             ListKind::Favourites => (to_dash::FAVOURITE_COUNT, to_dash::FAVOURITE, 3u16),
@@ -339,16 +350,16 @@ impl Session {
         };
         let entries: Vec<_> = entries.into_iter().take(30).collect();
         self.send_data(count, &[&[entries.len() as u8, 0, 0]]);
-        for (index, (name, distance_km)) in entries.into_iter().enumerate() {
+        for (index, (name, distance_m)) in entries.into_iter().enumerate() {
             let name = cut(name, 64);
-            let unit = "km";
+            let (distance, unit) = self.shown.units.distance(distance_m);
             self.send_data(
                 item,
                 &[
                     &(index as u16).to_le_bytes(),
                     &id.to_le_bytes(),
                     &[0, name.len() as u8, unit.len() as u8],
-                    &distance_km.to_le_bytes(),
+                    &distance.to_le_bytes(),
                     unit.as_bytes(),
                     name.as_bytes(),
                 ],
@@ -494,13 +505,18 @@ impl Session {
     }
 
     fn send_limit(&mut self) {
-        let limit = f32::from(self.shown.limit_kmh.unwrap_or(0));
-        self.send_data(to_dash::SPEED_LIMIT, &[&limit.to_le_bytes(), &[4], b"km/h"]);
+        let units = self.shown.units;
+        let limit = f32::from(units.speed(self.shown.limit_kmh.unwrap_or(0).into()));
+        let unit = units.speed_unit();
+        self.send_data(
+            to_dash::SPEED_LIMIT,
+            &[&limit.to_le_bytes(), &[unit.len() as u8], unit.as_bytes()],
+        );
     }
 
     /// In one write, as the dash is used to.
     fn send_turns(&mut self, from: usize) {
-        let (header, turns) = encode_list(&self.turns, from);
+        let (header, turns) = encode_list(&self.turns, from, self.shown.units);
         let mut list = encode(to_dash::TURN_COUNT, true, &[&header]);
         for turn in turns {
             list.extend(encode(to_dash::TURN, true, &[&turn]));
@@ -661,6 +677,18 @@ mod tests {
         session.sequence = u16::MAX - 1;
         assert_eq!(session.picture(0, b"jpeg")[16..19], [3, 0xFF, 0xFF]);
         assert_eq!(session.picture(0, b"jpeg")[16..19], [3, 1, 0]);
+    }
+
+    #[test]
+    fn a_change_of_units_reaches_the_dash() {
+        let mut session = connected();
+        session.set_limit(Some(48));
+        sent(&mut session);
+        session.set_units(Units::Feet);
+        let messages = sent(&mut session);
+        assert_eq!(messages.len(), 1);
+        assert_eq!(messages[0].command, to_dash::SPEED_LIMIT);
+        assert_eq!(messages[0].payload[..], *b"\0\0\xF0\x41\x03mph");
     }
 
     #[test]
