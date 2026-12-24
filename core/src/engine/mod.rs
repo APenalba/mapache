@@ -250,8 +250,8 @@ impl Engine {
 
     fn handle(&mut self, now_ms: u64, event: Event) {
         match event {
-            Event::PictureShown { took_ms } => {
-                if self.stats.picture_shown(now_ms, took_ms) {
+            Event::PictureShown { took_ms, bytes } => {
+                if self.stats.picture_shown(now_ms, took_ms, bytes) {
                     self.log(format!("dash: a picture took {took_ms} ms"));
                 }
                 return;
@@ -337,7 +337,6 @@ impl Engine {
     pub fn picture(&mut self, now_ms: u64, jpeg: &[u8]) -> Option<Vec<u8>> {
         // The rider may have left the map page while it was being drawn.
         let session = self.session.as_mut().filter(|session| session.is_shown())?;
-        self.stats.picture_sent(jpeg.len());
         Some(session.picture(now_ms, jpeg))
     }
 

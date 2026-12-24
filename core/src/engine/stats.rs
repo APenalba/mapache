@@ -4,12 +4,17 @@ const REPORT_EVERY_MS: u64 = 10_000;
 /// A picture that takes longer is a visible stop.
 const STALL_MS: u64 = 400;
 
+struct Shown {
+    at_ms: u64,
+    took_ms: u64,
+    bytes: usize,
+}
+
 /// How the link is doing, for the log and the phone's screen.
 #[derive(Default)]
 pub struct Stats {
-    /// When the last pictures were shown and how long they took.
-    shown: VecDeque<(u64, u64)>,
-    sizes: VecDeque<usize>,
+    /// The pictures of the last seconds.
+    shown: VecDeque<Shown>,
     /// Links that ended before the dash had greeted.
     failures: VecDeque<u64>,
     opened_ms: u64,
@@ -21,7 +26,6 @@ impl Stats {
     pub fn opened(&mut self, now_ms: u64) {
         self.opened_ms = now_ms;
         self.shown.clear();
-        self.sizes.clear();
     }
 
     /// The dash accepted us, so nobody else has it.
@@ -45,22 +49,19 @@ impl Stats {
         self.failures.iter().filter(recent).count() >= 3
     }
 
-    pub fn picture_sent(&mut self, bytes: usize) {
-        self.sizes.push_back(bytes);
-        if self.sizes.len() > 100 {
-            self.sizes.pop_front();
-        }
-    }
-
     /// Whether the map has just stood still for a moment.
-    pub fn picture_shown(&mut self, now_ms: u64, took_ms: u64) -> bool {
+    pub fn picture_shown(&mut self, now_ms: u64, took_ms: u64, bytes: usize) -> bool {
         self.failures.clear();
-        let before_ms = self.shown.back().map_or(0, |(_, took)| *took);
-        self.shown.push_back((now_ms, took_ms));
+        let before_ms = self.shown.back().map_or(0, |last| last.took_ms);
+        self.shown.push_back(Shown {
+            at_ms: now_ms,
+            took_ms,
+            bytes,
+        });
         while self
             .shown
             .front()
-            .is_some_and(|(at, _)| at + REPORT_EVERY_MS < now_ms)
+            .is_some_and(|first| first.at_ms + REPORT_EVERY_MS < now_ms)
         {
             self.shown.pop_front();
         }
@@ -68,11 +69,9 @@ impl Stats {
     }
 
     pub fn is_shown(&self, now_ms: u64) -> bool {
-        self.shown.back().is_some_and(|(at, _)| at + 3000 > now_ms)
-    }
-
-    pub fn picture_bytes(&self) -> usize {
-        self.sizes.iter().sum::<usize>() / self.sizes.len().max(1)
+        self.shown
+            .back()
+            .is_some_and(|last| last.at_ms + 3000 > now_ms)
     }
 
     pub fn report(&mut self, now_ms: u64) -> Option<String> {
@@ -80,15 +79,24 @@ impl Stats {
             return None;
         }
         self.reported_ms = now_ms;
-        let mut times: Vec<_> = self.shown.iter().map(|(_, took)| *took).collect();
-        times.sort_unstable();
+        let middle = |mut values: Vec<u64>| {
+            values.sort_unstable();
+            values.get(values.len() / 2).copied().unwrap_or_default()
+        };
+        let took = self.shown.iter().map(|picture| picture.took_ms);
+        let sizes = self.shown.iter().map(|picture| picture.bytes as u64);
+        // With the times it tells a slow link from a quick one that answers late.
+        let after = self.shown.iter().skip(1);
+        let between = after.zip(&self.shown).map(|(b, a)| b.at_ms - a.at_ms);
         Some(format!(
-            "dash: {:.1}/s, {} bytes, {} ms (slowest {})",
-            times.len() as f32 * 1000.0
+            "dash: {:.1}/s, {} bytes ({} in all), {} ms (slowest {}), {} ms between answers",
+            self.shown.len() as f32 * 1000.0
                 / REPORT_EVERY_MS.min(now_ms - self.opened_ms).max(1) as f32,
-            self.picture_bytes(),
-            times[times.len() / 2],
-            times[times.len() - 1],
+            middle(sizes.clone().collect()),
+            sizes.sum::<u64>(),
+            middle(took.clone().collect()),
+            took.max().unwrap_or_default(),
+            middle(between.collect()),
         ))
     }
 }

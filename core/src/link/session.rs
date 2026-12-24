@@ -82,6 +82,7 @@ pub enum Event {
     Hidden,
     PictureShown {
         took_ms: u64,
+        bytes: usize,
     },
     BikeSpeed {
         kmh: f32,
@@ -201,7 +202,7 @@ impl Session {
     pub fn picture(&mut self, now_ms: u64, jpeg: &[u8]) -> Vec<u8> {
         self.sequence = self.sequence.checked_add(1).unwrap_or(1);
         self.unanswered_since_ms.get_or_insert(now_ms);
-        self.pace.sent(now_ms, self.sequence);
+        self.pace.sent(now_ms, self.sequence, jpeg.len());
         let mode = 3;
         let [low, high] = self.sequence.to_le_bytes();
         encode(to_dash::PICTURE, true, &[&[mode, low, high], jpeg])
@@ -385,7 +386,7 @@ impl Session {
                 (self.has_answered, self.unanswered_since_ms) = (true, None);
                 let sequence = u16::from_le_bytes([low, high]);
                 match self.pace.acknowledged(now_ms, sequence) {
-                    Some(took_ms) => Event::PictureShown { took_ms },
+                    Some((took_ms, bytes)) => Event::PictureShown { took_ms, bytes },
                     None => return,
                 }
             }
