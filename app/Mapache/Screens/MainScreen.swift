@@ -42,13 +42,17 @@ struct MainScreen: View {
                     .allowsHitTesting(!isSettling)
                     .padding(.horizontal, 12)
             }
+            .onAppear { if trip != nil { look(at: .trip) } }
             .sheet(item: $sheet) {
                 isCovered = false
             } content: { sheet in
-                switch sheet {
-                case .search(let purpose): SearchScreen(purpose: purpose)
-                case .settings(let page): SettingsScreen(page: page)
+                Group {
+                    switch sheet {
+                    case .search(let purpose): SearchScreen(purpose: purpose)
+                    case .settings(let page): SettingsScreen(page: page)
+                    }
                 }
+                .tint(.brand)
             }
             .fullScreenCover(isPresented: isWelcoming) { WelcomeScreen { isWelcomed = true } }
             .alert(linkTitle, isPresented: hasLinkProblem) {
@@ -56,6 +60,7 @@ struct MainScreen: View {
                 Text(linkHint)
             }
             .alert("Save that place in Mapache first.", isPresented: isPlaceMissing) {}
+            .tint(.brand)
             .sensoryFeedback(.impact, trigger: engine.status.trip == nil)
             .sensoryFeedback(trigger: picked?.latitude) { _, held in held == nil ? nil : .selection }
             .onChange(of: engine.status.trip?.destination) { _, destination in
@@ -86,7 +91,10 @@ struct MainScreen: View {
     #if DEBUG
         private func showDemo() {
             guard let screen = Demo.screen else { return }
-            if screen.hasPrefix("search") {
+            if screen == "trip" {
+                // So that the picture of the dash has its route too.
+                engine.go(to: Demo.station)
+            } else if screen.hasPrefix("search") {
                 show(.search(.go))
             } else if screen == "settings" {
                 show(.settings(nil))
@@ -110,7 +118,8 @@ struct MainScreen: View {
                     Marker(picked.name, coordinate: CLLocationCoordinate2D(picked)).tint(.orange)
                 }
             }
-            .mapStyle(.standard(emphasis: .muted))
+            // Fuel is the only place of others that matters on the way.
+            .mapStyle(.standard(emphasis: .muted, pointsOfInterest: .including([.gasStation])))
             .mapControlVisibility(.hidden)
             .onMapCameraChange(frequency: .onEnd) { detail = .init(distance: $0.camera.distance) }
             .onTapGesture(coordinateSpace: .global) { choose(at: $0, on: map) }
@@ -124,7 +133,7 @@ struct MainScreen: View {
                 Button { engine.undoStop() } label: {
                     HStack(spacing: 12) {
                         Text("Route ended")
-                        Text("Undo").foregroundStyle(Color.accentColor)
+                        Text("Undo").foregroundStyle(Color.brand)
                     }
                     .font(.headline)
                     .padding(.horizontal, 18)

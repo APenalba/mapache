@@ -47,7 +47,7 @@ struct SearchScreen: View {
             .searchable(
                 text: $text, isPresented: $isTyping,
                 placement: .navigationBarDrawer(displayMode: .always),
-                prompt: "Address, place or link")
+                prompt: prompt)
             .onSubmit(of: .search) {
                 submitted = query
                 attempt += 1
@@ -80,6 +80,15 @@ struct SearchScreen: View {
         case .home: "Choose your home"
         case .work: "Choose your work"
         case .several: "Which of these?"
+        }
+    }
+
+    /// The title gives way to the field, which then has to say what is asked for.
+    private var prompt: LocalizedStringKey {
+        switch purpose {
+        case .go, .several: "Address, place or link"
+        case .home: "Choose your home"
+        case .work: "Choose your work"
         }
     }
 
@@ -143,6 +152,7 @@ struct SearchScreen: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
     }
 
     // MARK: While typing

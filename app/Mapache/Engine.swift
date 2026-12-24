@@ -11,7 +11,8 @@ final class Engine {
     private(set) var status: Status
     private(set) var permission: CLAuthorizationStatus
     private(set) var seesWholePosition = true
-    private(set) var connection: Connection = .offline
+    /// Taken for good until iOS answers, or every start would say that there is none.
+    private(set) var connection: Connection = .free
     private(set) var bluetooth: BluetoothState = .unknown
     /// When the dash was last connected.
     private(set) var bikeSeen = UserDefaults.standard.object(forKey: "bikeSeen") as? Date {
@@ -292,6 +293,9 @@ final class Engine {
     nonisolated func regions() async -> [Region] {
         core.regions()
     }
+
+    /// There is no room on the phone for the map.
+    var isStorageFull: Bool { core.isStorageFull() }
 
     var isDownloadStuck: Bool { core.isDownloadStuck(nowMs: Clock.nowMs) }
 
