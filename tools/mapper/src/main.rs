@@ -44,7 +44,7 @@ mapache-mapper needs <areas.json> <area>
     lines with what to fetch: `osm <path>` and `cameras <name> <address>...`
 mapache-mapper build <areas.json> <area> <yyyymmddhhmm> <folder with what it needs> <output folder>
 mapache-mapper publish <areas.json> <index-v1.json> <index.json or -> <folder> <output folder> [--force]
-    index.json and regions.json";
+    index.json and regions.json, and the names of the areas that stay as they were";
 /// Alerts begin before the block they are in.
 const CAMERAS_AROUND_M: f64 = 20_000.0;
 
@@ -101,7 +101,7 @@ fn main() -> Result<(), Failure> {
             ref force @ ..,
         ] => {
             let old = (old != "-").then(|| fs::read(old)).transpose()?;
-            let (index, regions) = publish::publish(
+            let (index, regions, refused) = publish::publish(
                 &plan::read(&fs::read(areas)?)?,
                 &world::read(&fs::read(extracts)?)?,
                 old.as_deref(),
@@ -110,6 +110,9 @@ fn main() -> Result<(), Failure> {
             )?;
             fs::write(Path::new(output).join("index.json"), index.to_string())?;
             fs::write(Path::new(output).join("regions.json"), regions.to_string())?;
+            for name in refused {
+                println!("{name}");
+            }
         }
         _ => return Err(USAGE.into()),
     }

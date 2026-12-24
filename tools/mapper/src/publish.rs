@@ -16,16 +16,19 @@ use std::{
 
 /// Of the blocks, the roads and the cameras of an area, how much its next version must keep.
 const KEPT: f64 = 0.8;
+/// Fewer than this may well go in a month.
+const FEW: f64 = 50.0;
 
 /// The new index and list of regions. `folder` has an entry `.json` beside each new area, and
-/// at least the table of all the others.
+/// at least the table of all the others. The names at the end are of new areas that lost too much:
+/// they keep their old file.
 pub fn publish(
     plan: &[Area],
     extracts: &[Extract],
     old_index: Option<&[u8]>,
     folder: &Path,
     is_forced: bool,
-) -> Result<(Value, Value), Failure> {
+) -> Result<(Value, Value, Vec<String>), Failure> {
     let old: Vec<Value> = match old_index {
         Some(json) => {
             let mut index: Value = serde_json::from_slice(json)?;
@@ -35,6 +38,7 @@ pub fn publish(
     };
     let limits = |entry: &Value| bounds(&entry["bounds"]).ok_or("an area without bounds");
     let mut entries: Vec<(Bounds, Value)> = Vec::new();
+    let mut refused = Vec::new();
     for file in fs::read_dir(folder)? {
         let path = file?.path();
         if path
@@ -42,10 +46,14 @@ pub fn publish(
             .is_some_and(|extension| extension == "json")
         {
             let entry: Value = serde_json::from_slice(&fs::read(&path)?)?;
-            check(&entry, &old, folder).or_else(|failure| {
-                eprintln!("{}: {failure}", entry["name"]);
-                if is_forced { Ok(()) } else { Err(failure) }
-            })?;
+            if let Err(failure) = check(&entry, &old, folder) {
+                let name = entry["name"].as_str().ok_or("an area without name")?;
+                eprintln!("{name}: {failure}");
+                if !is_forced {
+                    refused.push(name.to_owned());
+                    continue;
+                }
+            }
             entries.push((limits(&entry)?, entry));
         }
     }
@@ -81,6 +89,7 @@ pub fn publish(
     Ok((
         json!({ "format": 1, "date": date, "areas": areas }),
         json!({ "format": 1, "date": date, "regions": regions }),
+        refused,
     ))
 }
 
@@ -107,7 +116,7 @@ fn check(entry: &Value, old: &[Value], folder: &Path) -> Result<(), Failure> {
     };
     for what in ["blocks", "roads_km", "cameras"] {
         let [before, now] = [old, entry].map(|entry| entry[what].as_f64().unwrap_or(0.0));
-        if now < before * KEPT {
+        if before >= FEW && now < before * KEPT {
             return Err(format!("{what} fell from {before} to {now}").into());
         }
     }

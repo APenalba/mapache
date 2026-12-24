@@ -3,7 +3,8 @@
 # The release holds a file for each area, index.json, which says which ones are in use, and
 # regions.json, with what a rider can download. A file stays two days longer than the index names it,
 # for the phones that read the index before: they do it once a day.
-# --force also publishes an area that lost many of its blocks, roads or cameras.
+# An area that lost many of its blocks, roads or cameras keeps its old file, and the script ends with
+# an error. --force publishes it.
 set -euo pipefail
 folder=$(realpath "${1:?folder}")
 force=${2:-}
@@ -47,9 +48,11 @@ if [ "$old" != - ]; then
   done
 fi
 curl -fsSL --retry 3 -o "$work/extracts.json" https://download.geofabrik.de/index-v1.json
-mapper publish "$areas" "$work/extracts.json" "$old" "$work/in" "$work/out" $force
+refused=$(mapper publish "$areas" "$work/extracts.json" "$old" "$work/in" "$work/out" $force)
 
 for file in "$folder"/*.map; do
+  jq -e --arg file "$(basename "$file")" 'any(.areas[]; .file == $file)' "$work/out/index.json" >/dev/null ||
+    continue
   grep -q "^$(basename "$file") $(stat -c %s "$file") " <<<"$published" ||
     gh release upload "$tag" "$file" --clobber
 done
@@ -71,3 +74,4 @@ while read -r name _ id _; do
     gh api -X DELETE "repos/$GH_REPO/releases/assets/$id"
 done <<<"$published" || true
 gh release edit "$tag" --notes-file docs/map-release.md >/dev/null
+[ -z "$refused" ] || { echo "not published:" "$refused" >&2; exit 1; }
