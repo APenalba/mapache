@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
-use crate::geo::{Fix, LatLon, bearing_difference};
+use crate::geo::{Fix, LatLon, World, bearing_difference};
 use crate::http::{Request, Response};
 use crate::lang::Lang;
-use crate::nav::RouteState;
+use crate::nav::{RouteState, now_distance};
 use crate::route::{Avoid, Place, Route};
 use crate::service::{self, Provider, Subject, Turns, departure_bearing};
 
@@ -30,6 +30,8 @@ const SAME: f32 = 0.9;
 const ALIKE: f32 = 0.3;
 /// Two routes that leave the same street are never exactly on top of each other.
 const APART_M: f64 = 40.0;
+/// The voice may be busy, and the position is some moments old.
+const BEFORE_TURN_S: f64 = 3.0;
 /// Long enough to read the arrival on the dash.
 const ARRIVED_FOR_MS: u64 = 20_000;
 
@@ -341,9 +343,9 @@ impl Trip {
         let left_m = ride.remaining_m.or(self.left_m);
         let before = self.route().cloned().zip(left_m);
         let before = before.filter(|_| !self.is_anew);
-        let alike = before.map(|(old, left_m)| {
+        let alike = before.as_ref().map(|(old, left_m)| {
             let from_m = old.length_m() - left_m;
-            let shared = |route: &Arc<Route>| overlap(&old, from_m, route);
+            let shared = |route: &Arc<Route>| overlap(old, from_m, route);
             most_alike(&routes.iter().map(shared).collect::<Vec<_>>(), quickest)
         });
         let is_off = matches!(
@@ -354,6 +356,13 @@ impl Trip {
             news.log = "trip: the route stays, the answer has no traffic".into();
             return news;
         }
+        let is_in_time = || {
+            before.as_ref().is_some_and(|(old, left_m)| {
+                let speed = ride.fix.speed_mps.unwrap_or(0.0).into();
+                let lead_m = now_distance(speed) + speed * BEFORE_TURN_S;
+                goes_along(old, old.length_m() - left_m, lead_m, &routes[quickest])
+            })
+        };
         let index = match (alike, ride.state) {
             (None, _) => quickest,
             (Some((same, part)), _) if is_off => {
@@ -372,7 +381,8 @@ impl Trip {
                 let is_worth_it =
                     change_from_min.is_some_and(|minutes| saved_s >= u32::from(minutes) * 60);
                 let is_sure = ride.state != Some(RouteState::Doubtful);
-                if is_worth_it && is_sure && !self.is_riders_choice && same != quickest {
+                let is_wanted = is_worth_it && is_sure && !self.is_riders_choice;
+                if is_wanted && same != quickest && is_in_time() {
                     news.saved_minutes = Some(saved_s / 60);
                     quickest
                 } else {
@@ -386,6 +396,11 @@ impl Trip {
             }
             _ if self.is_riders_choice || change_from_min.is_none() => {
                 news.log = "trip: the rider's own route stays".into();
+                return news;
+            }
+            // Where every way leads back, there is no junction to be late for.
+            _ if goes_on(&routes[quickest], &ride.fix) && !is_in_time() => {
+                news.log = "trip: the route stays, too late for the turn onto another".into();
                 return news;
             }
             _ => {
@@ -420,21 +435,19 @@ impl Trip {
 
 /// The first of the routes that does not start by turning around, if it is not much slower.
 fn fastest(routes: &[Arc<Route>], fix: &Fix) -> usize {
-    let Some(course) = fix
-        .course_deg
-        .filter(|_| fix.speed_mps.unwrap_or(0.0) > 3.0)
-    else {
-        return 0;
-    };
-    let goes_on = |route: &Route| {
-        departure_bearing(route)
-            .is_none_or(|bearing| bearing_difference(bearing.into(), course.into()) < 120.0)
-    };
     let limit_s = routes[0].duration_s + 180;
     routes
         .iter()
-        .position(|route| goes_on(route) && route.duration_s <= limit_s)
+        .position(|route| goes_on(route, fix) && route.duration_s <= limit_s)
         .unwrap_or(0)
+}
+
+/// Whether the route does not start by turning around, as far as the bike's course tells.
+fn goes_on(route: &Route, fix: &Fix) -> bool {
+    let is_moving = fix.speed_mps.unwrap_or(0.0) > 3.0;
+    let course = fix.course_deg.filter(|_| is_moving);
+    let bearings = course.zip(departure_bearing(route));
+    bearings.is_none_or(|(a, b)| bearing_difference(a.into(), b.into()) < 120.0)
 }
 
 /// Which route shares most of the old one, and how much. Among equals, the quickest.
@@ -466,17 +479,28 @@ fn overlap(route: &Route, from_m: f32, other: &Route) -> f32 {
     let length_m = route.length_m() - from_m;
     let shared = (1..=SAMPLES)
         .filter_map(|i| route.at(from_m + length_m * i as f32 / SAMPLES as f32))
-        .filter(|point| {
-            other.points.windows(2).any(|pair| {
-                let (east, south) = pair[1].offset_from(pair[0]);
-                let (x, y) = point.offset_from(pair[0]);
-                let length = (east * east + south * south).max(1e-6);
-                let t = ((x * east + y * south) / length).clamp(0.0, 1.0);
-                (x - east * t).hypot(y - south * t) < 25.0
-            })
-        })
+        .filter(|point| passes(other, *point, 25.0))
         .count();
     shared as f32 / SAMPLES as f32
+}
+
+/// Whether `other` takes the next `ahead_m` of `route` after `from_m`.
+fn goes_along(route: &Route, from_m: f32, ahead_m: f64, other: &Route) -> bool {
+    const APART_M: f32 = 10.0;
+    // One more step, as two ways are only told apart some metres after their junction.
+    (0..=(ahead_m as f32 / APART_M) as usize + 1)
+        .filter_map(|i| route.at(from_m + i as f32 * APART_M))
+        .all(|point| passes(other, point, APART_M.into()))
+}
+
+fn passes(route: &Route, point: World, within_m: f64) -> bool {
+    route.points.windows(2).any(|pair| {
+        let (east, south) = pair[1].offset_from(pair[0]);
+        let (x, y) = point.offset_from(pair[0]);
+        let length = (east * east + south * south).max(1e-6);
+        let t = ((x * east + y * south) / length).clamp(0.0, 1.0);
+        (x - east * t).hypot(y - south * t) < within_m
+    })
 }
 
 #[cfg(test)]
@@ -594,6 +618,29 @@ mod tests {
         assert!(news.is_same && summary(&trip) == "motorway");
         let news = hear(&mut trip, RouteState::OnRoute, 500.0, with_jam(1100));
         assert!(news.saved_minutes == Some(5) && summary(&trip) == "hills");
+    }
+
+    #[test]
+    fn a_quicker_way_is_taken_only_before_its_junction() {
+        // The hills leave the motorway after two kilometres, and standing 30 m are enough.
+        for (along_m, changes) in [(1900.0, true), (1980.0, false), (2100.0, false)] {
+            let mut trip = new_trip();
+            let mut routes = answer();
+            routes[0].duration_s = 1100;
+            routes.swap(0, 1);
+            let news = hear(&mut trip, RouteState::OnRoute, along_m, routes.clone());
+            assert_eq!(news.saved_minutes.is_some(), changes, "{along_m}");
+            assert_eq!(news.is_same, !changes);
+            assert_eq!(
+                trip.route().unwrap().duration_s,
+                if changes { 800 } else { 1100 }
+            );
+
+            let mut trip = new_trip();
+            routes.truncate(1);
+            let news = hear(&mut trip, RouteState::OnRoute, along_m, routes);
+            assert_eq!(news.is_other_way, changes, "{along_m}");
+        }
     }
 
     #[test]

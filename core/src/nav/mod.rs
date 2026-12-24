@@ -26,7 +26,7 @@ pub use progress::RouteState;
 pub use roads::{MatchedRoad, RoadSegment, road_name, roads_near};
 pub use speeding::Speeding;
 pub use tracker::{Course, Pose, Tracker};
-pub use voice::Voice;
+pub use voice::{Voice, now_distance};
 pub use warnings::{LONGEST_SECTION_M, Section, Warning, Warnings, alerts_on_route};
 
 #[cfg(test)]
