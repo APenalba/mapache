@@ -35,9 +35,25 @@ struct WelcomeScreen: View {
             .padding(24)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .safeAreaInset(edge: .bottom) { buttons.padding(.horizontal, 24).padding(.bottom, 12) }
-        .background(Color(.systemGroupedBackground))
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            buttons.padding(.horizontal, 24).padding(.top, 24).padding(.bottom, 12)
+                .background { fade.ignoresSafeArea(edges: .bottom) }
+        }
+        .background(Self.ground)
         .animation(.snappy, value: page)
+    }
+
+    private static let ground = Color(.systemGroupedBackground)
+
+    /// Text that is longer than the screen goes out of sight under the buttons.
+    private var fade: some View {
+        VStack(spacing: 0) {
+            LinearGradient(
+                colors: [Self.ground.opacity(0), Self.ground], startPoint: .top, endPoint: .bottom
+            )
+            .frame(height: 24)
+            Self.ground
+        }
     }
 
     private var dots: some View {
