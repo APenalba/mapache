@@ -42,7 +42,7 @@ sim privacy "$phone" grant location-always "$app"
 # MapKit takes its time the first time.
 sim launch "$phone" "$app" -screen map || true
 sleep 45
-for screen in main search trip map around settings maps test; do shoot "$screen" es light; done
+for screen in main search trip map around settings maps; do shoot "$screen" es light; done
 shoot main en light
 
 # A real trip, with real services and beyond the offline map: left unfinished as if iOS had closed the app at a petrol station.
@@ -58,5 +58,5 @@ sim io "$phone" screenshot build/screenshots/ride-es-light.png || true
 cp "$data"/log*.txt build/screenshots/ || true
 
 sim ui "$phone" appearance dark
-for screen in main trip map test; do shoot "$screen" es dark; done
+for screen in main trip map; do shoot "$screen" es dark; done
 cp ~/Library/Logs/DiagnosticReports/Mapache* build/screenshots/ 2>/dev/null || true

@@ -43,4 +43,4 @@ Google gives routes and places the way its own web page does, and Waze gives ale
 
 ## Finding out on the bike
 
-The dash writes the street, the speed limit, the next turn and the arrival by itself, beside the picture, and has a view with turns only. The picture repeats none of it. `link::session` keeps all of that up to date, also while the map is hidden. What nobody has documented about it is tried by a guided test inside the app: it shows one thing after another, each with a number of its own, and writes down what the rider sees.
+The dash writes the street, the speed limit, the next turn and the arrival by itself, beside the picture, and has a view with turns only. The picture repeats none of it. `link::session` keeps all of that up to date, also while the map is hidden.

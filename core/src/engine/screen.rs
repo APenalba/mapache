@@ -4,7 +4,6 @@ use super::{Appearance, Engine, sun};
 use crate::alert::AlertKind;
 use crate::draw::hud::{AlertCard, Hud};
 use crate::draw::map::{Camera, MapView, Marker};
-use crate::draw::trial::TrialCard;
 use crate::lang::Lang;
 use crate::link::{self, ListedTurn, turn_icon};
 use crate::nav::{Guidance, RouteState, describe_maneuver, short_distance};
@@ -17,8 +16,6 @@ const NEAR_TURN_M: f64 = 250.0;
 const THEN_WITHIN_M: f64 = 500.0;
 const BARE_NOTICE_MS: u64 = 8_000;
 const ZOOM_NOTICE_MS: u64 = 1_500;
-/// No real route has this number.
-const TRIAL_ROUTE: u32 = u32::MAX;
 const MARKERS_WITHIN_M: f64 = 2500.0;
 
 /// Everything a picture needs, so that drawing it holds up nothing else.
@@ -28,7 +25,6 @@ pub struct Scene {
     pub night: bool,
     /// Bytes the picture may have.
     pub target: usize,
-    pub trial: Option<TrialCard>,
 }
 
 pub struct View {
@@ -87,30 +83,6 @@ impl Engine {
     pub(super) fn scene(&mut self, now_ms: u64, target: usize) -> Scene {
         self.tell_dash(now_ms);
         let night = self.is_night(now_ms);
-        if let Some(trial) = self.trial.as_ref().filter(|trial| trial.is_on_dash(now_ms)) {
-            let remaining_s = (trial.remaining_ms(now_ms) / 1000) as u32;
-            let card = TrialCard {
-                number: trial.number(),
-                count: trial.count(),
-                text: trial.text(),
-                // Until then the picture stays the same, and so gets sharp.
-                remaining_s: if remaining_s < 10 { remaining_s } else { 0 },
-                grid: trial.setup(now_ms).grid,
-                answers: if trial.is_question() {
-                    self.lang.pick("+ yes   − no", "+ sí   − no")
-                } else {
-                    ""
-                },
-            };
-            return Scene {
-                map: None,
-                hud: Hud::default(),
-                night,
-                target,
-                trial: Some(card),
-            };
-        }
-
         let pose = self.pose(now_ms);
         let guidance = self.navigator.guidance(now_ms);
         let hud = self.hud(now_ms, &guidance, pose.is_some_and(|pose| pose.estimated));
@@ -143,7 +115,6 @@ impl Engine {
             hud,
             night,
             target,
-            trial: None,
         }
     }
 
@@ -192,17 +163,6 @@ impl Engine {
         };
         session.set_night(night);
         session.set_saved_places(self.places.home.is_some(), self.places.work.is_some());
-        if let Some(trial) = self.trial.as_ref().filter(|trial| trial.is_on_dash(now_ms)) {
-            let setup = trial.setup(now_ms);
-            session.leaves_room = setup.panel;
-            session.set_alert(setup.alert);
-            session.set_street(setup.street);
-            session.set_limit(setup.limit_kmh);
-            session.set_turns(TRIAL_ROUTE, setup.turns);
-            return session.guide(now_ms, setup.guidance.as_ref());
-        }
-        session.leaves_room = false;
-        session.set_alert(None);
         session.set_street(guidance.road.map_or("", |road| road.name()));
         session.set_limit(guidance.limit_kmh);
         let route = self.navigator.route_number();

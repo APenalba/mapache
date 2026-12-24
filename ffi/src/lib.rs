@@ -193,7 +193,6 @@ pub struct Status {
     pub map: Option<MapState>,
     pub pictures_per_second: f32,
     pub picture_bytes: u32,
-    pub test: Option<TestStep>,
     /// When it changes, [`Mapache::overview`] has news.
     pub overview_revision: u64,
 }
@@ -310,21 +309,6 @@ pub enum SignKind {
     RoadClosed,
     RoadWorks,
     Hazard,
-}
-
-/// The guided test of the dash.
-#[derive(uniffi::Record)]
-pub struct TestStep {
-    pub number: u8,
-    pub count: u8,
-    /// What is being tried and what to look at.
-    pub text: String,
-    /// The step waits for an answer: yes with zoom in on the handlebar or [`Mapache::answer_test`].
-    pub question: bool,
-    pub remaining_s: u16,
-    pub is_over: bool,
-    /// What was found so far, one line each.
-    pub findings: Vec<String>,
 }
 
 #[derive(uniffi::Object)]
@@ -474,7 +458,7 @@ impl Mapache {
             drop(engine);
             let mut painter = lock(&self.painter);
             let jpeg = match &scene {
-                Some(scene) => painter.preview(now_ms, scene),
+                Some(scene) => painter.preview(scene),
                 None => painter.shown(),
             };
             (!jpeg.is_empty()).then(|| jpeg.to_vec())
@@ -508,20 +492,6 @@ impl Mapache {
     /// No connection: a download will be tried again shortly.
     pub fn is_download_stuck(&self, now_ms: u64) -> bool {
         guarded(|| self.engine().is_download_stuck(now_ms))
-    }
-
-    // The guided test
-
-    pub fn start_test(&self, now_ms: u64) {
-        guarded(|| self.engine().start_trial(now_ms));
-    }
-
-    pub fn answer_test(&self, now_ms: u64, yes: bool) {
-        guarded(|| self.engine().answer_trial(now_ms, yes));
-    }
-
-    pub fn stop_test(&self) {
-        guarded(|| self.engine().stop_trial());
     }
 }
 

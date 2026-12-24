@@ -216,20 +216,7 @@ final class Engine {
         core.removeRegion(id: region.id)
     }
 
-    func startTest() {
-        core.startTest(nowMs: Clock.nowMs)
-        tick()
-    }
 
-    func answerTest(_ yes: Bool) {
-        core.answerTest(nowMs: Clock.nowMs, yes: yes)
-        tick()
-    }
-
-    func stopTest() {
-        core.stopTest()
-        tick()
-    }
 
     // MARK: Keeping the core going
 
@@ -265,7 +252,7 @@ final class Engine {
         if !position.isOn { speed = 0 }
 
         UIApplication.shared.isIdleTimerDisabled =
-            isVisible && (status.test != nil || (dash.isPresent && conditions.isPlugged))
+            isVisible && dash.isPresent && conditions.isPlugged
 
         if isNeeded || now < awakeUntil {
             guard timer == nil else { return }

@@ -219,15 +219,6 @@ pub fn status(engine: &Engine, now_ms: u64) -> Status {
             }
         }),
         overview_revision: engine.overview_revision(),
-        test: engine.trial().map(|trial| TestStep {
-            number: trial.number() as u8,
-            count: trial.count() as u8,
-            text: trial.text(),
-            question: trial.is_question(),
-            remaining_s: (trial.remaining_ms(now_ms) / 1000) as u16,
-            is_over: trial.is_over(),
-            findings: trial.report().to_vec(),
-        }),
     }
 }
 
