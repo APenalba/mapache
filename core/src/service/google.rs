@@ -464,7 +464,9 @@ impl<'a> Step<'a> {
 
     /// "9", or the ordinal in a roundabout, as the sentence shows it.
     fn exit_label(&self) -> Option<&'a str> {
-        let (_, exit) = self.markup.split_once("<exit ")?;
+        // With attributes or without, and inside of an <exitlist>.
+        let mut exits = self.markup.split("<exit").skip(1);
+        let exit = exits.find(|exit| exit.starts_with([' ', '>']))?;
         between(exit, ">", "</exit>")
     }
 
@@ -587,6 +589,25 @@ mod tests {
                 turn,
                 "{sentence}"
             );
+        }
+    }
+
+    #[test]
+    fn an_exit_is_its_number_and_where_it_leads() {
+        let pieces = serde_json::json!([
+            [2, ["Toma la salida "]],
+            [2, ["16", 1]],
+            [2, [" hacia "]],
+            [2, ["Aeropuerto", 1]]
+        ]);
+        for tag in ["<exit>", "<exit lang='es'>"] {
+            let step = Step {
+                icon: "ramp-right",
+                markup: &format!("<exitlist>{tag}16</exit></exitlist>"),
+                pieces: items(&pieces),
+            };
+            assert_eq!(step.motorway_exit().as_deref(), Some("16"));
+            assert_eq!(step.road(Turn::ExitRight).0, "Aeropuerto");
         }
     }
 
