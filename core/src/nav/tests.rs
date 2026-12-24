@@ -3,7 +3,7 @@ use super::*;
 use crate::alert::{Alert, AlertKind};
 use crate::geo::{Fix, LatLon, World};
 use crate::lang::Lang;
-use crate::map::{Cell, CellId, Level, Road, RoadClass};
+use crate::map::{Cell, CellId, Level, Road, RoadClass, SpeedLimit};
 use crate::route::{Maneuver, Route, Turn};
 
 const TOWN: f64 = 13.9;
@@ -505,4 +505,50 @@ fn the_road_beside_the_route_is_noticed() {
     };
     assert!(left(&[&shared[..], &beside[1..]].concat()));
     assert!(!left(&[(0.0, 0.0), (2000.0, 0.0)]));
+}
+
+#[test]
+fn a_long_tunnel_goes_on_along_the_map_without_a_route() {
+    let bends = [(0.0, 0.0), (1500.0, 0.0), (2500.0, 700.0), (4500.0, 700.0)];
+    let mut cell = empty_cell();
+    for (ends, kmh) in bends.windows(2).zip([90, 80, 70]) {
+        let limit = SpeedLimit {
+            kmh: Some(kmh),
+            assumed: false,
+        };
+        // As in the map, a long road has a point now and then.
+        let [(x, y), (to_x, to_y)] = [ends[0], ends[1]];
+        let point = |i| {
+            let share = f64::from(i) / 10.0;
+            (x + (to_x - x) * share, y + (to_y - y) * share)
+        };
+        let points: Vec<_> = (0..=10).map(point).collect();
+        add_road(&mut cell, "tunnel", &points).limits = [Some(limit); 2];
+    }
+    let ride = ride(&path(&bends), 25.0, &[]);
+    let fixes = fixes(&ride, 4.0, &mut Noise::new(4));
+    let mut fixes = fixes.into_iter().peekable();
+    let mut navigator = Navigator::default();
+    for moment in ride.iter().filter(|moment| moment.along_m < 4000.0) {
+        let now_ms = moment.time_ms;
+        while let Some((_, fix)) = fixes.next_if(|(at, _)| *at <= now_ms) {
+            if moment.along_m < 800.0 {
+                let roads = roads_near([&cell], fix.position.to_world(), 400.0);
+                navigator.on_fix(&fix, &roads);
+            }
+        }
+        if now_ms % 1000 == 0 {
+            navigator.on_bike_speed(now_ms, (moment.speed * 3.6) as f32);
+            if let Some(place) = navigator.estimate(now_ms) {
+                let roads = roads_near([&cell], place, 400.0);
+                navigator.on_estimate(now_ms, &roads);
+            }
+        }
+        if let Some(pose) = navigator.pose(now_ms) {
+            let error = pose.position.distance_to(moment.position);
+            assert!(error < 50.0, "{error} m off at {}", moment.along_m);
+        }
+    }
+    let end = ride.last().unwrap().time_ms;
+    assert_eq!(navigator.guidance(end).limit_kmh, Some(70));
 }

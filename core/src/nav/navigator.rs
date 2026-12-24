@@ -104,6 +104,16 @@ impl Navigator {
         self.voice.in_spain = is_in_spain(fix.position);
     }
 
+    /// Where the bike should be by now, when the GPS does not say it. Give the roads there to
+    /// [`Navigator::on_estimate`] about once a second.
+    pub fn estimate(&self, now_ms: u64) -> Option<World> {
+        self.tracker.estimate(now_ms)
+    }
+
+    pub fn on_estimate(&mut self, now_ms: u64, roads: &[RoadSegment]) {
+        self.tracker.on_estimate(now_ms, roads);
+    }
+
     pub fn on_bike_speed(&mut self, now_ms: u64, kmh: f32) {
         self.tracker.on_bike_speed(now_ms, kmh);
     }

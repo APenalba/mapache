@@ -6,7 +6,10 @@ use std::collections::VecDeque;
 const TREND_MS: f64 = 900.0;
 /// Part of the change that usually does go on.
 const TREND: f64 = 0.7;
-/// Without any reading for this long, the bike is taken as stopped.
+/// Without any reading for this long, each second makes it likelier that the bike has stopped, as in
+/// a queue inside a tunnel.
+const FADE_AFTER_MS: u64 = 30_000;
+/// And after this long it is taken as stopped.
 const SILENCE_MS: u64 = 120_000;
 const MAX_READINGS: usize = 2000;
 /// How long a reading of the bike waits for a fix of the same moment.
@@ -118,14 +121,19 @@ impl Odometer {
             }
             (Some(&(last, speed)), None) => {
                 let ahead = time_ms - last;
-                if ahead > SILENCE_MS {
-                    0.0
-                } else {
-                    (speed + self.trend() * (ahead as f64).min(TREND_MS) / 1000.0).max(0.0)
-                }
+                let faded = ahead.saturating_sub(FADE_AFTER_MS) as f64;
+                let share = (1.0 - faded / (SILENCE_MS - FADE_AFTER_MS) as f64).max(0.0);
+                share * (speed + self.trend() * (ahead as f64).min(TREND_MS) / 1000.0).max(0.0)
             }
             (None, first) => first.map_or(0.0, |&(_, speed)| speed),
         }
+    }
+
+    /// The speed when the readings stopped, with what it was changing by.
+    pub fn last_speed(&self) -> f64 {
+        self.readings
+            .back()
+            .map_or(0.0, |&(last, _)| self.speed_at(last + TREND_MS as u64))
     }
 
     /// Metres travelled between two moments.

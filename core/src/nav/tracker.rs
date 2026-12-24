@@ -238,6 +238,56 @@ impl Tracker {
         }
     }
 
+    /// Where the bike should be by now, when the GPS does not say it.
+    pub fn estimate(&self, now_ms: u64) -> Option<World> {
+        let is_riding_blind = now_ms.saturating_sub(self.last_fix_ms?) > FIX_LOST_MS
+            && self.odometer.speed_at(now_ms) > 0.0;
+        let anchor = self.anchor.as_ref().filter(|_| is_riding_blind)?;
+        Some(
+            anchor
+                .line
+                .at(anchor.along_m + self.travelled_until(now_ms)),
+        )
+    }
+
+    /// Goes on without GPS over the roads around [`Tracker::estimate`]: the limit changes with them,
+    /// and without a route they show the way after the end of those known.
+    pub fn on_estimate(&mut self, now_ms: u64, roads: &[RoadSegment]) {
+        const KNOWN_AHEAD_M: f64 = 200.0;
+        let (Some(position), Some(anchor)) = (self.estimate(now_ms), &self.anchor) else {
+            return;
+        };
+        let travelled_m = self.travelled_until(now_ms);
+        let along_m = anchor.along_m + travelled_m;
+        let heading = anchor.line.bearing_at(along_m);
+        self.roads.on_fix(
+            &Seen {
+                time_ms: now_ms,
+                position,
+                sigma_m: BEST_ACCURACY_M,
+                course: Some(heading),
+                speed: self.odometer.speed_at(now_ms),
+                moved_m: 0.0,
+                is_beside: false,
+            },
+            roads,
+        );
+        if anchor.is_route || anchor.line.length_m() - along_m > KNOWN_AHEAD_M {
+            return;
+        }
+        let ahead = self.roads.ahead(position, heading, roads);
+        if let Some(line) = ahead.map(Arc::new)
+            && let Some(start_m) = nearest(&line, position)
+        {
+            self.road_line = Some(line.clone());
+            self.anchor = Some(Anchor {
+                line,
+                along_m: start_m - travelled_m,
+                is_route: false,
+            });
+        }
+    }
+
     pub fn state(&self) -> Option<RouteState> {
         self.progress.as_ref().map(|(_, progress)| progress.state)
     }
@@ -310,7 +360,7 @@ impl Tracker {
         let last_fix = self.last_fix_ms?;
         // Fixes also stop coming for a bike that stands still, and then nothing is lost.
         let estimated = now_ms.saturating_sub(last_fix) > FIX_LOST_MS
-            && self.odometer.speed_at(now_ms) > COURSE_MPS;
+            && self.odometer.last_speed() > COURSE_MPS;
         // A few late readings may still change the last seconds.
         if now_ms.saturating_sub(self.travelled.0) > 6000 {
             let settled = now_ms - 3000;
