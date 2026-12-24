@@ -189,9 +189,14 @@ fn route(found: &Value, line: &Value) -> Result<Route, Failure> {
     let length_m = along_m.last().copied().unwrap_or_default();
     let duration = about[10][0][0].as_f64().or(about[3][0].as_f64());
     let duration_s = duration.ok_or(Failure::Unexpected("duration"))? as u32;
-    let stated_m = metres(&about[2][0]).filter(|m| *m >= 1.0);
+    let stated_m = metres(&about[2][0])
+        .filter(|m| *m >= 1.0)
+        .ok_or(Failure::Unexpected("route length"))?;
+    if !agree(length_m, stated_m) {
+        return Err(Failure::Unexpected("route length"));
+    }
     // Google measures the same line a few metres longer or shorter than we do.
-    let scale = stated_m.map_or(1.0, |stated| length_m / stated);
+    let scale = length_m / stated_m;
 
     let maneuvers = maneuvers(&found[1], &points, &along_m, scale)?;
     Ok(Route {
@@ -202,6 +207,11 @@ fn route(found: &Value, line: &Value) -> Result<Route, Failure> {
         points,
         along_m,
     })
+}
+
+/// Whether two measures of the same line are close enough, with room for rounding in a short one.
+fn agree(a_m: f32, b_m: f32) -> bool {
+    (a_m - b_m).abs() < 50.0 + a_m * 0.05
 }
 
 /// Latitudes and longitudes in 1e-7 degrees, each value the difference from the one before.
@@ -265,6 +275,7 @@ fn maneuvers(
     let mut maneuvers = Vec::new();
     let mut expected_m = 0.0;
     let mut previous = 0;
+    let mut missed = 0;
     for step in steps {
         let step_m = metres(&step[0][2][0]).ok_or(Failure::Unexpected("step length"))? * scale;
         let start = lat_lon(&step[0][7][2]).map(LatLon::to_world);
@@ -278,6 +289,11 @@ fn maneuvers(
             true => Turn::Depart,
             false => step.turn(&line, at_m, expected_m),
         };
+        // Taken for "straight on", which nobody announces.
+        if turn == Turn::Straight && !step.has_known_icon() {
+            let bend = line.bend(at_m, at_m);
+            missed += usize::from(bend.is_some_and(|bend| bend.abs() > 30.0));
+        }
         maneuvers.push(Maneuver {
             along_m: at_m,
             turn,
@@ -287,6 +303,13 @@ fn maneuvers(
     }
     if maneuvers.is_empty() {
         return Err(Failure::Unexpected("steps"));
+    }
+    // Entering a square may come without an icon, but that is one step in many.
+    if missed * 4 > maneuvers.len() {
+        return Err(Failure::Unexpected("step icons"));
+    }
+    if !agree(length_m, expected_m) {
+        return Err(Failure::Unexpected("step lengths"));
     }
     maneuvers.push(Maneuver {
         along_m: length_m,
@@ -335,6 +358,12 @@ impl<'a> Step<'a> {
             markup: text(&step[0][1]),
             pieces: items(&step[0][14]),
         }
+    }
+
+    fn has_known_icon(&self) -> bool {
+        ["straight", "merge", "ferry", "left", "right"]
+            .iter()
+            .any(|word| self.icon.contains(word))
     }
 
     fn turn(&self, line: &Line, at_m: f32, end_m: f32) -> Turn {
@@ -618,6 +647,13 @@ mod tests {
         let failure = |what| Some(Failure::Unexpected(what));
         assert_eq!(without("/0/7").err(), failure("route line"));
         assert_eq!(without("/0/1/0/1").err(), failure("steps"));
+
+        let without_icons = SAMPLE.replace("dir-tt-", "");
+        let without_icons = without_icons
+            .replace("turn-", "")
+            .replace("left", "")
+            .replace("right", "");
+        assert!(routes(&answer(without_icons)).is_err());
         assert!(without("/0/1/0/3").is_ok_and(|routes| routes[0].traffic.is_empty()));
     }
 
