@@ -538,6 +538,12 @@ impl Mapache {
         guarded(|| self.engine().go(now_ms, place.into()));
     }
 
+    /// Like [`Mapache::go`] with a trip of before, but quiet until there is a dash or the phone moves
+    /// like a motorcycle.
+    pub fn resume(&self, now_ms: u64, place: PlaceInfo) {
+        guarded(|| self.engine().resume(now_ms, place.into()));
+    }
+
     /// Understands links and text shared from Google Maps, Apple Maps and Waze.
     pub fn go_to_link(&self, now_ms: u64, text: String) -> bool {
         guarded(|| self.engine().go_to_link(now_ms, &text))
