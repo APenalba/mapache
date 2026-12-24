@@ -87,6 +87,10 @@
 
         override func status(nowMs: UInt64) -> Status {
             var status = super.status(nowMs: nowMs)
+            // Whether the services answer on that day is not what is photographed.
+            status.map = .complete
+            status.waze = .working
+            status.traffic = .working
             switch Demo.screen {
             case "showing":
                 status.dash = .showing

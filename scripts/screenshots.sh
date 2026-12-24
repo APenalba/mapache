@@ -11,7 +11,7 @@ sim() {
 }
 within() { perl -e 'alarm shift; exec @ARGV' "$@"; }
 # Whatever is not photographed by then is left out.
-is_late() { [ "$SECONDS" -gt 1200 ]; }
+is_late() { [ "$SECONDS" -gt 1800 ]; }
 
 phone=$(within 60 xcrun simctl list devices available | grep -E 'iPhone [0-9]+ Pro \(' | tail -1 | grep -oE '[0-9A-F-]{36}')
 app=io.github.apenalba.mapache
@@ -38,8 +38,8 @@ shoot() {
   if is_late; then return; fi
   local locale=es_ES
   [ "$2" = es ] || locale=en_GB
-  sim terminate "$phone" "$app" 2>/dev/null || true
-  sim launch "$phone" "$app" -AppleLanguages "($2)" -AppleLocale "$locale" -screen "$1" || true
+  # In one step: iOS starts the app again by itself when the position moves.
+  sim launch --terminate-running-process "$phone" "$app" -AppleLanguages "($2)" -AppleLocale "$locale" -screen "$1" || true
   sleep 8
   # The ground of Apple's map comes from the network.
   case $1 in home | showing | trip | offline) sleep 8 ;; esac
@@ -49,12 +49,12 @@ shoot() {
 mkdir -p build/screenshots
 sim location "$phone" start --speed=8 38.7105,-9.1372 38.7139,-9.1395 38.7220,-9.1455 || true
 shoot welcome es light
+sim spawn "$phone" defaults write "$app" welcomed -bool YES || true
 sim privacy "$phone" grant location-always "$app" || true
 # MapKit takes its time the first time.
-sim launch "$phone" "$app" -screen home || true
+sim launch --terminate-running-process "$phone" "$app" -screen home || true
 sleep 30
-for screen in trip home offline settings voice alerts dash search search-found search-failing \
-  maps connection about; do
+for screen in trip home settings voice alerts maps connection search-failing; do
   shoot "$screen" es light
 done
 
@@ -66,6 +66,7 @@ sim ui "$phone" content_size accessibility-extra-extra-extra-large || true
 for screen in home trip; do shoot "$screen" es largest; done
 sim ui "$phone" content_size large || true
 
+for screen in offline dash search search-found about; do shoot "$screen" es light; done
 for screen in settings route log; do shoot "$screen" en light; done
 
 # A real trip, with real services: left unfinished as if iOS had closed the app at a petrol station.
@@ -75,7 +76,7 @@ data="$(sim get_app_container "$phone" "$app" data)/Library/Application Support"
 since_2001=$(($(date +%s) - 978307200))
 echo "{\"date\":$since_2001,\"destination\":{\"name\":\"Cabo da Roca\",\"detail\":\"\",\"latitude\":38.7804,\"longitude\":-9.4989}}" \
   >"$data/trip.json"
-sim launch "$phone" "$app" -welcomed YES -AppleLanguages "(es)" -AppleLocale es_ES || true
+sim launch --terminate-running-process "$phone" "$app" -AppleLanguages "(es)" -AppleLocale es_ES || true
 sleep 25
 sim io "$phone" screenshot build/screenshots/ride-es-light.png || true
 cp "$data"/log*.txt build/screenshots/ || true

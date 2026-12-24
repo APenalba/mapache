@@ -126,7 +126,7 @@ private struct NoticeView: View {
         if notice.kind == .alert {
             row.font(.headline).foregroundStyle(Color.ink).background(Color.warning, in: shape)
         } else {
-            row.font(.subheadline.weight(.semibold)).foregroundStyle(.primary).floating(in: shape)
+            row.font(.subheadline.weight(.semibold)).foregroundStyle(.primary).solid(in: shape)
         }
     }
 }
