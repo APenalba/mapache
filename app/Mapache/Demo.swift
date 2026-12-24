@@ -95,7 +95,9 @@
                 status.dash = .showing
                 status.trip = Self.trip
             case "offline":
-                (status.map, status.waze, status.traffic) = (.roadsOnly, .failing, .failing)
+                status.map = .roadsOnly
+                status.waze = .failing
+                status.traffic = .failing
             default:
                 break
             }

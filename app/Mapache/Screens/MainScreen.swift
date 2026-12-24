@@ -79,13 +79,22 @@ struct MainScreen: View {
                 if focus == .trip, !position.positionedByUser { look(at: .trip) }
             }
             #if DEBUG
-                .onAppear {
-                    if Demo.screen?.hasPrefix("search") == true { show(.search(.go)) }
-                    if Demo.screen == "settings" { show(.settings(nil)) }
-                    if let page = Demo.screen.flatMap(SettingsPage.init) { show(.settings(page)) }
-                }
+                .onAppear(perform: showDemo)
             #endif
     }
+
+    #if DEBUG
+        private func showDemo() {
+            guard let screen = Demo.screen else { return }
+            if screen.hasPrefix("search") {
+                show(.search(.go))
+            } else if screen == "settings" {
+                show(.settings(nil))
+            } else if let page = SettingsPage(rawValue: screen) {
+                show(.settings(page))
+            }
+        }
+    #endif
 
     private var trip: Trip? { engine.status.trip }
 
