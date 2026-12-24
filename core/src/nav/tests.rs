@@ -443,3 +443,33 @@ fn parking_a_little_before_the_end_is_arriving() {
     assert_eq!(state_after(40), Some(RouteState::OnRoute), "a red light");
     assert_eq!(state_after(25), Some(RouteState::Arrived));
 }
+
+#[test]
+fn a_roundabout_lasts_until_its_exit() {
+    // In from the south, out to the west. `side` 1 rides it anticlockwise, -1 as in Britain.
+    for (side, arc) in [(1.0, 270.0), (-1.0, 90.0f64)] {
+        let circle = (0..=30).map(|i| {
+            let angle = (arc * f64::from(i) / 30.0 - 90.0).to_radians();
+            (side * 20.0 * angle.cos(), 120.0 + 20.0 * angle.sin())
+        });
+        let shape: Vec<_> = [(0.0, 0.0)]
+            .into_iter()
+            .chain(circle)
+            .chain([(-300.0, 120.0)])
+            .collect();
+        let points = path(&shape);
+        let exit_m = 100.0 + 20.0 * arc.to_radians();
+        let turn = Turn::Roundabout {
+            exit: None,
+            degrees: Some(-90),
+        };
+        let after = exit_m as f32 + 100.0;
+        let plan = Plan::new(&route(
+            &points,
+            &[(100.0, turn, ""), (after, Turn::Left, "")],
+        ));
+        let next = |along| plan.outlook(along, TOWN).next.unwrap().maneuver.turn;
+        assert_eq!(next(exit_m - 12.0), turn, "side {side}");
+        assert_eq!(next(exit_m + 30.0), Turn::Left, "side {side}");
+    }
+}
