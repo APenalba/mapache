@@ -21,7 +21,7 @@ struct MapScreen: View {
                 UserAnnotation()
                 TripMapContent(
                     drawing: drawing, destination: trip?.destination, detail: detail,
-                    choose: { engine.choose(route: $0) })
+                    choose: { engine.choose(route: $0, of: engine.status.trip?.routesId ?? 0) })
                 if let picked {
                     Marker(picked.name, coordinate: CLLocationCoordinate2D(picked)).tint(.orange)
                 }
@@ -111,7 +111,7 @@ struct MapScreen: View {
         else { return }
         let reach = hypot(edge.x - place.x, edge.y - place.y)
         if let route = drawing.alternative(at: place, within: reach) {
-            engine.choose(route: route)
+            engine.choose(route: route, of: engine.status.trip?.routesId ?? 0)
         }
     }
 

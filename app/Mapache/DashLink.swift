@@ -35,6 +35,14 @@ final class DashLink {
         look()
     }
 
+    /// The list of iOS, to pair the motorcycle without leaving the app.
+    func pair() {
+        EAAccessoryManager.shared().showBluetoothAccessoryPicker(withNameFilter: nil) {
+            @Sendable error in
+            LogFile.shared.add("link", "pairing: \(error?.localizedDescription ?? "done")")
+        }
+    }
+
     /// Called on every notice and once a second as well, because iOS forgets some notices.
     func look() {
         let accessory = EAAccessoryManager.shared().connectedAccessories.first {

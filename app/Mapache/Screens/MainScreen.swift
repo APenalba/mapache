@@ -67,7 +67,10 @@ struct MainScreen: View {
         .fullScreenCover(isPresented: .constant(engine.permission == .notDetermined)) {
             WelcomeScreen()
         }
-        .alert("That link has no place Mapache understands", isPresented: $engine.linkFailed) {
+        .alert(
+            "That link has no place Mapache understands",
+            isPresented: Binding { engine.linkProblem != nil } set: { _ in engine.linkProblem = nil }
+        ) {
         } message: {
             Text("Copy the link of a place in Google Maps, Apple Maps or Waze and try again.")
         }

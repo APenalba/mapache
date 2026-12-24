@@ -11,8 +11,18 @@ final class Engine {
     private(set) var status: Status
     private(set) var permission: CLAuthorizationStatus
     private(set) var seesWholePosition = true
-    /// The last link that arrived was not understood.
-    var linkFailed = false
+    private(set) var connection: Connection = .offline
+    private(set) var bluetooth: BluetoothState = .unknown
+    /// When the dash was last connected.
+    private(set) var bikeSeen = UserDefaults.standard.object(forKey: "bikeSeen") as? Date {
+        didSet { UserDefaults.standard.set(bikeSeen, forKey: "bikeSeen") }
+    }
+    private(set) var isLowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+    let signatureEnds = Signature.ends
+    /// Why the last link led nowhere, until the rider has read it.
+    var linkProblem: LinkProblem?
+    /// The trip that the rider has just stopped, while it can be taken up again.
+    private(set) var endedTrip: PlaceInfo?
     var places: Places {
         didSet {
             Store.save(places, as: "places.json")
@@ -32,7 +42,11 @@ final class Engine {
             guard isVisible != oldValue else { return }
             core.appVisible(visible: isVisible)
             log("app", isVisible ? "on screen" : "off screen")
-            if isVisible { stayAwake(seconds: 5) }
+            if isVisible {
+                applyUnits()
+                watchBluetooth()
+                stayAwake(seconds: 5)
+            }
             tick()
         }
     }
@@ -41,7 +55,8 @@ final class Engine {
     @ObservationIgnored private let dash: DashLink
     @ObservationIgnored private let position = RiderPosition()
     @ObservationIgnored private let network = Network()
-    @ObservationIgnored private let connection = ConnectionWatch()
+    @ObservationIgnored private let connectionWatch = ConnectionWatch()
+    @ObservationIgnored private var bluetoothWatch: BluetoothWatch?
     @ObservationIgnored private let voice: Voice
     @ObservationIgnored private let conditions = PhoneConditions()
     @ObservationIgnored private var timer: Timer?
@@ -52,6 +67,7 @@ final class Engine {
     @ObservationIgnored private var speed = 0.0
     @ObservationIgnored private var hasLoggedPlace = false
     @ObservationIgnored private var unfinished: UnfinishedTrip?
+    @ObservationIgnored private var forgetting: Task<Void, Never>?
 
     private init() {
         let language = Bundle.main.preferredLocalizations.first?.hasPrefix("es") == true ? "es" : "en"
@@ -79,10 +95,21 @@ final class Engine {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] ?? "?"
         log("app", "start, version \(version), iOS \(UIDevice.current.systemVersion)")
         core.setOptions(options: options)
+        applyUnits()
+        // The settings write the choice of units there.
+        NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.applyUnits() }
+        }
         sharePlaces()
         resumeTrip()
+        conditions.onChange = { [weak self] in
+            self?.isLowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        }
         conditions.start()
         dash.onPresence = { [weak self] in
+            self?.bikeSeen = .now
             self?.stayAwake(seconds: 20)
             self?.tick()
         }
@@ -91,8 +118,12 @@ final class Engine {
         position.onPermission = { [weak self] in
             self?.permission = $0
             self?.seesWholePosition = self?.position.isPrecise ?? true
+            self?.watchBluetooth()
         }
-        connection.start { [weak self] in self?.core.setConnection(connection: $0) }
+        connectionWatch.start { [weak self] in
+            self?.connection = $0
+            self?.core.setConnection(connection: $0)
+        }
         dash.start()
     }
 
@@ -163,20 +194,48 @@ final class Engine {
     func go(toLink text: String) -> Bool {
         let understood = core.goToLink(nowMs: Clock.nowMs, text: text)
         log("link in", understood ? "understood" : "not understood, \(text.count) characters")
-        linkFailed = !understood
+        linkProblem = understood ? nil : .notUnderstood
         if understood { departed() }
         return understood
     }
 
-    func choose(route index: Int) {
-        guard let trip = status.trip else { return }
-        core.chooseRoute(routesId: trip.routesId, index: UInt8(clamping: index))
+    /// A link that was copied in another app. Looking for one does not bring up the notice of iOS.
+    func hasCopiedLink() async -> Bool {
+        let found = try? await UIPasteboard.general.detectedPatterns(
+            for: [\.probableWebURL, \.links])
+        return found?.isEmpty == false
+    }
+
+    func goToCopiedLink() {
+        let board = UIPasteboard.general
+        go(toLink: board.string ?? board.url?.absoluteString ?? "")
+    }
+
+    /// `routesId` tells which list the rider was looking at: it may have changed since.
+    func choose(route index: Int, of routesId: UInt32) {
+        core.chooseRoute(routesId: routesId, index: UInt8(clamping: index))
         tick()
     }
 
     func stopTrip() {
+        if let trip = status.trip, trip.phase != .arrived {
+            endedTrip = trip.destination
+            forgetting?.cancel()
+            forgetting = Task {
+                try? await Task.sleep(for: .seconds(8))
+                if !Task.isCancelled { endedTrip = nil }
+            }
+        }
         core.stop()
         tick()
+    }
+
+    func undoStop() {
+        if let endedTrip { go(to: endedTrip) }
+    }
+
+    func pairBike() {
+        dash.pair()
     }
 
     /// `mapache://go?to=home`, `?to=work`, `?ll=49.61,6.13&name=...` or `?q=` and a link or text.
@@ -235,6 +294,8 @@ final class Engine {
     // MARK: Keeping the core going
 
     private func departed() {
+        forgetting?.cancel()
+        endedTrip = nil
         usedAt = Clock.nowMs
         stayAwake(seconds: 20)
         tick()
@@ -307,7 +368,7 @@ final class Engine {
                 places.remember(place)
             case .linkFailed(let reason):
                 log("link in", "failed: \(reason)")
-                linkFailed = true
+                linkProblem = reason
             case .log(let line):
                 log("core", line)
             }
@@ -351,6 +412,20 @@ final class Engine {
         core.setSavedPlaces(
             places: SavedPlaces(
                 home: places.home, work: places.work, favourites: places.favourites))
+    }
+
+    private func applyUnits() {
+        let units = UnitChoice.chosen.units
+        if options.units != units { options.units = units }
+    }
+
+    /// Only with somebody looking and after the question about the position, one at a time.
+    private func watchBluetooth() {
+        #if DEBUG
+            guard Demo.screen == nil else { return }
+        #endif
+        guard bluetoothWatch == nil, isVisible, permission != .notDetermined else { return }
+        bluetoothWatch = BluetoothWatch { [weak self] in self?.bluetooth = $0 }
     }
 
     /// Asks iOS for time, until the GPS keeps the app running or nothing turns up.

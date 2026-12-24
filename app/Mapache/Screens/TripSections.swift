@@ -134,7 +134,7 @@ struct RouteCards: View {
         HStack(spacing: 8) {
             ForEach(Array(routes.enumerated()), id: \.offset) { index, route in
                 Button {
-                    engine.choose(route: index)
+                    engine.choose(route: index, of: engine.status.trip?.routesId ?? 0)
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(TripFormat.duration(route.durationS))
