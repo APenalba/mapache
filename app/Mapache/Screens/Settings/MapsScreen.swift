@@ -124,6 +124,7 @@ struct MapsScreen: View {
 private struct RegionRow: View {
     @Environment(Engine.self) private var engine
     @State private var isRemoving = false
+    @State private var isCancelling = false
     let region: Region
     let name: String
 
@@ -143,7 +144,7 @@ private struct RegionRow: View {
             Spacer(minLength: 0)
             if region.isDownloading {
                 button("Cancel", symbol: "xmark.circle.fill", .secondary) {
-                    engine.cancel(region: region)
+                    if region.kept > 0 { isCancelling = true } else { engine.cancel(region: region) }
                 }
             } else if isComplete {
                 button("Remove", symbol: "trash", .secondary) { isRemoving = true }
@@ -157,6 +158,15 @@ private struct RegionRow: View {
             "Remove this map?", isPresented: $isRemoving, titleVisibility: .visible
         ) {
             Button("Remove", role: .destructive) { engine.remove(region: region) }
+        } message: {
+            Text(verbatim: name)
+        }
+        .confirmationDialog(
+            "Stop the download?", isPresented: $isCancelling, titleVisibility: .visible
+        ) {
+            Button("Keep what is here") { engine.cancel(region: region) }
+            Button("Remove what is here", role: .destructive) { engine.remove(region: region) }
+            Button("Go on downloading", role: .cancel) {}
         } message: {
             Text(verbatim: name)
         }

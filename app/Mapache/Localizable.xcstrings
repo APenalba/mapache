@@ -859,6 +859,17 @@
         }
       }
     },
+    "Go on downloading" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seguir descargando"
+          }
+        }
+      }
+    },
     "Go out under the open sky." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1097,6 +1108,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Atascos y cortes"
+          }
+        }
+      }
+    },
+    "Keep what is here" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conservar lo descargado"
           }
         }
       }
@@ -2124,6 +2146,17 @@
         }
       }
     },
+    "Remove what is here" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quitar lo descargado"
+          }
+        }
+      }
+    },
     "Rename" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2527,6 +2560,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Empieza la ruta al trabajo en la moto."
+          }
+        }
+      }
+    },
+    "Stop the download?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Parar la descarga?"
           }
         }
       }
