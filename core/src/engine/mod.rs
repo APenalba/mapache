@@ -13,7 +13,7 @@ mod trip;
 use std::collections::{HashMap, VecDeque};
 
 use crate::alert::{Alert, AlertKind};
-use crate::geo::{Fix, LatLon};
+use crate::geo::{Fix, LatLon, World};
 use crate::http::{Request, Response};
 use crate::lang::Lang;
 use crate::link::{Event, ListKind, Quality, Session};
@@ -147,6 +147,8 @@ pub struct Engine {
     /// Since when the map lacks limits and cameras where the rider is.
     bare_since_ms: Option<u64>,
     told_bare_ms: u64,
+    /// The warning on the dash, to log each one once.
+    logged_warning: Option<(AlertKind, World)>,
     trial: Option<Trial>,
     view: screen::View,
     speaking_until_ms: u64,
@@ -186,6 +188,7 @@ impl Engine {
             last_call: 0,
             bare_since_ms: None,
             told_bare_ms: 0,
+            logged_warning: None,
             trial: None,
             view: screen::View::default(),
             speaking_until_ms: 0,
@@ -522,7 +525,8 @@ impl Engine {
         self.watch_ground(now_ms);
         self.run_trial(now_ms);
         self.tell_dash(now_ms);
-        if self.navigator.pose(now_ms).is_some() {
+        if let Some(pose) = self.navigator.pose(now_ms) {
+            self.log_warning(now_ms, pose.speed_mps);
             if self.navigator.take_chime() {
                 self.effects.push_back(Effect::Chime);
             }
@@ -575,6 +579,29 @@ impl Engine {
 
     pub fn ground(&self, now_ms: u64) -> Option<Ground> {
         Some(self.atlas.ground(self.fix?.position, now_ms))
+    }
+
+    fn log_warning(&mut self, now_ms: u64, speed_mps: f64) {
+        let warning = self.navigator.guidance(now_ms).alert.cloned();
+        let shown = warning
+            .as_ref()
+            .map(|warning| (warning.kind, warning.position));
+        if self.logged_warning == shown {
+            return;
+        }
+        self.logged_warning = shown;
+        self.log(match warning {
+            Some(warning) => format!(
+                "warning: {:?} in {:.0} m, limit {}, at {:.0} km/h",
+                warning.kind,
+                warning.distance_m,
+                warning
+                    .limit_kmh
+                    .map_or("unknown".into(), |limit| limit.to_string()),
+                speed_mps * 3.6,
+            ),
+            None => "warning: over".into(),
+        });
     }
 
     /// Says it once when the limits and cameras end, because silence would mean a free road.
