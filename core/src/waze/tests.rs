@@ -142,6 +142,33 @@ fn waits_longer_after_each_refusal_and_keeps_its_user() {
 }
 
 #[test]
+fn a_registration_that_never_arrived_is_soon_repeated() {
+    let mut waze = Waze::new([2; 16], None);
+    assert_eq!(asks(&mut waze, 0).as_deref(), Some("static"));
+    waze.on_response(0, &answer(0, Vec::new()));
+    assert_eq!(
+        *waze.status(),
+        Status::Waiting {
+            until_ms: 15 * SECOND,
+            reason: Failure::Unreachable,
+        }
+    );
+    assert_eq!(asks(&mut waze, 15 * SECOND - 1), None);
+    assert_eq!(asks(&mut waze, 15 * SECOND).as_deref(), Some("static"));
+}
+
+#[test]
+fn stale_alerts_expire_without_polling_waze() {
+    let mut waze = reading();
+    let revision = waze.revision();
+    waze.tick(FORGET_AFTER_MS + 1);
+    assert!(waze.alerts().is_empty());
+    assert_eq!(waze.revision(), revision + 1);
+    waze.tick(FORGET_AFTER_MS + 2);
+    assert_eq!(waze.revision(), revision + 1);
+}
+
+#[test]
 fn survives_damaged_answers() {
     for end in 0..ANSWER.len() {
         let mut waze = reading();
@@ -158,4 +185,40 @@ fn survives_damaged_answers() {
     assert_eq!(waze.alerts().len(), 5);
     assert_eq!(asks(&mut waze, 14 * SECOND), None);
     assert_eq!(asks(&mut waze, 15 * SECOND).as_deref(), Some("login"));
+}
+
+#[test]
+fn the_view_does_not_give_the_exact_place_away() {
+    let view = |lat, lon| {
+        let standing = Fix {
+            position: LatLon::new(lat, lon),
+            ..Fix::default()
+        };
+        area(&standing, false).0
+    };
+    assert_eq!(view(48.86062, 2.33761), view(48.86138, 2.33839));
+}
+
+#[test]
+fn crossing_to_another_server_starts_over_there_and_keeps_both_users() {
+    let mut waze = reading();
+    waze.next_ms = 0;
+    let mut away = fix();
+    away.position = LatLon::new(40.71, -74.0);
+    let request = waze.poll(SECOND, &away).unwrap();
+    assert_eq!(
+        request.url,
+        "https://rt-xlb-am.waze.com/rtserver/distrib/static"
+    );
+    waze.on_response(SECOND, &registered());
+
+    let saved = waze.saved_account().unwrap();
+    let mut waze = Waze::new([2; 16], Some(&saved));
+    assert_eq!(asks(&mut waze, 0).as_deref(), Some("login"));
+    waze.on_response(0, &answer(0, Vec::new()));
+    let request = waze.poll(MINUTE_MS, &away).unwrap();
+    assert_eq!(
+        request.url,
+        "https://rt-xlb-am.waze.com/rtserver/distrib/login"
+    );
 }

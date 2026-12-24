@@ -486,6 +486,7 @@ impl Engine {
     }
 
     fn tick(&mut self, now_ms: u64) {
+        self.waze.tick(now_ms);
         self.collect_alerts(now_ms);
         self.watch_ground(now_ms);
         self.tell_dash(now_ms);

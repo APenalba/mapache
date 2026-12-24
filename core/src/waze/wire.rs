@@ -2,12 +2,11 @@
 //! Ported from SABRE Plus (MIT), with field names checked against waze-stuff (MIT).
 
 use super::proto::{Message, Writer};
+use super::server::Server;
 use crate::alert::{Alert, AlertKind};
 use crate::geo::LatLon;
 use crate::http::{Failure, Request, Response};
 
-/// The server for everywhere but the Americas and Israel.
-const SERVER: &str = "https://rt-xlb-row.waze.com/rtserver/distrib/";
 const APP_VERSION: &str = "5.17.1.0";
 /// The server holds a request for up to 11 seconds when it has no news.
 const TIMEOUT_MS: u32 = 15_000;
@@ -17,11 +16,12 @@ const PRIMARY: u64 = 0;
 
 pub struct Account {
     pub installation: [u8; 16],
-    /// Name and password of the anonymous user Waze gave us.
-    pub user: Option<(String, String)>,
+    /// Name and password of the anonymous user each server gave us.
+    pub users: [Option<(String, String)>; Server::COUNT],
 }
 
 pub struct Session {
+    server: Server,
     id: u64,
     key: String,
     cookies: String,
@@ -52,33 +52,39 @@ pub enum Problem {
 impl Account {
     pub fn load(saved: &[u8]) -> Option<Self> {
         let saved = Message::parse(saved)?;
+        let user = |field| Some((saved.text(field)?.into(), saved.text(field + 1)?.into()));
         Some(Self {
             installation: saved.bytes(1)?.try_into().ok()?,
-            user: Some((saved.text(2)?.into(), saved.text(3)?.into())),
+            users: [user(2), user(4), user(6)],
         })
     }
 
     pub fn save(&self) -> Option<Vec<u8>> {
-        let (name, password) = self.user.as_ref()?;
-        let saved = Writer::default()
-            .bytes(1, self.installation)
-            .bytes(2, name)
-            .bytes(3, password);
-        Some(saved.finish())
+        let mut saved = Writer::default().bytes(1, self.installation);
+        for (user, field) in self.users.iter().zip([2, 4, 6]) {
+            if let Some((name, password)) = user {
+                saved = saved.bytes(field, name).bytes(field + 1, password);
+            }
+        }
+        self.users
+            .iter()
+            .any(Option::is_some)
+            .then(|| saved.finish())
     }
 
     pub fn register(&self, near: LatLon) -> Request {
         let register = line(2219, Writer::default());
         let body = format!("{}\n{register}", self.introduction(near));
-        request("static", APP_VERSION, 1, body)
+        request(Server::at(near), "static", APP_VERSION, 1, body)
     }
 
     pub fn log_in(&self, near: LatLon) -> Option<Request> {
-        let (name, password) = self.user.as_ref()?;
+        let server = Server::at(near);
+        let (name, password) = self.users[server as usize].as_ref()?;
         let user = Writer::default().bytes(1, name).bytes(2, password);
         let login = Writer::default().bytes(1, user.finish()).number(3, 0);
         let body = format!("{}\n{}", self.introduction(near), line(2744, login));
-        let mut request = request("login", &format!("waze/{APP_VERSION}"), 1, body);
+        let mut request = request(server, "login", &format!("waze/{APP_VERSION}"), 1, body);
         request
             .headers
             .push(("x-waze-wait-timeout".into(), "8500".into()));
@@ -112,7 +118,7 @@ impl Account {
 }
 
 impl Session {
-    pub fn new(id: u64, key: String, login: &Response) -> Self {
+    pub fn new(server: Server, id: u64, key: String, login: &Response) -> Self {
         // iOS joins repeated headers with commas.
         let headers = login
             .headers
@@ -125,7 +131,12 @@ impl Session {
             .filter(|cookie| cookie.contains('='))
             .collect();
         let cookies = cookies.join("; ");
-        Self { id, key, cookies }
+        Self {
+            server,
+            id,
+            key,
+            cookies,
+        }
     }
 
     /// Asks for the reports in `area`. The first question of a session also says where we are.
@@ -136,14 +147,14 @@ impl Session {
             body = format!("SeeMe,1,2,T,T,T,1,-1,1,7\nSetMood,1\nLocation,{lon},{lat}\n");
         }
         let [west, south, east, north] = area.0;
+        let (lon, lat) = ((west + east) / 2.0, (south + north) / 2.0);
         let corners = format!(
             "{west:.6},{north:.6},{east:.6},{north:.6},{east:.6},{south:.6},{west:.6},{south:.6}"
         );
-        let (lon, lat) = ((west + east) / 2.0, (south + north) / 2.0);
         body += &format!("MapDisplayed,{corners},{lon:.6},{lat:.6},67186,{corners}");
 
         let uid = Writer::default().number(1, self.id).bytes(2, &self.key);
-        let mut request = request("command", APP_VERSION, sequence, body);
+        let mut request = request(self.server, "command", APP_VERSION, sequence, body);
         request.headers.extend([
             ("x-waze-wait-timeout".into(), "10500".into()),
             ("uid".into(), base64(&uid.finish())),
@@ -157,7 +168,7 @@ impl Session {
     }
 }
 
-fn request(path: &str, agent: &str, sequence: u32, body: String) -> Request {
+fn request(server: Server, path: &str, agent: &str, sequence: u32, body: String) -> Request {
     let headers = [
         ("user-agent", agent),
         ("content-type", "binary/octet-stream"),
@@ -166,7 +177,7 @@ fn request(path: &str, agent: &str, sequence: u32, body: String) -> Request {
         ("sequence-number", &sequence.to_string()),
     ];
     Request {
-        url: format!("{SERVER}{path}"),
+        url: format!("{}{path}", server.address()),
         headers: headers.map(|(k, v)| (k.into(), v.into())).into(),
         body: Some(body.into_bytes()),
         timeout_ms: Some(TIMEOUT_MS),
@@ -174,7 +185,7 @@ fn request(path: &str, agent: &str, sequence: u32, body: String) -> Request {
 }
 
 /// About a hundred metres: enough to find what is around without giving the exact place away.
-fn blur(degrees: f64) -> f64 {
+pub fn blur(degrees: f64) -> f64 {
     (degrees * 1e3).round() / 1e3
 }
 
