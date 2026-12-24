@@ -67,7 +67,7 @@ pub struct Trip {
     is_riders_choice: bool,
     /// The rider wants other roads than those of the last answer.
     is_anew: bool,
-    /// Asked when it was not clear whether the bike had left the route.
+    /// Asked since it is not clear whether the bike has left the route.
     is_asked_in_doubt: bool,
     asked_ms: Option<u64>,
     /// When the traffic of the routes was read.
@@ -213,6 +213,7 @@ impl Trip {
         if ride.state == Some(RouteState::OnRoute) && self.route().is_some() {
             // Also after finding the way back alone.
             self.state = TripState::Ready;
+            self.is_asked_in_doubt = false;
         }
         self.left_m = ride.remaining_m.or(self.left_m);
         let since_ms = self.asked_ms.map(|asked| now_ms.saturating_sub(asked));
@@ -229,7 +230,8 @@ impl Trip {
             true
         } else if is_wrong_way {
             since_ms.is_none_or(|since| since > WRONG_WAY_RETRY_MS)
-        } else if is_lost || self.route().is_none() {
+        } else if self.route().is_none() || (is_lost && !self.is_asked_in_doubt) {
+            // A doubt may last as long as a red light, and once is enough for it.
             since_ms.is_none_or(|since| since > RETRY_MS)
         } else {
             since_ms.is_none_or(|since| since > TRAFFIC_EVERY_MS)
@@ -614,6 +616,31 @@ mod tests {
         assert_eq!(ask(2 * TRAFFIC_LASTS_MS), (true, false));
         assert_eq!(trip.state, TripState::Ready);
         assert_eq!(summary(&trip), "motorway");
+    }
+
+    #[test]
+    fn a_long_doubt_asks_once_and_again_off_the_route() {
+        let turns = Turns::default();
+        let mut trip = new_trip();
+        trip.is_wanted = false;
+        let start = LatLon::new(49.6, 6.13);
+        let mut asked = vec![];
+        for second in 1..=145 {
+            let state = match second {
+                1..50 => RouteState::OnRoute,
+                50..140 => RouteState::Doubtful,
+                _ => RouteState::OffRoute,
+            };
+            let now = ride(second * 1000, start, Some(state), Some(9000.0));
+            if trip
+                .poll(&now, Avoid::default(), Lang::Es, &turns)
+                .is_some()
+            {
+                asked.push(second);
+                trip.is_waiting = false;
+            }
+        }
+        assert_eq!(asked, [1, 50, 140]);
     }
 
     #[test]
