@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crate::geo::{Fix, bearing_difference};
+use crate::geo::{Fix, LatLon, bearing_difference};
 use crate::http::{Request, Response};
 use crate::lang::Lang;
 use crate::nav::RouteState;
@@ -12,8 +12,18 @@ const RETRY_MS: u64 = 8_000;
 const TRAFFIC_EVERY_MS: u64 = 5 * 60_000;
 /// After neither of the two could help.
 const PAUSE_MS: u64 = 60_000;
-/// Time saved that is worth another road than the rider was told.
-const WORTH_CHANGING_S: u32 = 180;
+/// Without news for this long, the traffic is not that of now.
+const TRAFFIC_LASTS_MS: u64 = 2 * TRAFFIC_EVERY_MS + 60_000;
+/// This close to the destination, a rider who leaves the route is looking for a place to park.
+const PARKING_M: f32 = 80.0;
+const NEAR_END_M: f64 = 150.0;
+const STANDING_MS: u64 = 60_000;
+/// The part of the way two routes must share to be the same roads.
+const SAME: f32 = 0.9;
+/// With less than this in common, the rider would not recognise the route they chose.
+const ALIKE: f32 = 0.3;
+/// Two routes that leave the same street are never exactly on top of each other.
+const APART_M: f64 = 40.0;
 /// Long enough to read the arrival on the dash.
 const ARRIVED_FOR_MS: u64 = 20_000;
 
@@ -23,6 +33,18 @@ pub enum TripState {
     Ready,
     /// Nobody answered or knows a way. It goes on trying.
     Failed,
+}
+
+/// How the ride goes at the moment of asking or of an answer.
+pub struct Ride {
+    pub now_ms: u64,
+    pub fix: Fix,
+    /// `None` without a route.
+    pub state: Option<RouteState>,
+    /// Along the route, while the bike is on it.
+    pub remaining_m: Option<f32>,
+    /// The bike has gone off and the phone is not riding either.
+    pub is_parked: bool,
 }
 
 /// A destination and the ways there.
@@ -41,10 +63,22 @@ pub struct Trip {
     /// Asked only for the traffic: without an answer nothing changes.
     is_refresh: bool,
     is_riders_choice: bool,
+    /// The rider wants other roads than those of the last answer.
+    is_anew: bool,
+    /// Asked when it was not clear whether the bike had left the route.
+    is_asked_in_doubt: bool,
     asked_ms: Option<u64>,
+    /// When the traffic of the routes was read.
+    traffic_ms: Option<u64>,
+    /// Left of the route when the bike was last on it.
+    left_m: Option<f32>,
+    /// Up to where each route goes along the chosen one.
+    forks_m: Vec<f32>,
     arrived_ms: Option<u64>,
+    standing_ms: Option<u64>,
 }
 
+#[derive(Default)]
 pub struct News {
     pub route: Option<Arc<Route>>,
     /// The route goes along the same roads as before.
@@ -69,31 +103,85 @@ impl Trip {
             is_wanted: true,
             is_refresh: false,
             is_riders_choice: false,
+            is_anew: false,
+            is_asked_in_doubt: false,
             asked_ms: None,
+            traffic_ms: None,
+            left_m: None,
+            forks_m: vec![],
             arrived_ms: None,
+            standing_ms: None,
         }
     }
 
+    /// The rider wants other roads. An answer that is still to come is for the old ones.
     pub fn ask_again(&mut self) {
         self.is_wanted = true;
+        self.is_waiting = false;
         self.is_riders_choice = false;
         self.no_way = None;
         self.asked_ms = None;
+        self.is_anew = true;
     }
 
     pub fn route(&self) -> Option<&Arc<Route>> {
         self.routes.get(self.chosen)
     }
 
-    /// The traffic of now comes only from Google.
-    pub fn has_traffic(&self) -> bool {
-        self.provider == Some(Provider::Google)
+    /// The traffic of now comes only from Google, and only while it answers.
+    pub fn has_traffic(&self, now_ms: u64) -> bool {
+        self.traffic_ms
+            .is_some_and(|read_ms| now_ms.saturating_sub(read_ms) < TRAFFIC_LASTS_MS)
     }
 
+    /// The route to change to, unless it is the one already followed.
     pub fn choose(&mut self, index: usize) -> Option<Arc<Route>> {
         let route = self.routes.get(index)?.clone();
-        (self.chosen, self.is_riders_choice) = (index, true);
+        self.is_riders_choice = true;
+        if index == self.chosen {
+            return None;
+        }
+        // All of them begin at the same place.
+        let ridden_m = |(old, left_m): (&Arc<Route>, f32)| old.length_m() - left_m;
+        let ridden_m = self.route().zip(self.left_m).map_or(0.0, ridden_m);
+        self.left_m = Some(route.length_m() - ridden_m);
+        self.take(index);
         Some(route)
+    }
+
+    fn take(&mut self, index: usize) {
+        self.chosen = index;
+        self.forks_m = match self.routes.get(index) {
+            Some(chosen) => self
+                .routes
+                .iter()
+                .map(|other| fork(chosen, other))
+                .collect(),
+            None => vec![],
+        };
+    }
+
+    /// Drops the routes that left the chosen one behind the bike. True if there were any.
+    pub fn drop_passed(&mut self, remaining_m: f32) -> bool {
+        let Some(along_m) = self.route().map(|route| route.length_m() - remaining_m) else {
+            return false;
+        };
+        let is_open = |(index, fork_m): (usize, &f32)| {
+            index == self.chosen || *fork_m + APART_M as f32 > along_m
+        };
+        let open: Vec<_> = self.forks_m.iter().enumerate().map(is_open).collect();
+        if open.iter().all(|is_open| *is_open) {
+            return false;
+        }
+        let before = open.iter().take(self.chosen).filter(|open| **open).count();
+        let mut keep = open.iter();
+        self.routes.retain(|_| keep.next().is_none_or(|open| *open));
+        let mut keep = open.iter();
+        self.forks_m
+            .retain(|_| keep.next().is_none_or(|open| *open));
+        self.chosen = before;
+        self.routes_id = self.routes_id.wrapping_add(1);
+        true
     }
 
     /// True once the rider has been at the destination for a while.
@@ -101,25 +189,40 @@ impl Trip {
         now_ms.saturating_sub(*self.arrived_ms.get_or_insert(now_ms)) > ARRIVED_FOR_MS
     }
 
+    /// Whether the bike has been standing next to the destination, wherever the route ends.
+    pub fn is_parked_at_end(&mut self, now_ms: u64, position: LatLon, is_standing: bool) -> bool {
+        if !is_standing || position.distance_to(self.destination.position) > NEAR_END_M {
+            self.standing_ms = None;
+            return false;
+        }
+        now_ms.saturating_sub(*self.standing_ms.get_or_insert(now_ms)) >= STANDING_MS
+    }
+
     pub fn poll(
         &mut self,
-        now_ms: u64,
-        fix: &Fix,
-        state: Option<RouteState>,
+        ride: &Ride,
         avoid: Avoid,
         lang: Lang,
         turns: &Turns,
     ) -> Option<Request> {
-        if state == Some(RouteState::OnRoute) && self.route().is_some() {
+        let now_ms = ride.now_ms;
+        let is_off = ride.state == Some(RouteState::OffRoute);
+        if ride.state == Some(RouteState::OnRoute) && self.route().is_some() {
             // Also after finding the way back alone.
             self.state = TripState::Ready;
         }
+        self.left_m = ride.remaining_m.or(self.left_m);
         let since_ms = self.asked_ms.map(|asked| now_ms.saturating_sub(asked));
         if self.is_waiting || self.arrived_ms.is_some() {
             return None;
         }
-        let is_lost = matches!(state, Some(RouteState::Doubtful | RouteState::OffRoute));
-        let is_due = if self.is_wanted {
+        let is_parking = self.left_m.is_some_and(|left| left < PARKING_M)
+            && (ride.fix.position).distance_to(self.destination.position) < NEAR_END_M;
+        if !self.is_wanted && self.route().is_some() && (ride.is_parked || is_parking) {
+            return None;
+        }
+        let is_lost = is_off || ride.state == Some(RouteState::Doubtful);
+        let is_due = if self.is_wanted || (is_off && self.is_asked_in_doubt) {
             true
         } else if is_lost || self.route().is_none() {
             since_ms.is_none_or(|since| since > RETRY_MS)
@@ -138,38 +241,34 @@ impl Trip {
             return None;
         }
         self.is_refresh = is_refresh;
+        self.is_asked_in_doubt = is_lost && !is_off;
         // After a failure it stays so until there is an answer.
-        if state == Some(RouteState::OffRoute) && self.state == TripState::Ready {
+        if is_off && self.state == TripState::Ready {
             self.state = TripState::Calculating;
         }
         (self.is_waiting, self.is_wanted) = (true, false);
         self.asked_ms = Some(now_ms);
         self.provider = Some(provider);
         Some(provider.directions(&service::Trip {
-            from: fix.position,
+            from: ride.fix.position,
             to: self.destination.position,
-            course: fix.course_deg,
+            course: ride.fix.course_deg,
             avoid,
             lang,
         }))
     }
 
+    /// `change_from_min`: minutes a quicker way must save to be taken without asking.
     pub fn answered(
         &mut self,
-        now_ms: u64,
-        fix: &Fix,
-        remaining_m: Option<f32>,
+        ride: &Ride,
+        change_from_min: Option<u8>,
         response: &Response,
         turns: &mut Turns,
     ) -> News {
+        let now_ms = ride.now_ms;
         self.is_waiting = false;
-        let mut news = News {
-            route: None,
-            is_same: false,
-            saved_minutes: None,
-            is_other_way: false,
-            log: String::new(),
-        };
+        let mut news = News::default();
         let Some(provider) = self.provider else {
             return news;
         };
@@ -204,43 +303,80 @@ impl Trip {
         };
         turns.succeeded(Subject::Routes, provider);
         self.state = TripState::Ready;
+        self.follow_answer(ride, change_from_min, provider, routes, news)
+    }
+
+    /// Finds the roads followed so far among the new routes.
+    fn follow_answer(
+        &mut self,
+        ride: &Ride,
+        change_from_min: Option<u8>,
+        provider: Provider,
+        routes: Vec<Route>,
+        mut news: News,
+    ) -> News {
         let routes: Vec<_> = routes.into_iter().map(Arc::new).collect();
-        // On the route, this answer was asked for its traffic: stay on the same roads if possible.
-        let current = remaining_m.and_then(|remaining| {
-            let route = self.route()?;
-            let shared = |other: &Route| overlap(route, route.length_m() - remaining, other);
-            let best = routes.iter().enumerate().map(|(i, r)| (i, shared(r)));
-            best.filter(|(_, part)| *part > 0.9)
-                .max_by(|a, b| a.1.total_cmp(&b.1))
+        let quickest = fastest(&routes, &ride.fix);
+        // What was left of the route followed so far, to find the same roads in the answer.
+        let left_m = ride.remaining_m.or(self.left_m);
+        let before = self.route().cloned().zip(left_m);
+        let before = before.filter(|_| !self.is_anew);
+        let alike = before.map(|(old, left_m)| {
+            let from_m = old.length_m() - left_m;
+            let shared = |route: &Arc<Route>| overlap(&old, from_m, route);
+            most_alike(&routes.iter().map(shared).collect::<Vec<_>>(), quickest)
         });
-        if remaining_m.is_none() {
-            self.is_riders_choice = false;
-        } else if self.is_riders_choice && current.is_none() {
-            news.log = "trip: the rider's own route stays".into();
+        let is_off = ride.state == Some(RouteState::OffRoute);
+        if alike.is_some() && !is_off && provider != Provider::Google {
+            news.log = "trip: the route stays, the answer has no traffic".into();
             return news;
         }
-        let fastest = fastest(&routes, fix);
-        self.chosen = match current {
-            Some((same, _)) => {
-                let saved = routes[same]
+        let index = match (alike, ride.state) {
+            (None, _) => quickest,
+            (Some((same, part)), Some(RouteState::OffRoute)) => {
+                // Without a choice of the rider's, a new way is what they expect.
+                if self.is_riders_choice && part >= ALIKE {
+                    same
+                } else {
+                    news.is_other_way = std::mem::take(&mut self.is_riders_choice);
+                    quickest
+                }
+            }
+            (Some((same, part)), _) if part > SAME => {
+                let saved_s = routes[same]
                     .duration_s
-                    .saturating_sub(routes[fastest].duration_s);
-                if saved > WORTH_CHANGING_S && !self.is_riders_choice {
-                    news.saved_minutes = Some(saved / 60);
-                    fastest
+                    .saturating_sub(routes[quickest].duration_s);
+                let is_worth_it =
+                    change_from_min.is_some_and(|minutes| saved_s >= u32::from(minutes) * 60);
+                let is_sure = ride.state != Some(RouteState::Doubtful);
+                if is_worth_it && is_sure && !self.is_riders_choice && same != quickest {
+                    news.saved_minutes = Some(saved_s / 60);
+                    quickest
                 } else {
                     news.is_same = true;
                     same
                 }
             }
-            None => {
-                news.is_other_way = remaining_m.is_some();
-                fastest
+            (_, Some(RouteState::Doubtful)) => {
+                news.log = "trip: the route stays until it is clear that the bike left it".into();
+                return news;
+            }
+            _ if self.is_riders_choice || change_from_min.is_none() => {
+                news.log = "trip: the rider's own route stays".into();
+                return news;
+            }
+            _ => {
+                news.is_other_way = true;
+                quickest
             }
         };
         self.routes = routes;
         self.routes_id = self.routes_id.wrapping_add(1);
+        self.is_anew = false;
+        self.traffic_ms = (provider == Provider::Google).then_some(ride.now_ms);
+        self.take(index);
         let route = &self.routes[self.chosen];
+        self.left_m = Some(route.length_m());
         news.log = format!(
             "trip: {provider:?} gave {} routes, {:.1} km, {} min, {} slow stretches",
             self.routes.len(),
@@ -278,6 +414,29 @@ fn fastest(routes: &[Arc<Route>], fix: &Fix) -> usize {
         .unwrap_or(0)
 }
 
+/// Which route shares most of the old one, and how much. Among equals, the quickest.
+fn most_alike(shared: &[f32], quickest: usize) -> (usize, f32) {
+    let best = (shared.iter().copied().enumerate())
+        .max_by(|a, b| a.1.total_cmp(&b.1))
+        .unwrap_or((quickest, 0.0));
+    match shared.get(quickest) {
+        Some(part) if *part > best.1 - 0.05 => (quickest, *part),
+        _ => best,
+    }
+}
+
+/// How far two routes from the same place go together.
+fn fork(route: &Route, other: &Route) -> f32 {
+    const STEP_M: f32 = 25.0;
+    let steps = (route.length_m() / STEP_M) as usize;
+    let along = (0..steps).map(|i| i as f32 * STEP_M);
+    let is_apart = |along_m: &f32| {
+        let places = route.at(*along_m).zip(other.at(*along_m));
+        places.is_some_and(|(a, b)| a.distance_to(b) > APART_M)
+    };
+    along.into_iter().find(is_apart).unwrap_or(f32::INFINITY)
+}
+
 /// The part of `route` after `from_m` that `other` also takes.
 fn overlap(route: &Route, from_m: f32, other: &Route) -> f32 {
     const SAMPLES: usize = 24;
@@ -300,103 +459,170 @@ fn overlap(route: &Route, from_m: f32, other: &Route) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::geo::LatLon;
 
-    #[test]
-    fn a_ride_keeps_its_route_when_the_traffic_fails_or_offers_a_quicker_one() {
-        let sample = Response {
-            status: 200,
-            body: include_bytes!("../service/google_sample.json").into(),
-            ..Response::default()
-        };
-        let routes = Provider::Google.routes(&sample).unwrap();
-        let (slow, _) = (routes.iter().enumerate())
-            .max_by_key(|(_, route)| route.duration_s)
-            .unwrap();
-        let start = routes[0].points[0].to_lat_lon();
-        let fix = Fix {
-            time_ms: 0,
-            position: start,
-            accuracy_m: 5.0,
-            speed_mps: None,
-            course_deg: None,
-        };
-        let mut trip = Trip::new(
+    fn ride(now_ms: u64, position: LatLon, state: Option<RouteState>, left_m: Option<f32>) -> Ride {
+        Ride {
+            now_ms,
+            fix: Fix {
+                time_ms: now_ms,
+                position,
+                accuracy_m: 5.0,
+                speed_mps: None,
+                course_deg: None,
+            },
+            state,
+            remaining_m: left_m,
+            is_parked: false,
+        }
+    }
+
+    fn to(position: LatLon) -> Trip {
+        let (name, detail) = (String::new(), String::new());
+        Trip::new(
             0,
             Place {
-                name: String::new(),
-                detail: String::new(),
-                position: start,
+                name,
+                detail,
+                position,
             },
-        );
-        let (on_route, avoid) = (Some(RouteState::OnRoute), Avoid::default());
-        let mut turns = Turns::default();
-        let ask = |trip: &mut Trip, turns: &Turns, now_ms, state| {
-            trip.poll(now_ms, &fix, state, avoid, Lang::Es, turns)
-                .is_some()
+        )
+    }
+
+    /// Through corners in metres east and south of the start.
+    fn route(summary: &str, duration_s: u32, corners: &[(f64, f64)]) -> Route {
+        let start = LatLon::new(49.6, 6.13).to_world();
+        let corner = |(east, south): &(f64, f64)| start.moved_by(*east, *south);
+        let points: Vec<_> = corners.iter().map(corner).collect();
+        Route {
+            summary: summary.into(),
+            along_m: Route::measure(&points),
+            points,
+            duration_s,
+            ..Route::default()
+        }
+    }
+
+    /// The same first two kilometres, then a motorway or the road through the hills.
+    fn answer() -> Vec<Route> {
+        let hills = [(0.0, 0.0), (2000.0, 0.0), (5000.0, 3000.0), (9000.0, 0.0)];
+        vec![
+            route("motorway", 400, &[(0.0, 0.0), (9000.0, 0.0)]),
+            route("hills", 800, &hills),
+        ]
+    }
+
+    /// `answer` when the bike is `along_m` metres along the route it follows.
+    fn hear(trip: &mut Trip, state: RouteState, along_m: f32, routes: Vec<Route>) -> News {
+        let route = trip.route().unwrap();
+        let place = route.at(along_m).unwrap().to_lat_lon();
+        let is_on = state != RouteState::OffRoute;
+        let left_m = is_on.then_some(route.length_m() - along_m);
+        trip.left_m = left_m.or(trip.left_m);
+        let ride = ride(0, place, Some(state), left_m);
+        trip.follow_answer(&ride, Some(3), Provider::Google, routes, News::default())
+    }
+
+    fn summary(trip: &Trip) -> &str {
+        &trip.route().unwrap().summary
+    }
+
+    fn new_trip() -> Trip {
+        let mut trip = to(LatLon::new(49.6, 6.25));
+        let start = ride(0, LatLon::new(49.6, 6.13), None, None);
+        let news = trip.follow_answer(&start, None, Provider::Google, answer(), News::default());
+        assert!(news.route.is_some() && !news.is_other_way);
+        assert_eq!(summary(&trip), "motorway");
+        trip
+    }
+
+    #[test]
+    fn the_road_the_rider_chose_stays() {
+        let mut trip = new_trip();
+        assert!(trip.choose(1).is_some());
+        for state in [RouteState::OnRoute, RouteState::Doubtful] {
+            let news = hear(&mut trip, state, 500.0, answer());
+            assert!(news.is_same && news.saved_minutes.is_none(), "{state:?}");
+            assert_eq!(summary(&trip), "hills");
+        }
+        let news = hear(&mut trip, RouteState::OffRoute, 700.0, answer());
+        assert!(news.route.is_some() && !news.is_same && !news.is_other_way);
+        assert_eq!(summary(&trip), "hills");
+
+        // Not offered any more: only really off it does the rider get another one, and is told.
+        let motorway = || vec![answer().remove(0)];
+        let news = hear(&mut trip, RouteState::OnRoute, 700.0, motorway());
+        assert!(news.route.is_none() && summary(&trip) == "hills");
+        let news = hear(&mut trip, RouteState::OffRoute, 3000.0, motorway());
+        assert!(news.is_other_way && summary(&trip) == "motorway");
+    }
+
+    #[test]
+    fn only_a_much_quicker_way_changes_a_route_nobody_chose() {
+        let mut trip = new_trip();
+        let with_jam = |duration_s| {
+            let mut routes = answer();
+            routes[0].duration_s = duration_s;
+            routes.swap(0, 1);
+            routes
         };
-        assert!(ask(&mut trip, &turns, 0, None));
-        assert!(
-            trip.answered(0, &fix, None, &sample, &mut turns)
-                .route
-                .is_some()
-        );
-        let chosen = trip.choose(slow).unwrap();
-        let remaining_m = Some(chosen.length_m());
+        let news = hear(&mut trip, RouteState::OnRoute, 500.0, with_jam(900));
+        assert!(news.is_same && summary(&trip) == "motorway");
+        let news = hear(&mut trip, RouteState::Doubtful, 500.0, with_jam(1100));
+        assert!(news.is_same && summary(&trip) == "motorway");
+        let news = hear(&mut trip, RouteState::OnRoute, 500.0, with_jam(1100));
+        assert!(news.saved_minutes == Some(5) && summary(&trip) == "hills");
+    }
 
-        let mut now_ms = TRAFFIC_EVERY_MS + 1;
-        assert!(ask(&mut trip, &turns, now_ms, on_route));
-        let news = trip.answered(now_ms, &fix, remaining_m, &Response::default(), &mut turns);
-        assert!(news.route.is_none());
-        assert!(
-            !ask(&mut trip, &turns, now_ms + 1000, on_route),
-            "nobody else is asked"
-        );
+    #[test]
+    fn a_way_not_taken_is_offered_until_its_junction() {
+        let mut trip = new_trip();
+        assert!(trip.choose(1).is_some());
+        let (id, length_m) = (trip.routes_id, trip.route().unwrap().length_m());
+        assert!(!trip.drop_passed(length_m - 1950.0));
+        assert!(trip.drop_passed(length_m - 2300.0));
+        assert_eq!((summary(&trip), trip.routes.len()), ("hills", 1));
+        assert!(trip.routes_id != id && !trip.drop_passed(100.0));
+    }
 
-        now_ms += 2 * TRAFFIC_EVERY_MS;
-        assert!(ask(&mut trip, &turns, now_ms, on_route));
-        let news = trip.answered(now_ms, &fix, remaining_m, &sample, &mut turns);
-        assert!(news.is_same && news.saved_minutes.is_none());
+    #[test]
+    fn without_an_answer_the_traffic_gets_old_and_nobody_else_is_asked() {
+        let mut turns = Turns::default();
+        let mut trip = new_trip();
+        trip.is_wanted = false;
+        let start = LatLon::new(49.6, 6.13);
+        let mut ask = |now_ms| {
+            let now = ride(now_ms, start, Some(RouteState::OnRoute), Some(9000.0));
+            let request = trip.poll(&now, Avoid::default(), Lang::Es, &turns);
+            if request.is_some() {
+                trip.answered(&now, Some(3), &Response::default(), &mut turns);
+            }
+            (request.is_some(), trip.has_traffic(now_ms))
+        };
+        assert_eq!(ask(1000), (true, true));
+        assert_eq!(ask(2000), (false, true));
+        assert_eq!(ask(2 * TRAFFIC_LASTS_MS), (true, false));
+        assert_eq!(trip.state, TripState::Ready);
+        assert_eq!(summary(&trip), "motorway");
     }
 
     #[test]
     fn a_place_without_a_way_is_asked_for_rarely() {
-        let position = LatLon {
-            lat: 49.6,
-            lon: 6.13,
-        };
-        let fix = Fix {
-            time_ms: 0,
-            position,
-            accuracy_m: 5.0,
-            speed_mps: None,
-            course_deg: None,
-        };
-        let place = Place {
-            name: String::new(),
-            detail: String::new(),
-            position,
-        };
+        let position = LatLon::new(49.6, 6.13);
         let no_way = Response {
             status: 200,
             body: b")]}'\n[[null,[],null,1]]".to_vec(),
             ..Response::default()
         };
-        let mut trip = Trip::new(0, place);
+        let mut trip = to(position);
         let (mut asked, mut turns) = (0, Turns::default());
         for now_ms in (0..5 * 60_000).step_by(500) {
-            let request = trip.poll(now_ms, &fix, None, Avoid::default(), Lang::Es, &turns);
-            if let Some(request) = request {
+            let now = ride(now_ms, position, None, None);
+            if let Some(request) = trip.poll(&now, Avoid::default(), Lang::Es, &turns) {
                 asked += 1;
                 let is_google = request.url.contains("google");
                 let silence = Response::default();
-                trip.answered(
-                    now_ms,
-                    &fix,
-                    None,
-                    if is_google { &no_way } else { &silence },
-                    &mut turns,
-                );
+                let response = if is_google { &no_way } else { &silence };
+                trip.answered(&now, Some(3), response, &mut turns);
             }
         }
         assert_eq!(trip.state, TripState::Failed);
