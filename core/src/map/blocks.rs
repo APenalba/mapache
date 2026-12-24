@@ -418,6 +418,19 @@ impl Blocks {
             }
         }
         self.tables.retain(|file, _| index.has_file(file));
+        // What was asked of the old file of an area says nothing of its new one.
+        let is_same = |what: &Download| match *what {
+            Download::Table(id) | Download::Block(id) => {
+                self.area(id).map(|area| &area.file) == index.area(id).map(|area| &area.file)
+            }
+            _ => true,
+        };
+        let turns = self.turns.keys().chain(self.refusals.keys());
+        let past: Vec<Download> = turns.filter(|what| !is_same(what)).copied().collect();
+        for what in past {
+            self.turns.remove(&what);
+            self.refusals.remove(&what);
+        }
         self.index = Some(index);
         Ok(())
     }
@@ -768,6 +781,21 @@ mod tests {
         let mut blocks = Blocks::new(Box::new(drawer));
         assert_eq!(blocks.rider_at(place).len(), 1);
         assert_eq!(new.serve(&mut blocks, 0), [Download::Index]);
+    }
+
+    #[test]
+    fn a_new_file_is_read_at_once() {
+        let mut blocks = Blocks::new(Box::new(Drawer::default()));
+        let [old, new] = [20_261_201, 20_270_101].map(Server::new);
+        blocks.rider_at(BlockId { x: 258, y: 190 }.middle());
+        assert_eq!(old.serve(&mut blocks, 0).len(), 3);
+        // The old file is gone within the day, when the rider needs another block of the area.
+        let id = BlockId { x: 260, y: 191 };
+        blocks.rider_at(id.middle());
+        let downloads = new.serve(&mut blocks, DAY_MS / 2);
+        assert_eq!(downloads[..2], [Download::Block(id), Download::Index]);
+        assert!(matches!(downloads[2], Download::Table(_)));
+        assert_eq!(downloads[3], Download::Block(id));
     }
 
     #[test]
