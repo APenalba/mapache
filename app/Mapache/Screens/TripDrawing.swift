@@ -12,7 +12,6 @@ struct TripDrawing {
     struct Route: Identifiable {
         let id: Int
         let isChosen: Bool
-        let durationS: UInt32
         let line: MKPolyline
         let label: CLLocationCoordinate2D?
     }
@@ -41,7 +40,7 @@ struct TripDrawing {
         shown = overview
         routes = overview.routes.enumerated().map { index, route in
             Route(
-                id: index, isChosen: route.chosen, durationS: route.durationS,
+                id: index, isChosen: route.chosen,
                 line: polyline(route.points),
                 label: route.label.map(CLLocationCoordinate2D.init))
         }
@@ -89,6 +88,8 @@ struct TripMapContent: MapContent {
     let drawing: TripDrawing
     let destination: PlaceInfo?
     var detail = Detail.far
+    /// What each route would add, in the order of the drawing.
+    var extras: [Int32] = []
     var choose: (Int) -> Void = { _ in }
 
     /// From far away the signs would hide the route.
@@ -119,9 +120,9 @@ struct TripMapContent: MapContent {
             .annotationTitles(detail == .close ? .visible : .hidden)
         }
         ForEach(drawing.routes.filter { !$0.isChosen }) { route in
-            if let label = route.label {
+            if let label = route.label, extras.indices.contains(route.id) {
                 Annotation("", coordinate: label) {
-                    Button { choose(route.id) } label: { TimeLabel(durationS: route.durationS) }
+                    Button { choose(route.id) } label: { TimeLabel(extraS: extras[route.id]) }
                         .buttonStyle(.plain)
                 }
             }
@@ -143,12 +144,12 @@ extension TripDrawing.Stroke {
     }
 }
 
-/// How long an alternative takes.
+/// What an alternative adds, as on its card.
 private struct TimeLabel: View {
-    let durationS: UInt32
+    let extraS: Int32
 
     var body: some View {
-        Text(TripFormat.duration(durationS))
+        Text(TripFormat.difference(extraS))
             .font(.subheadline.weight(.bold).monospacedDigit())
             .padding(.horizontal, 10)
             .padding(.vertical, 6)

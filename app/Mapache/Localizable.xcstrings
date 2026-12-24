@@ -2773,6 +2773,17 @@
         }
       }
     },
+    "The times come back when you follow the route" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los tiempos vuelven cuando sigas la ruta"
+          }
+        }
+      }
+    },
     "The whole country" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3290,13 +3301,13 @@
         }
       }
     },
-    "You are riding the wrong way" : {
+    "You are riding away from the route" : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vas en sentido contrario"
+            "value" : "Te alejas de la ruta"
           }
         }
       }
