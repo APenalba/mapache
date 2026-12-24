@@ -69,7 +69,8 @@ struct MainScreen: View {
                 if destination != nil { sheet = nil }
                 move(to: destination == nil ? .rider : .trip)
             }
-            .onChange(of: engine.linkProblem) { _, problem in
+            // Also what happened before there was a screen.
+            .onChange(of: engine.linkProblem, initial: true) { _, problem in
                 if problem == .severalPlaces {
                     engine.linkProblem = nil
                     show(.search(.several))

@@ -28,6 +28,8 @@ final class Engine {
     let signatureEnds = Signature.ends
     /// Why the last link led nowhere, until the rider has read it.
     var linkProblem: LinkProblem?
+    /// The same, for the shortcut that waits for it.
+    @ObservationIgnored private var linkAnswer: LinkProblem?
     /// Asked to go home or to work without that place saved, until the rider has read it.
     var isPlaceMissing = false
     /// The trip that the rider has just stopped, while it can be taken up again.
@@ -205,7 +207,7 @@ final class Engine {
     func go(toLink text: String) -> Bool {
         let understood = core.goToLink(nowMs: Clock.nowMs, text: text)
         log("link in", understood ? "understood" : "not understood, \(text.count) characters")
-        linkProblem = understood ? nil : .notUnderstood
+        (linkProblem, linkAnswer) = (understood ? nil : .notUnderstood, nil)
         if understood { departed() }
         return understood
     }
@@ -216,12 +218,12 @@ final class Engine {
             linkProblem = nil
             return .notUnderstood
         }
-        for _ in 0..<30 where status.openingLink && linkProblem == nil {
+        for _ in 0..<30 where status.openingLink && linkAnswer == nil {
             try? await Task.sleep(for: .milliseconds(500))
         }
         // Several places stay, for the screen to offer them.
-        defer { if linkProblem != .severalPlaces { linkProblem = nil } }
-        return linkProblem
+        if linkProblem != .severalPlaces { linkProblem = nil }
+        return linkAnswer
     }
 
     /// A link that was copied in another app. Looking for one does not bring up the notice of iOS.
@@ -385,7 +387,7 @@ final class Engine {
                 places.remember(place)
             case .linkFailed(let reason):
                 log("link in", "failed: \(reason)")
-                linkProblem = reason
+                (linkProblem, linkAnswer) = (reason, reason)
             case .log(let line):
                 log("core", line)
             }
