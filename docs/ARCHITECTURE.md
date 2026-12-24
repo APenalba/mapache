@@ -21,7 +21,7 @@ It never opens a socket, reads a clock or starts a thread. `Engine` is given byt
 
 ## The dash
 
-The bike shows whatever JPEG arrives, 480×240, over a Bluetooth accessory session. After a short handshake each picture is acknowledged with its number. Three travel at once: with fewer the link idles, with more the map runs late.
+The bike shows whatever JPEG arrives, 480×240, over a Bluetooth accessory session. After a short handshake each picture is acknowledged with its number. Three travel at once: with fewer the link idles, with more the map runs late. When the link turns slow, as during a phone call, two or one do, because the others would only wait and show where the bike was.
 
 A picture takes a fixed time plus a time per byte, and both change while riding. `link::pace` measures the rate the dash really achieves and moves the size of the next picture to reach the rate the rider prefers: 24, 20 or 15 a second. It never goes below 3 KB, where texts stop being readable, and one late answer does not count: the next ones will be as fast as before.
 
@@ -43,4 +43,4 @@ Google gives routes and places the way its own web page does, and Waze gives ale
 
 ## Finding out on the bike
 
-The dash writes the street and the speed limit by itself, over the picture or beside it, and has a view with turns only. `link::session` keeps all of that up to date, also while the map is hidden. What nobody has documented about it is tried by a guided test inside the app: it shows one thing after another, each with a number of its own, and writes down what the rider sees.
+The dash writes the street, the speed limit, the next turn and the arrival by itself, beside the picture, and has a view with turns only. The picture repeats none of it. `link::session` keeps all of that up to date, also while the map is hidden. What nobody has documented about it is tried by a guided test inside the app: it shows one thing after another, each with a number of its own, and writes down what the rider sees.

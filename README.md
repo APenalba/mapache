@@ -12,7 +12,7 @@ The dash of this bike shows whatever picture the phone sends it, a few times a s
 |---|---|
 | ![Day map](docs/images/day.jpg) | ![Night map](docs/images/night.jpg) |
 
-These are the pictures themselves, byte for byte as the dash gets them. On the phone there is little to do, and nothing while riding:
+These are the pictures themselves, byte for byte as the dash gets them. The bike adds the street, the speed limit and a panel with the next turn and the arrival. On the phone there is little to do, and nothing while riding:
 
 ![A trip, its route on the map and the settings, on the phone](docs/images/phone.webp)
 
@@ -25,11 +25,11 @@ These are the pictures themselves, byte for byte as the dash gets them. On the p
 - Speed limits, day and night colours, zoom from the handlebar, favourites and petrol stations from the menus of the bike.
 - A map on the phone for before you leave: the route and its alternatives, slow traffic, cameras and alerts.
 - "Take me home with Mapache": Siri, shortcuts, and links shared from Google Maps, Apple Maps or Waze.
-- The street, the speed limit and the next turns also go to the dash as text, so that it can draw them by itself.
+- The next turn also in the dash's own view with turns only, without the map.
 - In a tunnel it goes on with the speed the bike reports.
 - An offline map of Luxembourg and 80 km around it. In Spain, Portugal, Andorra, France, Belgium and the west of Germany the app downloads what is around you and along your route, or a whole region before you leave. Elsewhere there is a map while there is a connection, without speed limits or fixed cameras, and Mapache says so.
 
-**Status:** in use on an MT-07 of 2025. The dash's own view with turns only is new and not confirmed yet.
+**Status:** in use on an MT-07 of 2025.
 
 ## Install
 
