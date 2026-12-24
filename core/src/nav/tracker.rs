@@ -210,7 +210,7 @@ impl Tracker {
         let (line, progress) = self.progress.as_ref()?;
         match progress.state {
             RouteState::OffRoute => None,
-            RouteState::Joining => Some(progress.along_m),
+            RouteState::Joining | RouteState::WrongWay => Some(progress.along_m),
             RouteState::Arrived => Some(line.length_m()),
             RouteState::OnRoute | RouteState::Doubtful => {
                 Some((progress.along_m + self.travelled_until(now_ms)).min(line.length_m()))

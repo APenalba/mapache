@@ -3,12 +3,14 @@
 use std::sync::Arc;
 
 use super::line::{Line, Match, Query};
-use crate::geo::World;
+use crate::geo::{World, bearing_difference};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RouteState {
     /// Not yet on the route, as in a car park at the start.
     Joining,
+    /// Riding away from where the route begins, which goes the other way.
+    WrongWay,
     OnRoute,
     /// Probably left the route. A good moment to ask for another one, not yet to speak of it.
     Doubtful,
@@ -59,7 +61,7 @@ pub(super) struct Progress {
 struct Joining {
     travelled_m: f64,
     nearest_m: Option<f64>,
-    wrong_way_m: f64,
+    against_m: f64,
 }
 
 impl Progress {
@@ -82,7 +84,7 @@ impl Progress {
 
     pub fn on_fix(&mut self, seen: &Seen) {
         match self.state {
-            RouteState::Joining => self.join(seen),
+            RouteState::Joining | RouteState::WrongWay => self.join(seen),
             RouteState::OnRoute | RouteState::Doubtful => self.keep_on(seen),
             RouteState::OffRoute => {
                 self.along_m += seen.moved_m;
@@ -129,19 +131,28 @@ impl Progress {
         let gap = nearest.aside_m;
         let closest = start.nearest_m.map_or(gap, |before| before.min(gap));
         start.nearest_m = Some(closest);
-        let against = gap < 1.5 * seen.sigma_m
+        // The answer with the route takes some seconds, and the bike does not wait for it.
+        let against = gap < (5.0 * seen.speed).max(120.0)
+            && nearest.along_m < 120.0
             && seen.speed > 3.0
             && seen.course.is_some_and(|course| {
-                crate::geo::bearing_difference(course, self.line.bearing_at(nearest.along_m))
-                    > 135.0
+                bearing_difference(course, self.line.bearing_at(nearest.along_m)) > 120.0
             });
-        start.wrong_way_m = if against {
-            start.wrong_way_m + seen.moved_m
+        start.against_m = if against {
+            start.against_m + seen.moved_m
         } else {
             0.0
         };
+        // Slowly, the bike may still be finding its way out of a car park.
+        if against && (start.against_m > 20.0 || seen.speed > 6.0) {
+            self.state = RouteState::WrongWay;
+        }
         let leaving = gap > closest + 60.0 && travelled > 80.0;
-        if start.wrong_way_m > 40.0 || leaving || travelled > 500.0 {
+        let is_lost = match self.state {
+            RouteState::WrongWay => gap > 500.0,
+            _ => leaving || travelled > 500.0,
+        };
+        if is_lost {
             self.state = RouteState::OffRoute;
         }
     }

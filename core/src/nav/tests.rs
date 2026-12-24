@@ -398,3 +398,27 @@ fn a_route_that_comes_on_the_move_starts_where_the_bike_is() {
         "En 300 metros, gira a la derecha por la Avenue de América"
     );
 }
+
+#[test]
+fn a_rider_who_goes_the_other_way_only_hears_to_turn_round() {
+    let turns = [(0.0, Turn::Depart, ""), (200.0, Turn::Left, "Rue Neuve")];
+    let away = path(&[(0.0, 5.0), (0.0, 700.0)]);
+    let mut navigator = Navigator::new(Lang::Es);
+    let ride = ride(&away, TOWN, &[]);
+    let fixes = fixes(&ride, 4.0, &mut Noise::new(3));
+    let mut routes = [100.0, 250.0].into_iter().peekable();
+    let mut said = vec![];
+    play(&mut navigator, &ride, &fixes, |navigator, moment, _| {
+        // The new one goes back as well.
+        if let Some(from) = routes.next_if(|from| moment.along_m > *from) {
+            let points = path(&[(0.0, from), (0.0, from - 200.0), (300.0, from - 200.0)]);
+            navigator.set_route(&route(&points, &turns));
+            let guidance = navigator.guidance(moment.time_ms);
+            assert_eq!(guidance.route, Some(RouteState::WrongWay));
+            assert!(guidance.outlook.is_none());
+        }
+        said.extend(navigator.next_announcement(moment.time_ms));
+    });
+    let texts: Vec<_> = said.iter().map(|said| said.text.as_str()).collect();
+    assert_eq!(texts, ["Da la vuelta cuando puedas"]);
+}

@@ -243,6 +243,8 @@ impl Engine {
             Some(lang.pick("Waiting for GPS", "Buscando GPS"))
         } else if has_arrived {
             Some(lang.pick("You have arrived", "Has llegado"))
+        } else if guidance.route == Some(RouteState::WrongWay) {
+            Some(lang.pick("Turn round when you can", "Da la vuelta cuando puedas"))
         } else if self
             .trip
             .as_ref()
