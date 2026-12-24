@@ -146,6 +146,7 @@ fn build(area: &plan::Area, time: &str, inputs: &Path, output: &Path) -> Result<
     }
     let mut cameras = cameras::merge(official, cameras::openstreetmap(&osm));
     cameras::place_on_roads(&mut cameras, &roads);
+    cameras::drop_repeated(&mut cameras);
     step(&format!("{} cameras", cameras.len()));
 
     let places: Vec<Place> = osm.places.iter().map(place).collect();
