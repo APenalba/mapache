@@ -316,8 +316,6 @@ final class Engine {
         core.removeRegion(id: region.id)
     }
 
-
-
     // MARK: Keeping the core going
 
     private func departed() {
