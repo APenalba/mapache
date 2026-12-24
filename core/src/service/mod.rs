@@ -16,7 +16,7 @@ use crate::lang::Lang;
 use crate::route::{Avoid, Place, Route};
 
 pub use bend::departure_bearing;
-pub use turns::Turns;
+pub use turns::{Subject, Turns};
 
 /// The volunteers behind the open services want to know who asks.
 const USER_AGENT: &str = "Mapache (github.com/APenalba/mapache)";
@@ -77,6 +77,16 @@ impl Provider {
         match self {
             Self::Google => google::search(text, near, lang),
             Self::OpenStreetMap => photon::search(text, near, lang),
+        }
+    }
+
+    /// The petrol stations around. Read the answer with [`Provider::found`].
+    pub fn fuel(self, near: LatLon, lang: Lang) -> Request {
+        match self {
+            Self::Google => {
+                google::search(lang.pick("petrol station", "gasolinera"), Some(near), lang)
+            }
+            Self::OpenStreetMap => photon::fuel(near, lang),
         }
     }
 
