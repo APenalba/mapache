@@ -407,7 +407,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "mapache-core"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "serde_json",
  "tiny-skia",
@@ -417,7 +417,7 @@ dependencies = [
 
 [[package]]
 name = "mapache-ffi"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "mapache-core",
  "uniffi",
@@ -425,7 +425,7 @@ dependencies = [
 
 [[package]]
 name = "mapache-mapper"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "mapache-core",
  "osmpbf",
@@ -435,7 +435,7 @@ dependencies = [
 
 [[package]]
 name = "mapache-sim"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "mapache-core",
  "mapache-ffi",
