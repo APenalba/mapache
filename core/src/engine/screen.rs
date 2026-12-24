@@ -169,6 +169,7 @@ impl Engine {
     /// Keeps what the dash writes by itself up to date.
     pub(super) fn tell_dash(&mut self, now_ms: u64) {
         let night = self.is_night(now_ms);
+        let limit_kmh = self.shown_limit(now_ms);
         let guidance = self.navigator.guidance(now_ms);
         let next = guidance.outlook.as_ref().and_then(|outlook| {
             let step = outlook.next.as_ref()?;
@@ -190,7 +191,7 @@ impl Engine {
         session.set_has_position(self.fix.is_some());
         session.set_saved_places(self.places.home.is_some(), self.places.work.is_some());
         session.set_street(guidance.road.map_or("", |road| road.name()));
-        session.set_limit(guidance.limit_kmh);
+        session.set_limit(limit_kmh);
         let route = self.navigator.route_number();
         if session.route() != Some(route) {
             let mut from_m = 0.0;

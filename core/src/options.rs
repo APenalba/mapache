@@ -1,5 +1,6 @@
 //! What the rider chose in the settings.
 
+use crate::alert::AlertKind;
 use crate::link::Quality;
 use crate::route::Avoid;
 use crate::units::Units;
@@ -56,6 +57,27 @@ impl Options {
     /// Nobody is asked for what the rider does not want to know.
     pub fn asks_waze(&self) -> bool {
         self.alert_police || self.alert_hazards || self.alert_jams
+    }
+
+    /// Kinds switched off are neither shown nor spoken.
+    pub fn wants(&self, kind: AlertKind) -> bool {
+        match kind {
+            AlertKind::SpeedCamera
+            | AlertKind::RedLightCamera
+            | AlertKind::SectionStart
+            | AlertKind::SectionEnd => self.alert_cameras,
+            // Drivers report the mobile ones like any other police.
+            AlertKind::Police | AlertKind::MobileCamera => self.alert_police,
+            AlertKind::Jam => self.alert_jams,
+            AlertKind::Accident
+            | AlertKind::RoadClosed
+            | AlertKind::RoadWorks
+            | AlertKind::StoppedVehicle
+            | AlertKind::ObjectOnRoad
+            | AlertKind::BadSurface
+            | AlertKind::Weather
+            | AlertKind::Hazard => self.alert_hazards,
+        }
     }
 }
 
