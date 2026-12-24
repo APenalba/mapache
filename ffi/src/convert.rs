@@ -220,6 +220,9 @@ pub fn status(engine: &Engine, now_ms: u64) -> Status {
         alert: guidance.alert.map(|alert| nav::describe_alert(lang, alert)),
         traffic: match engine.trip() {
             None => ServiceState::Off,
+            Some(trip) if trip.route().is_none() && trip.state != TripState::Failed => {
+                ServiceState::Off
+            }
             Some(trip) if trip.state == TripState::Failed => ServiceState::Failing,
             Some(trip) if trip.has_traffic(now_ms) => ServiceState::Working,
             Some(_) => ServiceState::Limited,
@@ -238,9 +241,11 @@ pub fn status(engine: &Engine, now_ms: u64) -> Status {
         opening_link: engine.is_opening_link(),
         trip: engine.trip().map(|trip| {
             let route = trip.route();
-            let outlook = guidance.outlook.as_ref().filter(|_| route.is_some());
-            let remaining_s = outlook.map(|outlook| outlook.remaining_s as u32);
             let has_arrived = guidance.route == Some(RouteState::Arrived);
+            let outlook = guidance.outlook.as_ref();
+            let outlook = outlook.filter(|_| route.is_some() && !has_arrived);
+            let remaining_s = outlook.map(|outlook| outlook.remaining_s as u32);
+            let left = outlook.map(|outlook| (outlook.remaining_m, outlook.remaining_s));
             let next = outlook.and_then(|outlook| outlook.next.as_ref());
             Trip {
                 destination: trip.destination.clone().into(),
@@ -251,6 +256,9 @@ pub fn status(engine: &Engine, now_ms: u64) -> Status {
                         TripPhase::WaitingForPosition
                     }
                     TripState::Calculating => TripPhase::Calculating,
+                    TripState::Ready if guidance.route == Some(RouteState::OffRoute) => {
+                        TripPhase::Calculating
+                    }
                     TripState::Ready => TripPhase::OnTheWay,
                 },
                 remaining_m: outlook.map(|outlook| outlook.remaining_m as u32),
@@ -264,7 +272,12 @@ pub fn status(engine: &Engine, now_ms: u64) -> Status {
                 },
                 has_traffic: trip.has_traffic(now_ms),
                 routes_id: trip.routes_id,
-                routes: trip.routes.iter().enumerate().map(choice(trip)).collect(),
+                routes: trip
+                    .routes
+                    .iter()
+                    .enumerate()
+                    .map(choice(trip, left))
+                    .collect(),
             }
         }),
         overview_revision: engine.overview_revision(),
@@ -333,16 +346,25 @@ fn coordinates(line: &[World]) -> Vec<Coordinate> {
     line.iter().copied().map(Into::into).collect()
 }
 
-fn choice(trip: &engine::Trip) -> impl Fn((usize, &Arc<Route>)) -> RouteChoice {
-    let (chosen, chosen_s) = (
-        trip.chosen,
-        trip.route().map_or(0, |route| route.duration_s),
-    );
-    move |(index, route)| RouteChoice {
-        summary: route.summary.clone(),
-        length_m: route.length_m() as u32,
-        duration_s: route.duration_s,
-        extra_s: route.duration_s as i32 - chosen_s as i32,
-        chosen: index == chosen,
+/// `left`: metres and seconds that remain on the chosen one, when they are known. All routes share
+/// what was ridden so far, or they would not be offered any more.
+fn choice(
+    trip: &engine::Trip,
+    left: Option<(f64, f64)>,
+) -> impl Fn((usize, &Arc<Route>)) -> RouteChoice {
+    let chosen = trip.chosen;
+    let (whole_m, whole_s) = trip.route().map_or((0.0, 0.0), |route| {
+        (f64::from(route.length_m()), f64::from(route.duration_s))
+    });
+    let (left_m, left_s) = left.unwrap_or((whole_m, whole_s));
+    move |(index, route)| {
+        let extra_s = f64::from(route.duration_s) - whole_s;
+        RouteChoice {
+            summary: route.summary.clone(),
+            length_m: (left_m + f64::from(route.length_m()) - whole_m) as u32,
+            duration_s: (left_s + extra_s) as u32,
+            extra_s: extra_s as i32,
+            chosen: index == chosen,
+        }
     }
 }
