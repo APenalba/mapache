@@ -1,13 +1,18 @@
 //! What lies ahead on a route: the next manoeuvres, and the distance and time left.
 
+use super::line::Line;
+use crate::geo::bearing_difference;
 use crate::route::{Maneuver, Route, Traffic, Turn};
 
-/// A manoeuvre stays the next one until the bike is through it.
-const THROUGH_M: f64 = 6.0;
+/// A turn stays the next one until the bike is through it.
+const THROUGH_M: f64 = 18.0;
+const LONGEST_ROUNDABOUT_M: f64 = 150.0;
 
 pub struct Plan {
     /// Only those that ask something of the rider.
     maneuvers: Vec<Maneuver>,
+    /// Where each of them is over and the next one counts.
+    ends_m: Vec<f64>,
     /// Where each stretch of even pace starts, with the seconds left from there.
     pace: Vec<(f64, f64)>,
     length_m: f64,
@@ -40,6 +45,7 @@ impl Plan {
             .collect();
         maneuvers.sort_by(|a, b| a.along_m.total_cmp(&b.along_m));
         Self {
+            ends_m: ends(&maneuvers, Line::from_route(route).as_ref()),
             maneuvers,
             pace: pace(route, length_m),
             length_m,
@@ -52,9 +58,7 @@ impl Plan {
 
     pub fn outlook(&self, along_m: f64, speed_mps: f64) -> Outlook<'_> {
         let along_m = along_m.clamp(0.0, self.length_m);
-        let index = self
-            .maneuvers
-            .partition_point(|m| f64::from(m.along_m) + THROUGH_M < along_m);
+        let index = self.ends_m.partition_point(|end| *end < along_m);
         let step = |index: usize| {
             let maneuver = self.maneuvers.get(index)?;
             Some(Step {
@@ -86,6 +90,47 @@ impl Plan {
             _ => 0.0,
         }
     }
+}
+
+fn ends(maneuvers: &[Maneuver], line: Option<&Line>) -> Vec<f64> {
+    let starts = maneuvers.iter().map(|m| f64::from(m.along_m));
+    let following = starts.clone().skip(1).chain([f64::INFINITY]);
+    let ends = maneuvers.iter().zip(starts.zip(following));
+    ends.map(|(maneuver, (start, following))| {
+        // Close behind it, the next one has to be told in time.
+        let through = (start + THROUGH_M).min((start + following) / 2.0);
+        match (maneuver.turn, line) {
+            (Turn::Roundabout { .. }, Some(line)) => {
+                let longest = (start + LONGEST_ROUNDABOUT_M).min(following);
+                roundabout_exit(line, start, longest).max(through)
+            }
+            _ => through,
+        }
+    })
+    .collect()
+}
+
+/// Around the circle the line keeps bending to one side, and at the exit it stops. That side depends
+/// on the country and the way out may bend to the other, so the one that lasts longer counts.
+fn roundabout_exit(line: &Line, start_m: f64, end_m: f64) -> f64 {
+    const STEP_M: f64 = 5.0;
+    const BEND: f64 = 3.0;
+    const LONGEST_STRAIGHT_M: f64 = 30.0;
+    let exit = |to_right: bool| {
+        let mut before = line.bearing_at(start_m - STEP_M);
+        let (mut here_m, mut exit_m) = (start_m, start_m);
+        while here_m < end_m && here_m - exit_m < LONGEST_STRAIGHT_M {
+            let bearing = line.bearing_at(here_m);
+            let is_right = (bearing - before).rem_euclid(360.0) < 180.0;
+            if is_right == to_right && bearing_difference(bearing, before) > BEND {
+                exit_m = here_m;
+            }
+            before = bearing;
+            here_m += STEP_M;
+        }
+        exit_m
+    };
+    exit(true).max(exit(false))
 }
 
 /// Spreads the travel time over the route so that slow stretches get their larger share.
