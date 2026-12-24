@@ -251,7 +251,7 @@ fn action(lang: Lang, maneuver: &Maneuver) -> String {
             "toma la salida de la izquierda",
         ),
         Turn::ExitRight => ("take the exit", "toma la salida"),
-        Turn::Roundabout { exit, degrees } => return roundabout(lang, exit, degrees),
+        Turn::Roundabout { exit, degrees, .. } => return roundabout(lang, exit, degrees),
         Turn::Ferry => ("take the ferry", "toma el ferri"),
         Turn::Arrive => ("you will reach your destination", "llegarás a tu destino"),
     };

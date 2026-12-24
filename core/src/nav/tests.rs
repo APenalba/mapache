@@ -211,6 +211,7 @@ fn close_turns_are_spoken_in_time_and_together() {
                 Turn::Roundabout {
                     exit: Some(2),
                     degrees: None,
+                    clockwise: false,
                 },
                 "Esch-sur-Alzette",
             ),

@@ -145,6 +145,7 @@ mod tests {
             turn_icon(Turn::Roundabout {
                 exit: None,
                 degrees,
+                clockwise: false,
             })
         };
         let icons = [Some(90), Some(0), Some(-90), Some(-180), None].map(icon);

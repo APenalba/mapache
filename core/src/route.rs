@@ -48,6 +48,8 @@ pub enum Turn {
     Roundabout {
         exit: Option<u8>,
         degrees: Option<i16>,
+        /// As where traffic keeps to the left.
+        clockwise: bool,
     },
     Ferry,
     Arrive,
