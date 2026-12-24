@@ -445,9 +445,12 @@ impl<'a> Step<'a> {
         let exit = ordinal.and_then(|word| ORDINALS.iter().position(|o| *o == word));
         // Entering and leaving are separate steps when a stop lies in the circle.
         let whole = !self.markup.contains("'ROUNDABOUT_EXIT'");
-        let clockwise = line
-            .goes_clockwise(at_m, end_m)
-            .unwrap_or(self.icon.ends_with("left"));
+        // The icon has the side of the road in that country. A small circle does not show it so well.
+        let clockwise = match self.icon.rsplit('-').next() {
+            Some("left") => true,
+            Some("right") => false,
+            _ => line.goes_clockwise(at_m, end_m).unwrap_or(false),
+        };
         let out_m = line.roundabout_exit(at_m, end_m, clockwise);
         let degrees = out_m
             .filter(|_| whole && at_m > 15.0)

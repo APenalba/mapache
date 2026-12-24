@@ -86,16 +86,20 @@ fn maneuvers(steps: &Value, points: &[World], along_m: &[f32]) -> Result<Vec<Man
         along_m.get(index as usize).copied()
     };
     let mut maneuvers: Vec<Maneuver> = Vec::new();
+    // Traffic keeps to one side all along the route, and the shape of a small circle may mislead.
+    let mut clockwise_votes = 0;
     for step in steps {
         let at_m = start_m(step).ok_or(Failure::Unexpected("step position"))?;
         let kind = step["type"].as_u64().unwrap_or_default();
         if kind == LEAVES_ROUNDABOUT
             && let Some(entry) = maneuvers.last_mut()
-            && let Turn::Roundabout {
-                degrees, clockwise, ..
-            } = &mut entry.turn
+            && let Turn::Roundabout { degrees, .. } = &mut entry.turn
         {
-            *clockwise = line.goes_clockwise(entry.along_m, at_m).unwrap_or(false);
+            clockwise_votes += match line.goes_clockwise(entry.along_m, at_m) {
+                Some(true) => 1,
+                Some(false) => -1,
+                None => 0,
+            };
             *degrees = line
                 .bend(entry.along_m, at_m)
                 .map(|bend| bend.round() as i16);
@@ -114,6 +118,11 @@ fn maneuvers(steps: &Value, points: &[World], along_m: &[f32]) -> Result<Vec<Man
     }
     if maneuvers.is_empty() {
         return Err(Failure::Unexpected("steps"));
+    }
+    for maneuver in &mut maneuvers {
+        if let Turn::Roundabout { clockwise, .. } = &mut maneuver.turn {
+            *clockwise = clockwise_votes > 0;
+        }
     }
     Ok(maneuvers)
 }
