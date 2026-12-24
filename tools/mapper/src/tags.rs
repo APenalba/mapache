@@ -181,7 +181,11 @@ pub fn parse_limit(value: &str) -> Option<Limit> {
 
 /// What the law of a country, or of a region with its own, says where there are no signs.
 #[derive(Clone, Copy)]
-pub struct Country(&'static [Option<Option<u8>>; 6]);
+pub struct Country {
+    limits: &'static [Option<Option<u8>>; 6],
+    /// Those of its country, as the list has none for this region.
+    pub is_inherited: bool,
+}
 
 impl Country {
     /// From an ISO 3166 code, of the country or one of its regions.
@@ -201,7 +205,11 @@ impl Country {
             rows.filter_map(law).collect()
         });
         let country = code.split('-').next()?;
-        LAWS.get(code).or_else(|| LAWS.get(country)).map(Self)
+        let own = LAWS.get(code);
+        Some(Self {
+            limits: own.or_else(|| LAWS.get(country))?,
+            is_inherited: own.is_none(),
+        })
     }
 
     /// The legal limit where no sign says otherwise. `Some(None)` where there is none.
@@ -210,7 +218,7 @@ impl Country {
         if road.class == RoadClass::Service || (road.link && zone != Zone::Urban) {
             return None;
         }
-        let [living, street, urban, rural, expressway, motorway] = *self.0;
+        let [living, street, urban, rural, expressway, motorway] = *self.limits;
         match zone {
             Zone::Living => living,
             Zone::Urban if road.class == RoadClass::Minor => street.or(urban),
@@ -334,6 +342,9 @@ mod tests {
             assert_eq!(law.legal_limit(zone, &primary), expected, "{code}");
         }
         assert!(Country::from_code("XX").is_none());
+        // Cardiff is in Wales, which has a law of its own.
+        let is_inherited = |code| Country::from_code(code).unwrap().is_inherited;
+        assert!(is_inherited("GB-CRF") && !is_inherited("GB-WLS"));
     }
 
     #[test]
