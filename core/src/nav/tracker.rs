@@ -106,12 +106,15 @@ impl Tracker {
         self.choose_anchor();
     }
 
-    /// Goes on along another version of the route, if the bike is on both.
+    /// Goes on along another version of the route, if the bike is on both. A doubt stays as it was.
     pub fn renew(&mut self, route: &Route) -> bool {
-        let renewed = self.on_route().and_then(|(old, along_m)| {
+        let followed = self.progress.as_ref().filter(|(_, progress)| {
+            matches!(progress.state, RouteState::OnRoute | RouteState::Doubtful)
+        });
+        let renewed = followed.and_then(|(old, progress)| {
             let line = Arc::new(Line::from_route(route)?);
             let query = Query {
-                position: old.at(along_m),
+                position: old.at(progress.along_m),
                 sigma_m: 1.0,
                 course: None,
                 // It was asked for from about here.
