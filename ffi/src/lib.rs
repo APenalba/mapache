@@ -339,6 +339,7 @@ pub enum TripPhase {
 #[derive(uniffi::Record)]
 pub struct RouteChoice {
     pub summary: String,
+    /// From here on, like the time, and not from where the trip began.
     pub length_m: u32,
     pub duration_s: u32,
     /// Against the chosen one.
