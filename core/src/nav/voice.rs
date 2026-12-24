@@ -9,6 +9,8 @@ use crate::route::Turn;
 
 /// Silence between two sentences.
 const PAUSE_S: f64 = 0.7;
+/// Between two calls to turn round, for a rider who does not do it.
+const TURN_ROUND_EVERY_MS: u64 = 60_000;
 
 #[derive(Default)]
 pub struct Voice {
@@ -19,6 +21,8 @@ pub struct Voice {
     /// The last manoeuvre spoken of, by index, and how close it was then.
     spoken: Option<(usize, Stage)>,
     arrived: bool,
+    /// Kept from route to route: each new one may begin behind the bike again.
+    turn_round_ms: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -32,6 +36,11 @@ impl Voice {
     pub fn new_route(&mut self) {
         self.spoken = None;
         self.arrived = false;
+    }
+
+    pub fn new_trip(&mut self) {
+        self.new_route();
+        self.turn_round_ms = None;
     }
 
     /// The next manoeuvre has another index now.
@@ -57,13 +66,14 @@ impl Voice {
         if now_ms < self.busy_until_ms {
             return None;
         }
-        let said = self.choose(speed_mps, route, warnings)?;
+        let said = self.choose(now_ms, speed_mps, route, warnings)?;
         self.busy_until_ms = now_ms + ((said.seconds() + PAUSE_S) * 1000.0) as u64;
         Some(said)
     }
 
     fn choose(
         &mut self,
+        now_ms: u64,
         speed: f64,
         route: Option<(RouteState, &Outlook)>,
         warnings: &mut Warnings,
@@ -76,7 +86,17 @@ impl Voice {
                 self.arrived = true;
                 return Some(phrases::arrived(self.lang));
             }
-            Some((RouteState::OnRoute | RouteState::Joining, outlook)) => {
+            Some((RouteState::WrongWay, _)) => {
+                let since_ms = self.turn_round_ms.map(|told| now_ms.saturating_sub(told));
+                if since_ms.is_none_or(|since| since > TURN_ROUND_EVERY_MS) {
+                    self.turn_round_ms = Some(now_ms);
+                    return Some(phrases::turn_round(self.lang));
+                }
+            }
+            Some((state @ (RouteState::OnRoute | RouteState::Joining), outlook)) => {
+                if state == RouteState::OnRoute {
+                    self.turn_round_ms = None;
+                }
                 if let Some(next) = &outlook.next {
                     direction = self.due(next, speed);
                     if !self.is_said(next.index, Stage::Now) && next.maneuver.turn != Turn::Arrive {

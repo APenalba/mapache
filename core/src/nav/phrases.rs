@@ -178,6 +178,11 @@ pub(super) fn arrived(lang: Lang) -> Utterance {
     Utterance::new(lang.pick("you have arrived", "has llegado").into())
 }
 
+pub(super) fn turn_round(lang: Lang) -> Utterance {
+    let text = lang.pick("turn round when you can", "da la vuelta cuando puedas");
+    Utterance::new(text.into())
+}
+
 pub(super) fn alert(lang: Lang, alert: &Warning) -> Utterance {
     let distance = spoken_distance(lang, alert.distance_m);
     let what = with_limit(lang, alert.kind, alert.limit_kmh);

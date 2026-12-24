@@ -29,7 +29,7 @@ pub struct Navigator {
 pub struct Guidance<'a> {
     /// `None` without a route.
     pub route: Option<RouteState>,
-    /// What lies ahead on the route, unless the bike left it.
+    /// What lies ahead on the route, unless the bike left it or rides away from it.
     pub outlook: Option<Outlook<'a>>,
     pub road: Option<&'a MatchedRoad>,
     pub limit_kmh: Option<u8>,
@@ -90,7 +90,7 @@ impl Navigator {
     pub fn clear_route(&mut self) {
         self.tracker.follow(None);
         self.plan = None;
-        self.voice.new_route();
+        self.voice.new_trip();
     }
 
     pub fn set_alerts(&mut self, alerts: &[Alert]) {
@@ -142,12 +142,10 @@ impl Navigator {
     /// What to say now, if anything. The caller starts to speak it at once.
     pub fn next_announcement(&mut self, now_ms: u64) -> Option<Utterance> {
         let speed = self.tracker.speed_mps(now_ms);
-        let outlook = self
-            .tracker
-            .along_m(now_ms)
-            .zip(self.plan.as_ref())
-            .map(|(along, plan)| plan.outlook(along, speed));
-        let route = self.tracker.state().zip(outlook.as_ref());
+        let state = self.tracker.state();
+        let along_m = self.tracker.along_m(now_ms).zip(self.plan.as_ref());
+        let outlook = along_m.map(|(along, plan)| plan.outlook(along, speed));
+        let route = state.zip(outlook.as_ref());
         self.voice.next(now_ms, speed, route, &mut self.warnings)
     }
 
@@ -170,6 +168,9 @@ impl Navigator {
     }
 
     fn outlook(&self, now_ms: u64) -> Option<Outlook<'_>> {
+        if self.tracker.state() == Some(RouteState::WrongWay) {
+            return None;
+        }
         let along = self.tracker.along_m(now_ms)?;
         let speed = self.tracker.speed_mps(now_ms);
         Some(self.plan.as_ref()?.outlook(along, speed))

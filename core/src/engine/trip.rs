@@ -9,6 +9,8 @@ use crate::service::{self, Provider, Subject, Turns, departure_bearing};
 
 /// Between two requests after leaving the route. A rider who ignores it should not flood anyone.
 const RETRY_MS: u64 = 8_000;
+/// The last answer already began behind the bike, so the next one is likely to as well.
+const WRONG_WAY_RETRY_MS: u64 = 30_000;
 const TRAFFIC_EVERY_MS: u64 = 5 * 60_000;
 /// After neither of the two could help.
 const PAUSE_MS: u64 = 60_000;
@@ -206,7 +208,8 @@ impl Trip {
         turns: &Turns,
     ) -> Option<Request> {
         let now_ms = ride.now_ms;
-        let is_off = ride.state == Some(RouteState::OffRoute);
+        let is_wrong_way = ride.state == Some(RouteState::WrongWay);
+        let is_off = is_wrong_way || ride.state == Some(RouteState::OffRoute);
         if ride.state == Some(RouteState::OnRoute) && self.route().is_some() {
             // Also after finding the way back alone.
             self.state = TripState::Ready;
@@ -224,6 +227,8 @@ impl Trip {
         let is_lost = is_off || ride.state == Some(RouteState::Doubtful);
         let is_due = if self.is_wanted || (is_off && self.is_asked_in_doubt) {
             true
+        } else if is_wrong_way {
+            since_ms.is_none_or(|since| since > WRONG_WAY_RETRY_MS)
         } else if is_lost || self.route().is_none() {
             since_ms.is_none_or(|since| since > RETRY_MS)
         } else {
@@ -329,14 +334,17 @@ impl Trip {
             let shared = |route: &Arc<Route>| overlap(&old, from_m, route);
             most_alike(&routes.iter().map(shared).collect::<Vec<_>>(), quickest)
         });
-        let is_off = ride.state == Some(RouteState::OffRoute);
+        let is_off = matches!(
+            ride.state,
+            Some(RouteState::OffRoute | RouteState::WrongWay)
+        );
         if alike.is_some() && !is_off && provider != Provider::Google {
             news.log = "trip: the route stays, the answer has no traffic".into();
             return news;
         }
         let index = match (alike, ride.state) {
             (None, _) => quickest,
-            (Some((same, part)), Some(RouteState::OffRoute)) => {
+            (Some((same, part)), _) if is_off => {
                 // Without a choice of the rider's, a new way is what they expect.
                 if self.is_riders_choice && part >= ALIKE {
                     same

@@ -252,6 +252,7 @@ pub fn status(engine: &Engine, now_ms: u64) -> Status {
                 destination: trip.destination.clone().into(),
                 phase: match trip.state {
                     _ if has_arrived => TripPhase::Arrived,
+                    _ if guidance.route == Some(RouteState::WrongWay) => TripPhase::WrongWay,
                     TripState::Failed => TripPhase::Failed,
                     _ if !engine.has_position(now_ms) && route.is_none() => {
                         TripPhase::WaitingForPosition
