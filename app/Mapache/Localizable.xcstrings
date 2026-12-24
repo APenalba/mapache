@@ -408,17 +408,6 @@
         }
       }
     },
-    "Included" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Incluido"
-          }
-        }
-      }
-    },
     "It draws the map around you while the phone is locked in your pocket. The GPS goes off ten minutes after the motorcycle." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -547,17 +536,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Muy alto"
-          }
-        }
-      }
-    },
-    "Luxembourg and 80 km around" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Luxemburgo y 80 km alrededor"
           }
         }
       }

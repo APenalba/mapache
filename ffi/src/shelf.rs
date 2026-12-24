@@ -8,7 +8,9 @@ pub struct Folder(pub PathBuf);
 impl Shelf for Folder {
     fn names(&self) -> Vec<String> {
         let files = fs::read_dir(&self.0).into_iter().flatten().flatten();
-        files.filter_map(|file| file.file_name().into_string().ok()).collect()
+        files
+            .filter_map(|file| file.file_name().into_string().ok())
+            .collect()
     }
 
     fn read(&self, name: &str) -> Option<Vec<u8>> {

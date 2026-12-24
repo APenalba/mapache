@@ -57,7 +57,6 @@ final class Engine {
         let language = Bundle.main.preferredLocalizations.first?.hasPrefix("es") == true ? "es" : "en"
         let setup = Setup(
             seed: Data((0..<32).map { _ in UInt8.random(in: .min ... .max) }),
-            mapPath: Bundle.main.path(forResource: "luxembourg", ofType: "pack"),
             mapFolder: Store.maps.path(percentEncoded: false),
             saved: Store.load("core.json"), language: language)
         #if DEBUG
@@ -213,6 +212,12 @@ final class Engine {
         log("map", "download \(region.id), \(region.kept) of \(region.count) pieces are here")
         core.downloadRegion(id: region.id)
         work()
+    }
+
+    /// What is here stays.
+    func cancel(region: Region) {
+        log("map", "cancel \(region.id)")
+        core.cancelRegion(id: region.id)
     }
 
     func remove(region: Region) {

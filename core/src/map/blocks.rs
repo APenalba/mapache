@@ -87,7 +87,10 @@ impl Blocks {
         let chosen = shelf.read(CHOSEN).unwrap_or_default();
         let chosen = String::from_utf8(chosen).unwrap_or_default();
         let mut blocks = Self {
-            kept: names.iter().filter_map(|name| BlockId::from_file_name(name)).collect(),
+            kept: names
+                .iter()
+                .filter_map(|name| BlockId::from_file_name(name))
+                .collect(),
             index: shelf.read(INDEX).and_then(|json| Index::read(&json)),
             chosen: chosen.lines().map(str::to_owned).collect(),
             shelf: Some(shelf),
@@ -104,13 +107,16 @@ impl Blocks {
     }
 
     fn write(&self, name: &str, bytes: &[u8]) -> bool {
-        self.shelf.as_ref().is_some_and(|shelf| shelf.write(name, bytes))
+        self.shelf
+            .as_ref()
+            .is_some_and(|shelf| shelf.write(name, bytes))
     }
 
     /// Opens what is near the rider and closes the rest. Returns the blocks that were opened.
     pub fn rider_at(&mut self, position: World) -> Vec<BlockId> {
         self.here = position;
-        self.near.retain(|id, _| id.distance_to(position) < CLOSED_BEYOND_M);
+        self.near
+            .retain(|id, _| id.distance_to(position) < CLOSED_BEYOND_M);
         self.missed_since.retain(|id, _| self.near.contains_key(id));
         let mut opened = vec![];
         for id in BlockId::around(position, OPEN_WITHIN_M) {
@@ -122,7 +128,8 @@ impl Blocks {
                 Some(_) => opened.push(id),
                 None => {
                     // Fetched before, but there was no room to keep it.
-                    self.turns.retain(|what, turn| *what != Download::Block(id) || turn.in_flight(0));
+                    self.turns
+                        .retain(|what, turn| *what != Download::Block(id) || turn.in_flight(0));
                 }
             }
             self.near.insert(id, pack);
@@ -224,7 +231,9 @@ impl Blocks {
         };
         if !self.tables.contains_key(&area.file) {
             let file = area.file.clone();
-            let table = self.read(&table_name(&file)).and_then(|bytes| Table::read(&bytes));
+            let table = self
+                .read(&table_name(&file))
+                .and_then(|bytes| Table::read(&bytes));
             self.tables.insert(file, table);
         }
     }
@@ -239,7 +248,8 @@ impl Blocks {
             self.missed_since.entry(*id).or_insert(now_ms);
         }
         let is_old = |id: BlockId, pack: &Pack| {
-            self.area(id).is_some_and(|area| pack.build_date() < area.date)
+            self.area(id)
+                .is_some_and(|area| pack.build_date() < area.date)
         };
         let near = self.near.iter();
         let near = near.filter(|(id, pack)| pack.as_ref().is_none_or(|pack| is_old(**id, pack)));
@@ -250,7 +260,11 @@ impl Blocks {
         near.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
         let ahead = self.ahead.iter().filter(|id| !self.near.contains_key(id));
         let ahead = ahead.filter(|id| !self.kept.contains(id));
-        let mut wanted: Vec<BlockId> = near.iter().map(|(_, _, id)| *id).chain(ahead.copied()).collect();
+        let mut wanted: Vec<BlockId> = near
+            .iter()
+            .map(|(_, _, id)| *id)
+            .chain(ahead.copied())
+            .collect();
         wanted.extend(&self.pending);
 
         let is_due = |blocks: &Self, what| {
@@ -309,7 +323,12 @@ impl Blocks {
     }
 
     /// Returns the block that was opened, if one was.
-    pub fn answered(&mut self, now_ms: u64, what: Download, response: &Response) -> Option<BlockId> {
+    pub fn answered(
+        &mut self,
+        now_ms: u64,
+        what: Download,
+        response: &Response,
+    ) -> Option<BlockId> {
         let mut opened = None;
         let result = match what {
             Download::Index => self.index_answered(response),
@@ -431,9 +450,14 @@ impl Blocks {
     /// Looks again at which blocks of the chosen regions are missing.
     fn choose(&mut self) {
         let mut seen = HashSet::new();
-        let chosen = self.regions.iter().filter(|region| self.chosen.contains(&region.id));
+        let chosen = self
+            .regions
+            .iter()
+            .filter(|region| self.chosen.contains(&region.id));
         let blocks = chosen.flat_map(|region| &region.blocks).copied();
-        self.pending = blocks.filter(|id| !self.kept.contains(id) && seen.insert(*id)).collect();
+        self.pending = blocks
+            .filter(|id| !self.kept.contains(id) && seen.insert(*id))
+            .collect();
     }
 
     pub fn regions(&self) -> Vec<RegionState> {
@@ -444,7 +468,11 @@ impl Blocks {
             is_whole: region.is_whole,
             name: region.name.clone(),
             bytes: region.bytes,
-            kept: region.blocks.iter().filter(|id| self.kept.contains(id)).count(),
+            kept: region
+                .blocks
+                .iter()
+                .filter(|id| self.kept.contains(id))
+                .count(),
             count: region.blocks.len(),
             is_downloading: self.chosen.contains(&region.id)
                 && region.blocks.iter().any(|id| pending.contains(id)),
@@ -457,8 +485,9 @@ impl Blocks {
         self.set_chosen(id, true);
         // Now, whatever happened before.
         self.paused_until_ms = 0;
-        self.refusals.clear();
-        self.turns.retain(|_, turn| turn.in_flight(0));
+        for (what, _) in self.refusals.drain() {
+            self.turns.remove(&what);
+        }
     }
 
     /// Fetches no more of it. What is here stays.
@@ -471,7 +500,9 @@ impl Blocks {
         self.set_chosen(id, false);
         let (removed, others): (Vec<&Region>, Vec<&Region>) =
             self.regions.iter().partition(|region| region.id == id);
-        let others = others.iter().filter(|region| self.chosen.contains(&region.id));
+        let others = others
+            .iter()
+            .filter(|region| self.chosen.contains(&region.id));
         let shared: HashSet<&BlockId> = others.flat_map(|region| &region.blocks).collect();
         for block in removed.iter().flat_map(|region| &region.blocks) {
             if !shared.contains(block) && self.kept.remove(block) {
@@ -519,20 +550,29 @@ mod tests {
     struct Drawer(Arc<Mutex<HashMap<String, Vec<u8>>>>);
 
     impl Shelf for Drawer {
-        fn has(&self, name: &str) -> bool {
-            self.0.lock().unwrap().contains_key(name)
+        fn names(&self) -> Vec<String> {
+            self.0.lock().unwrap().keys().cloned().collect()
         }
 
         fn read(&self, name: &str) -> Option<Vec<u8>> {
             self.0.lock().unwrap().get(name).cloned()
         }
 
-        fn write(&self, name: &str, bytes: &[u8]) {
+        fn write(&self, name: &str, bytes: &[u8]) -> bool {
             self.0.lock().unwrap().insert(name.into(), bytes.into());
+            true
         }
 
         fn remove(&self, name: &str) {
             self.0.lock().unwrap().remove(name);
+        }
+    }
+
+    impl BlockId {
+        fn middle(self) -> World {
+            let half = 1 << 22;
+            let [x, y] = [self.x, self.y].map(|at| (at << 23) + half);
+            World { x, y }
         }
     }
 
@@ -555,67 +595,153 @@ mod tests {
         file
     }
 
+    /// A server with one area, as it was built on some day.
+    struct Server {
+        date: u32,
+        file: Vec<u8>,
+        table: usize,
+    }
+
+    const BLOCKS: [(u32, u32); 4] = [(258, 190), (259, 190), (260, 190), (260, 191)];
+
+    impl Server {
+        fn new(date: u32) -> Self {
+            let pack = block(date);
+            let blocks = BLOCKS.map(|(x, y)| (BlockId { x, y }, pack.len() as u32));
+            let mut file = Table::write(date, &blocks);
+            let table = file.len();
+            file.extend(pack.repeat(BLOCKS.len()));
+            Self { date, file, table }
+        }
+
+        fn answer(&self, request: &Request) -> Response {
+            let name = request.url.strip_prefix(ADDRESS).unwrap();
+            let (date, table) = (self.date, self.table);
+            if name == INDEX {
+                let index = format!(
+                    r#"{{"format":1,"areas":[{{"bounds":[250,180,270,200],"file":"a-{date}.map","date":{date},"table":{table}}}]}}"#
+                );
+                return answer(200, index.into());
+            }
+            if name == REGIONS {
+                let regions = r#"{"regions":[
+                    {"id":"a","countries":["ES"],"parent":null,"name":"A","bytes":9,"blocks":[[258,190,3]]},
+                    {"id":"b","countries":["ES"],"parent":"a","name":"B","bytes":9,"blocks":[[260,190,1],[260,191,1]]}]}"#;
+                return answer(200, regions.into());
+            }
+            if name != format!("a-{date}.map") {
+                return answer(404, vec![]);
+            }
+            let range = request.headers[0].1.strip_prefix("bytes=").unwrap();
+            let (first, last) = range.split_once('-').unwrap();
+            let range = first.parse::<usize>().unwrap()..=last.parse().unwrap();
+            answer(206, self.file[range].to_vec())
+        }
+
+        /// Answers everything until there is nothing more to ask for. Returns the downloads.
+        fn serve(&self, blocks: &mut Blocks, now_ms: u64) -> Vec<Download> {
+            let next = std::iter::from_fn(|| {
+                let (what, request) = blocks.poll(now_ms)?;
+                assert!(blocks.poll(now_ms).is_none(), "one at a time");
+                blocks.answered(now_ms, what, &self.answer(&request));
+                Some(what)
+            });
+            next.take(20).collect()
+        }
+    }
+
+    fn kept(blocks: &Blocks) -> Vec<usize> {
+        blocks.regions().iter().map(|region| region.kept).collect()
+    }
+
     #[test]
-    fn a_region_is_downloaded_once() {
+    fn regions_share_blocks() {
         let drawer = Drawer::default();
+        let server = Server::new(20_261_201);
         let mut blocks = Blocks::new(Box::new(drawer.clone()));
         blocks.show_regions();
-        assert!(blocks.poll_list(0).is_some());
-        let list = r#"{"regions":[{"id":"a","country":"ES","name":"A",
-            "blocks":[[258,190,1000],[259,190,500],[260,190,10]]}]}"#;
-        blocks.list_answered(1, &answer(200, list.into()));
-        assert!(blocks.poll_list(2).is_none());
+        assert_eq!(server.serve(&mut blocks, 0), [Download::Regions]);
         blocks.download_region("a");
+        let downloads = server.serve(&mut blocks, 0);
+        assert_eq!(downloads.len(), 5, "the index, the table and three blocks");
+        assert_eq!(kept(&blocks), [3, 1]);
 
-        let mut now_ms = 10;
-        let mut fetch = |blocks: &mut Blocks, status| {
-            let (id, _) = blocks.poll(now_ms, |_| true).expect("a block to fetch");
-            assert!(blocks.poll(now_ms, |_| true).is_none(), "one at a time");
-            blocks.answered(now_ms, id, &answer(status, block(20_261_201)));
-            now_ms += 1;
-        };
-        fetch(&mut blocks, 200);
-        // One that does not exist must not keep the others waiting.
-        fetch(&mut blocks, 404);
-        assert!(blocks.regions()[0].is_downloading);
-        fetch(&mut blocks, 200);
-        assert!(blocks.poll(100, |_| true).is_none());
-        let region = &blocks.regions()[0];
-        assert_eq!((region.kept, region.count, region.bytes), (2, 3, 1510));
-        assert!(!region.is_downloading);
+        blocks.download_region("b");
+        assert!(blocks.regions()[1].is_downloading);
+        blocks.cancel_region("b");
+        assert!(server.serve(&mut blocks, 0).is_empty());
+        assert_eq!(kept(&blocks), [3, 1]);
 
-        // What is here is not fetched again.
-        blocks.download_region("a");
-        let (id, _) = blocks.poll(200, |_| false).expect("the missing one");
-        blocks.answered(201, id, &answer(200, block(20_261_201)));
-        assert!(blocks.poll(202, |_| false).is_none());
-        assert_eq!(blocks.regions()[0].kept, 3);
-        assert!(!blocks.regions()[0].is_downloading);
-
-        blocks.remove_region("a");
-        assert_eq!(blocks.regions()[0].kept, 0);
-        assert_eq!(drawer.0.lock().unwrap().len(), 1, "only the list");
-    }
-
-    #[test]
-    fn an_old_block_serves_until_there_is_a_new_one() {
-        let drawer = Drawer::default();
-        let place = crate::geo::LatLon::new(41.0, 2.5).to_world();
-        let id = BlockId::at(place);
-        drawer.write(&id.file_name(), &block(20_261_001));
+        // The rider's choice outlives the app.
+        blocks.download_region("b");
         let mut blocks = Blocks::new(Box::new(drawer.clone()));
-        let christmas = 1_798_156_800;
-        assert_eq!(blocks.rider_at(place, christmas), [id]);
-        let is_it = |other| other == id;
-        assert!(blocks.poll(0, is_it).is_some());
-        blocks.answered(1, id, &answer(200, block(20_261_201)));
-        assert!(blocks.poll(2, is_it).is_none());
+        assert!(!server.serve(&mut blocks, 0).is_empty());
+        assert_eq!(kept(&blocks), [3, 2]);
+        blocks.remove_region("a");
+        assert_eq!(kept(&blocks), [1, 2]);
+        blocks.remove_region("b");
+        assert_eq!(kept(&blocks), [0, 0]);
     }
 
     #[test]
-    fn counts_days() {
-        assert_eq!(days(19_700_101), 0);
-        assert_eq!(days(20_240_229), 19_782);
-        assert_eq!(days(20_270_301), 20_878);
+    fn a_newer_block_takes_the_place_of_the_old_one() {
+        let place = BlockId { x: 259, y: 190 }.middle();
+        let drawer = Drawer::default();
+        let mut blocks = Blocks::new(Box::new(drawer.clone()));
+        blocks.rider_at(place);
+        let [old, new] = [20_261_201, 20_270_101].map(Server::new);
+        assert_eq!(old.serve(&mut blocks, 0).len(), 3);
+        assert!(old.serve(&mut blocks, DAY_MS - 1).is_empty());
+        // Next day the server has another file: the index, its table and the block.
+        assert_eq!(new.serve(&mut blocks, DAY_MS).len(), 3);
+        assert!(new.serve(&mut blocks, DAY_MS + 1).is_empty());
+        let tables = drawer
+            .names()
+            .into_iter()
+            .filter(|name| name.ends_with(TABLE));
+        assert_eq!(tables.collect::<Vec<_>>(), ["a-20270101.map.table"]);
+
+        // The app starts again with everything at hand.
+        let mut blocks = Blocks::new(Box::new(drawer));
+        assert_eq!(blocks.rider_at(place).len(), 1);
+        assert_eq!(new.serve(&mut blocks, 0), [Download::Index]);
+    }
+
+    #[test]
+    fn a_whole_file_is_no_answer_for_a_block() {
+        let server = Server::new(20_261_201);
+        let mut blocks = Blocks::new(Box::new(Drawer::default()));
+        blocks.rider_at(BlockId { x: 259, y: 190 }.middle());
+        for _ in 0..2 {
+            let (what, request) = blocks.poll(0).unwrap();
+            blocks.answered(0, what, &server.answer(&request));
+        }
+        let mut now_ms = 0;
+        for minutes in [10, 20, 40] {
+            let (what, _) = blocks.poll(now_ms).unwrap();
+            blocks.answered(now_ms, what, &answer(200, server.file.clone()));
+            let pause = minutes * 60_000;
+            assert!(blocks.poll(now_ms + pause - 1).is_none());
+            now_ms += pause;
+        }
+        // An old index names a file that is gone: ask for the new one at once.
+        let (what, _) = blocks.poll(now_ms).unwrap();
+        blocks.answered(now_ms, what, &answer(404, vec![]));
+        assert_eq!(blocks.poll(now_ms).unwrap().0, Download::Index);
+    }
+
+    #[test]
+    fn the_sea_is_not_asked_for() {
+        let server = Server::new(20_261_201);
+        let mut blocks = Blocks::new(Box::new(Drawer::default()));
+        for (x, y) in [(265, 195), (10, 10)] {
+            blocks.rider_at(BlockId { x, y }.middle());
+            let downloads = server.serve(&mut blocks, 0);
+            assert!(
+                !downloads
+                    .iter()
+                    .any(|what| matches!(what, Download::Block(_)))
+            );
+        }
     }
 }

@@ -1,8 +1,6 @@
 //! Hands out cells from wherever they are, and keeps the recent ones.
 
-use super::{
-    BlockId, Cell, CellId, Level, RegionState, Shelf, blocks::Blocks, mvt, turn::Turn,
-};
+use super::{BlockId, Cell, CellId, Level, RegionState, Shelf, blocks::Blocks, mvt, turn::Turn};
 use crate::{
     alert::Alert,
     geo::{LatLon, World},

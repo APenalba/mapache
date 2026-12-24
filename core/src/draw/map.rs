@@ -106,7 +106,9 @@ impl Camera {
         let middle = CellId::at(level, self.position);
         let from = [middle.x, middle.y].map(|at| at + across / 2);
         let range = |axis: usize| {
-            let values = corners.iter().map(|cell| ([cell.x, cell.y][axis] + across - from[axis] % across) % across);
+            let values = corners
+                .iter()
+                .map(|cell| ([cell.x, cell.y][axis] + across - from[axis] % across) % across);
             values.clone().min().unwrap_or(0)..=values.max().unwrap_or(0)
         };
         let back = |at: u32, axis: usize| (at + from[axis]) % across;

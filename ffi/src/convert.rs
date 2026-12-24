@@ -191,6 +191,7 @@ impl From<RegionState> for Region {
     fn from(region: RegionState) -> Self {
         Self {
             id: region.id,
+            country: region.countries.first().cloned().unwrap_or_default(),
             countries: region.countries,
             is_whole: region.is_whole,
             name: region.name,

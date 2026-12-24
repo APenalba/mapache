@@ -1,7 +1,8 @@
 //! Rides a route in front of a simulated dash and reports what the rider would have seen.
 //!
-//! `mapache-sim <map.pack> <route.json> <output folder> [option=value]...`
+//! `mapache-sim <map folder> <route.json> <output folder> [option=value]...`
 //!
+//! The map is what `scripts/build-map.sh` or the release has, read as if it came from the network.
 //! The route is a saved answer of Google's directions. Time is simulated, so a long ride takes
 //! seconds. The options, with times in seconds since the start:
 //!
@@ -9,7 +10,6 @@
 //! - `hour`: local time in June, to see the colours of day and night.
 //! - `tunnel=40..70`: no GPS in between.
 //! - `drop=80`: the link to the dash breaks.
-//! - `blocks=folder`: the map beyond the pack, as if it came from the network.
 //! - `instead=other.json`: the rider takes this other route to the same place.
 //! - `link=busy`: the slowest link known, instead of the quickest.
 
@@ -18,14 +18,14 @@ mod ride;
 
 use std::fs;
 use std::ops::Range;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use dash::{Dash, LinkModel};
 use mapache_core::engine::{Effect, Engine, Painter};
-use mapache_core::http::Response;
+use mapache_core::http::{Request, Response};
 use mapache_core::lang::Lang;
-use mapache_core::map::{Pack, Shelf};
+use mapache_core::map::Shelf;
 use mapache_core::route::Place;
 use mapache_core::service::Provider;
 use ride::Rider;
@@ -43,7 +43,6 @@ struct Options {
     hour: f32,
     tunnel: Range<f32>,
     drop: Option<f32>,
-    blocks: Option<PathBuf>,
     instead: Option<String>,
     link: LinkModel,
 }
@@ -57,7 +56,6 @@ impl Options {
             hour: 12.0,
             tunnel: 0.0..0.0,
             drop: None,
-            blocks: None,
             instead: None,
             link: LinkModel::QUICK,
         };
@@ -73,7 +71,6 @@ impl Options {
                     options.tunnel = start.parse().ok()?..end.parse().ok()?;
                 }
                 "drop" => options.drop = Some(value.parse().ok()?),
-                "blocks" => options.blocks = Some(value.into()),
                 "instead" => options.instead = Some(value.into()),
                 "link" if value == "busy" => options.link = LinkModel::BUSY,
                 _ => return None,
@@ -85,12 +82,11 @@ impl Options {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    let [_, pack, route, out, rest @ ..] = &args[..] else {
+    let [_, map, route, out, rest @ ..] = &args[..] else {
         usage();
     };
     let options = Options::read(rest).unwrap_or_else(|| usage());
 
-    let map = Pack::open(fs::read(pack).expect("the map")).expect("a map pack");
     // What the phone is told first, and from the second time on.
     let ridden = options.instead.as_ref().unwrap_or(route);
     let mut answers = [answer(route), answer(ridden)].into_iter();
@@ -103,7 +99,7 @@ fn main() {
     let mut rider = Rider::new(routes[0].clone(), options.cruise_kmh);
     rider.along_m = options.from_m;
 
-    let mut engine = Engine::new([7; 16], Lang::Es, Some(map), Some(Box::new(NoShelf)), None);
+    let mut engine = Engine::new([7; 16], Lang::Es, Some(Box::new(NoShelf)), None);
     let mut painter = Painter::default();
     let mut dash = Dash::switched_on(0, options.link);
     let mut drawing = vec![];
@@ -137,11 +133,9 @@ fn main() {
         if now_ms.is_multiple_of(250) {
             while let Some(call) = engine.next_call(now_ms) {
                 let is_route = call.request.url.contains("directions");
-                let answer = match &options.blocks {
-                    Some(blocks) if call.request.url.ends_with(".pack") => {
-                        block(blocks, &call.request.url)
-                    }
-                    _ => is_route.then(|| answers.next()).flatten(),
+                let answer = match is_route {
+                    true => answers.next(),
+                    false => part_of_map(Path::new(map), &call.request),
                 };
                 engine.answered(now_ms, call.id, &answer.unwrap_or_default());
             }
@@ -185,7 +179,7 @@ fn main() {
 }
 
 fn usage() -> ! {
-    eprintln!("usage: mapache-sim <map.pack> <route.json> <output folder> [option=value]...");
+    eprintln!("usage: mapache-sim <map folder> <route.json> <output folder> [option=value]...");
     std::process::exit(2);
 }
 
@@ -193,26 +187,47 @@ fn usage() -> ! {
 struct NoShelf;
 
 impl Shelf for NoShelf {
-    fn has(&self, _: &str) -> bool {
-        false
+    fn names(&self) -> Vec<String> {
+        vec![]
     }
 
     fn read(&self, _: &str) -> Option<Vec<u8>> {
         None
     }
 
-    fn write(&self, _: &str, _: &[u8]) {}
+    fn write(&self, _: &str, _: &[u8]) -> bool {
+        false
+    }
 
     fn remove(&self, _: &str) {}
 }
 
-fn block(folder: &Path, url: &str) -> Option<Response> {
-    let body = fs::read(folder.join(url.rsplit('/').next()?));
+/// The server of the map. `None` for any other address.
+fn part_of_map(folder: &Path, request: &Request) -> Option<Response> {
+    let (_, name) = request.url.split_once("/map-1/")?;
+    let mut body = match fs::read(folder.join(name)) {
+        Err(_) if name == "index.json" => index_of(folder)?.into_bytes(),
+        body => body.ok()?,
+    };
+    let mut status = 200;
+    if let Some((_, range)) = request.headers.iter().find(|(name, _)| name == "Range") {
+        let (first, last) = range.strip_prefix("bytes=")?.split_once('-')?;
+        body = body.get(first.parse().ok()?..=last.parse().ok()?)?.to_vec();
+        status = 206;
+    }
     Some(Response {
-        status: if body.is_ok() { 200 } else { 404 },
-        body: body.unwrap_or_default(),
+        status,
+        body,
         ..Response::default()
     })
+}
+
+/// From the entries beside the areas, when they come straight from the mapper.
+fn index_of(folder: &Path) -> Option<String> {
+    let files = fs::read_dir(folder).ok()?.flatten().map(|file| file.path());
+    let entries = files.filter(|path| path.extension().is_some_and(|end| end == "json"));
+    let entries: Vec<String> = entries.flat_map(fs::read_to_string).collect();
+    Some(format!(r#"{{"format":1,"areas":[{}]}}"#, entries.join(",")))
 }
 
 fn answer(path: &String) -> Response {
