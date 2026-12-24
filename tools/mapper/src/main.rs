@@ -313,14 +313,16 @@ fn shapes(osm: &Osm) -> (Vec<build::Area>, Regions<Country>) {
             });
         }
     }
-    // The smallest first: it may be a region inside its country.
-    countries.sort_by_cached_key(|(_, rings)| {
+    // The smallest first: it may be a region inside its country. One without a law of its own only
+    // counts where nothing else is known, as it may be part of a region that has one.
+    countries.sort_by_cached_key(|(country, rings)| {
         let points = || rings.iter().flatten();
         let size = |along: fn(&World) -> u32| {
             let (least, most) = (points().map(along).min(), points().map(along).max());
             u64::from(most.unwrap_or(0) - least.unwrap_or(0))
         };
-        size(|point| point.x) * size(|point| point.y)
+        let size = size(|point| point.x) * size(|point| point.y);
+        (country.is_inherited, size)
     });
     (areas, Regions::new(countries))
 }
