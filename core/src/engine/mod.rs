@@ -14,12 +14,14 @@ use std::collections::{HashMap, VecDeque};
 
 use crate::alert::{Alert, AlertKind};
 use crate::geo::{Fix, LatLon, World};
-use crate::http::{Request, Response};
+use crate::http::{Connection, Request, Response};
 use crate::lang::Lang;
-use crate::link::{Event, ListKind, Quality, Session};
+use crate::link::{Event, ListKind, Session};
 use crate::map::{Atlas, Download, Ground, Pack, RegionState, Shelf};
 use crate::nav::{Navigator, Pose, RouteState, Utterance, roads_near};
-use crate::route::{Avoid, Place};
+use crate::options::Directions;
+pub use crate::options::{Appearance, Options};
+use crate::route::Place;
 use crate::service::shared::{self, Shared};
 use crate::waze::Waze;
 
@@ -41,34 +43,6 @@ const FIX_LOST_MS: u64 = 4000;
 /// Short links lead to another link and that one to the place. More hops are a loop.
 const MAX_HOPS: u8 = 4;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Appearance {
-    Automatic,
-    Day,
-    Night,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Options {
-    pub speak: bool,
-    pub appearance: Appearance,
-    pub avoid: Avoid,
-    pub waze: bool,
-    pub quality: Quality,
-}
-
-impl Default for Options {
-    fn default() -> Self {
-        Self {
-            speak: true,
-            appearance: Appearance::Automatic,
-            avoid: Avoid::default(),
-            waze: true,
-            quality: Quality::default(),
-        }
-    }
-}
-
 #[derive(Clone, Debug, Default)]
 pub struct SavedPlaces {
     pub home: Option<Place>,
@@ -83,8 +57,7 @@ pub enum Effect {
     Chime,
     Save(Vec<u8>),
     Remember(Place),
-    /// A link was understood but led to no place.
-    LinkFailed,
+    LinkFailed(LinkProblem),
     Log(String),
 }
 
@@ -116,9 +89,20 @@ pub struct Call {
     pub follow_redirects: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LinkProblem {
+    NotUnderstood,
+    NoConnection,
+    /// It was understood but led to no place.
+    NoPlace,
+}
+
 pub struct Engine {
     lang: Lang,
     options: Options,
+    connection: Connection,
+    /// Somebody looks at the phone.
+    is_visible: bool,
     places: SavedPlaces,
     session: Option<Session>,
     stats: Stats,
@@ -163,6 +147,8 @@ impl Engine {
         Self {
             lang,
             options: Options::default(),
+            connection: Connection::default(),
+            is_visible: false,
             places: SavedPlaces::default(),
             session: None,
             stats: Stats::default(),
@@ -410,7 +396,7 @@ impl Engine {
         }
         let fix = fix?;
         let is_riding = self.session.is_some() || self.trip.is_some();
-        if self.options.waze
+        if self.options.asks_waze()
             && is_riding
             && let Some(request) = self.waze.poll(now_ms, &fix)
         {
@@ -433,7 +419,7 @@ impl Engine {
                 if let Some(place) = self.search.take_destination() {
                     self.go(now_ms, place);
                 } else if self.search.take_lost_destination() {
-                    self.effects.push_back(Effect::LinkFailed);
+                    self.link_failed(response, LinkProblem::NoPlace);
                 }
             }
             Purpose::Fuel => {
@@ -551,7 +537,7 @@ impl Engine {
         // Close enough for spacing announcements: some 14 characters a second.
         let letters: usize = parts.iter().map(|(text, _)| text.chars().count()).sum();
         self.speaking_until_ms = now_ms + 600 + letters as u64 * 70;
-        if self.options.speak {
+        if self.options.directions != Directions::Off {
             self.effects.push_back(Effect::Speak(parts));
         }
     }
@@ -629,7 +615,11 @@ impl Engine {
         }
         let here = fix.position.to_world();
         // Old closures of side streets stay in Waze for years. On a route they mean something.
-        let reports = self.waze.alerts().iter().filter(|_| self.options.waze);
+        let reports = self
+            .waze
+            .alerts()
+            .iter()
+            .filter(|_| self.options.asks_waze());
         let reports = reports.filter(|alert| has_route || alert.kind != AlertKind::RoadClosed);
         self.alerts = self
             .atlas
@@ -692,7 +682,7 @@ impl Engine {
             Ok(found) => self.follow_link(now_ms, hops + 1, found),
             Err(failure) => {
                 self.log(format!("link: {failure:?}"));
-                self.effects.push_back(Effect::LinkFailed);
+                self.link_failed(response, LinkProblem::NotUnderstood);
             }
         }
     }
@@ -704,7 +694,8 @@ impl Engine {
             Shared::Expand(request) if hops < MAX_HOPS => self.link = Some((request, hops)),
             Shared::Expand(_) => {
                 self.log("link: too many hops");
-                self.effects.push_back(Effect::LinkFailed);
+                let failed = Effect::LinkFailed(LinkProblem::NotUnderstood);
+                self.effects.push_back(failed);
             }
         }
     }
@@ -738,8 +729,13 @@ impl Engine {
         self.link.is_some() || self.search.has_destination() || self.calls.values().any(is_link)
     }
 
-    pub fn choose_route(&mut self, index: usize) {
-        if let Some(route) = self.trip.as_mut().and_then(|trip| trip.choose(index)) {
+    /// `routes_id` is the list the rider saw: by now there may be another one.
+    pub fn choose_route(&mut self, routes_id: u32, index: usize) {
+        let trip = self
+            .trip
+            .as_mut()
+            .filter(|trip| trip.routes_id == routes_id);
+        if let Some(route) = trip.and_then(|trip| trip.choose(index)) {
             self.navigator.set_route(&route);
             self.alerts_from = None;
         }
@@ -755,6 +751,27 @@ impl Engine {
     fn zoom(&mut self, now_ms: u64, steps: i32) {
         self.view.zoom(now_ms, steps);
         self.log(format!("zoom: {}", self.view.steps()));
+    }
+
+    fn link_failed(&mut self, response: &Response, problem: LinkProblem) {
+        let problem = match response.status {
+            0 => LinkProblem::NoConnection,
+            _ => problem,
+        };
+        self.effects.push_back(Effect::LinkFailed(problem));
+    }
+
+    pub fn set_connection(&mut self, connection: Connection) {
+        self.connection = connection;
+    }
+
+    pub fn app_visible(&mut self, visible: bool) {
+        self.is_visible = visible;
+    }
+
+    /// Somebody needs to know where the rider is.
+    pub fn wants_position(&self) -> bool {
+        self.session.is_some() || self.is_visible || self.trip.is_some()
     }
 
     pub fn trip(&self) -> Option<&Trip> {
@@ -774,7 +791,11 @@ impl Engine {
                 ..Overview::default()
             };
         };
-        let reports = self.waze.alerts().iter().filter(|_| self.options.waze);
+        let reports = self
+            .waze
+            .alerts()
+            .iter()
+            .filter(|_| self.options.asks_waze());
         let cameras = self.atlas.cameras_on_route().into_iter();
         Overview {
             routes: trip.routes.clone(),
@@ -788,24 +809,12 @@ impl Engine {
     }
 
     pub fn waze_status(&self) -> Option<&crate::waze::Status> {
-        self.options.waze.then(|| self.waze.status())
+        self.options.asks_waze().then(|| self.waze.status())
     }
 
     pub fn has_position(&self, now_ms: u64) -> bool {
         self.fix
             .is_some_and(|fix| now_ms.saturating_sub(fix.time_ms) < FIX_LOST_MS)
-    }
-
-    pub fn bike_kmh(&self) -> Option<f32> {
-        self.stats.bike_kmh
-    }
-
-    pub fn pictures_per_second(&self, now_ms: u64) -> f32 {
-        self.stats.pictures_per_second(now_ms)
-    }
-
-    pub fn picture_bytes(&self) -> usize {
-        self.stats.picture_bytes()
     }
 
     pub fn lang(&self) -> Lang {

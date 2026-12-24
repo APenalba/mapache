@@ -1,4 +1,5 @@
 import Foundation
+import Network
 
 /// Carries out the requests of the core.
 final class Network: Sendable {
@@ -57,5 +58,25 @@ private final class StayHere: NSObject, URLSessionTaskDelegate {
         willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest
     ) async -> URLRequest? {
         nil
+    }
+}
+
+/// What there is to reach others with, now and whenever it changes.
+final class ConnectionWatch: Sendable {
+    private let monitor = NWPathMonitor()
+
+    func start(_ report: @escaping @MainActor (Connection) -> Void) {
+        monitor.pathUpdateHandler = { path in
+            let connection: Connection =
+                if path.status != .satisfied {
+                    .offline
+                } else if path.isExpensive || path.isConstrained {
+                    .metered
+                } else {
+                    .free
+                }
+            Task { @MainActor in report(connection) }
+        }
+        monitor.start(queue: .main)
     }
 }

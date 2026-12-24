@@ -11,14 +11,14 @@ struct SettingsScreen: View {
         NavigationStack {
             Form {
                 Section {
-                    Toggle("Spoken directions and alerts", isOn: $engine.options.speak)
+                    Toggle("Spoken directions and alerts", isOn: $engine.options.speaks)
                     Picker("Voice volume", selection: $voiceVolume) {
                         Text("Normal").tag(VoiceVolume.normal)
                         Text("Loud").tag(VoiceVolume.loud)
                         Text("Loudest").tag(VoiceVolume.loudest)
                     }
                     Button("Try the sound", systemImage: "speaker.wave.3") { engine.trySound() }
-                    Toggle("Waze alerts", isOn: $engine.options.waze)
+                    Toggle("Waze alerts", isOn: $engine.options.asksWaze)
                 }
                 Section {
                     Picker("Picture", selection: $engine.options.quality) {

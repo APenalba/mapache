@@ -1,5 +1,15 @@
 //! Requests the core wants done. The app performs them and brings the answers back.
 
+/// What the phone has to reach others with.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Connection {
+    Offline,
+    /// The rider pays for what is downloaded.
+    #[default]
+    Metered,
+    Free,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Request {
     pub url: String,

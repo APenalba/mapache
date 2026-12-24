@@ -71,15 +71,6 @@ impl Stats {
         self.shown.back().is_some_and(|(at, _)| at + 3000 > now_ms)
     }
 
-    pub fn pictures_per_second(&self, now_ms: u64) -> f32 {
-        let recent = self
-            .shown
-            .iter()
-            .rev()
-            .take_while(|(at, _)| at + 2000 > now_ms);
-        recent.count() as f32 / 2.0
-    }
-
     pub fn picture_bytes(&self) -> usize {
         self.sizes.iter().sum::<usize>() / self.sizes.len().max(1)
     }
