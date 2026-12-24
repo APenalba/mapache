@@ -823,6 +823,8 @@ impl Engine {
         match shared::read(text) {
             Some(found) => {
                 self.new_act();
+                // A link with only a name needs to know where the rider is.
+                self.presence.looked_at(now_ms);
                 self.follow_link(now_ms, 0, found);
                 true
             }
