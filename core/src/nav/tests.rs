@@ -331,28 +331,37 @@ fn a_section_measures_the_average_until_its_end() {
     }
 }
 
-#[test]
-fn the_street_does_not_change_at_crossings_nor_beside_another_road() {
-    let mut cell = Cell::empty(CellId {
+fn empty_cell() -> Cell {
+    Cell::empty(CellId {
         level: Level::Detail,
         x: 0,
         y: 0,
+    })
+}
+
+fn add_road<'a>(cell: &'a mut Cell, name: &str, points: &[(f64, f64)]) -> &'a mut Road {
+    let start = cell.points.len() as u32;
+    cell.points.extend(path(points));
+    cell.roads.push(Road {
+        points: start..cell.points.len() as u32,
+        class: RoadClass::Minor,
+        link: false,
+        oneway: false,
+        tunnel: false,
+        bridge: false,
+        roundabout: false,
+        limits: [None; 2],
+        name: Some(name.into()),
+        reference: None,
     });
-    let mut add = |name: &str, points: &[(f64, f64)]| {
-        let start = cell.points.len() as u32;
-        cell.points.extend(path(points));
-        cell.roads.push(Road {
-            points: start..cell.points.len() as u32,
-            class: RoadClass::Minor,
-            link: false,
-            oneway: false,
-            tunnel: false,
-            bridge: false,
-            roundabout: false,
-            limits: [None; 2],
-            name: Some(name.into()),
-            reference: None,
-        });
+    cell.roads.last_mut().unwrap()
+}
+
+#[test]
+fn the_street_does_not_change_at_crossings_nor_beside_another_road() {
+    let mut cell = empty_cell();
+    let mut add = |name, points: &[_]| {
+        add_road(&mut cell, name, points);
     };
     add(
         "main",
@@ -472,4 +481,28 @@ fn a_roundabout_lasts_until_its_exit() {
         assert_eq!(next(exit_m - 12.0), turn, "side {side}");
         assert_eq!(next(exit_m + 30.0), Turn::Left, "side {side}");
     }
+}
+
+#[test]
+fn the_road_beside_the_route_is_noticed() {
+    let mut cell = empty_cell();
+    let shared = [(0.0, 0.0), (300.0, 0.0)];
+    let beside = [(300.0, 0.0), (400.0, 18.0), (2000.0, 18.0)];
+    add_road(&mut cell, "main", &[(0.0, 0.0), (2000.0, 0.0)]).oneway = true;
+    add_road(&mut cell, "service", &beside).oneway = true;
+    let route = route(&path(&[(0.0, 0.0), (2000.0, 0.0)]), &[]);
+    let left = |ridden: &[(f64, f64)]| {
+        let ride = ride(&path(ridden), TOWN, &[]);
+        let mut navigator = Navigator::default();
+        navigator.set_route(&route);
+        let mut left = false;
+        for (at, fix) in fixes(&ride, 4.0, &mut Noise::new(3)) {
+            let roads = roads_near([&cell], fix.position.to_world(), 300.0);
+            navigator.on_fix(&fix, &roads);
+            left |= navigator.guidance(at).route == Some(RouteState::OffRoute);
+        }
+        left
+    };
+    assert!(left(&[&shared[..], &beside[1..]].concat()));
+    assert!(!left(&[(0.0, 0.0), (2000.0, 0.0)]));
 }

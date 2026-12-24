@@ -19,6 +19,7 @@ pub enum RouteState {
 }
 
 /// A fix as the matching needs it.
+#[derive(Clone, Copy)]
 pub(super) struct Seen {
     pub time_ms: u64,
     pub position: World,
@@ -28,6 +29,8 @@ pub(super) struct Seen {
     pub speed: f64,
     /// Metres travelled since the fix before.
     pub moved_m: f64,
+    /// The map shows the bike on a road that runs beside the route.
+    pub is_beside: bool,
 }
 
 impl Seen {
@@ -40,6 +43,8 @@ impl Seen {
 const ORDINARY_COST: f64 = 3.5;
 /// Doubt that a single fix may add, so that one bad fix is never enough.
 const WORST_FIX: f64 = 0.8;
+/// Added by each fix on a road beside the route.
+const BESIDE: f64 = 0.15;
 const UNSEEN_DRIFT_M: f64 = 20.0;
 const DOUBTFUL: f64 = 0.45;
 const ARRIVED_M: f64 = 20.0;
@@ -224,7 +229,11 @@ impl Progress {
 
         // Standing still says nothing about the road taken, however much the position wanders.
         let weight = (seen.moved_m / 8.0).min(1.0);
-        self.doubt = (self.doubt + weight * suspicion(&found, expected, seen)).max(0.0);
+        let suspicion = match seen.is_beside {
+            true => BESIDE,
+            false => suspicion(&found, expected, seen),
+        };
+        self.doubt = (self.doubt + weight * suspicion).max(0.0);
 
         let left = self.line.length_m() - self.along_m;
         let standing = seen.speed == 0.0;
@@ -264,7 +273,8 @@ impl Progress {
             },
         );
         let Some(found) = found.filter(|m| {
-            seen.course.is_some() && m.aside_m < 1.3 * seen.sigma_m && m.turned_deg < 35.0
+            let is_apart = seen.is_beside || seen.course.is_none();
+            !is_apart && m.aside_m < 1.3 * seen.sigma_m && m.turned_deg < 35.0
         }) else {
             self.elsewhere = None;
             return false;
