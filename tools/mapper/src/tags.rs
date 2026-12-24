@@ -1,7 +1,7 @@
 //! What OpenStreetMap tags mean for a rider.
 
 use mapache_core::map::{AreaKind, PlaceKind, RoadClass};
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::LazyLock};
 
 pub type Tags<'a> = HashMap<&'a str, &'a str>;
 
@@ -16,6 +16,8 @@ pub struct RoadTags {
     /// Reserved for motor vehicles, though not a motorway.
     pub motorroad: bool,
     pub zone: Option<Zone>,
+    /// A tag names the zone, so its limit is as good as a sign.
+    pub zone_is_known: bool,
     /// Signposted, along the points and against them.
     pub limits: [Option<Limit>; 2],
     pub name: String,
@@ -95,6 +97,7 @@ pub fn road(tags: &Tags) -> Option<RoadTags> {
         Some(Limit::Zone(zone)) => Some(zone),
         _ => None,
     });
+    let zone_is_known = zone.is_some();
     let zone = zone.or(match highway {
         "living_street" => Some(Zone::Living),
         "residential" => Some(Zone::Urban),
@@ -110,8 +113,9 @@ pub fn road(tags: &Tags) -> Option<RoadTags> {
         roundabout,
         motorroad: is("motorroad", "yes"),
         zone,
+        zone_is_known,
         limits,
-        name: text("name").to_owned(),
+        name: latin_name(tags).unwrap_or_default().to_owned(),
         reference: text("ref").split(';').next().unwrap_or("").to_owned(),
         reversed,
     })
@@ -155,58 +159,51 @@ pub fn parse_limit(value: &str) -> Option<Limit> {
         "mph" => number * 1.609_344,
         _ => return None,
     };
-    (5.0..=150.0)
+    (5.0..=160.0)
         .contains(&kmh)
         .then(|| Limit::Kmh(kmh.round() as u8))
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Country {
-    Luxembourg,
-    France,
-    Belgium,
-    Germany,
-    Spain,
-}
+/// What the law of a country, or of a region with its own, says where there are no signs.
+#[derive(Clone, Copy)]
+pub struct Country(&'static [Option<Option<u8>>; 6]);
 
 impl Country {
     /// From an ISO 3166 code, of the country or one of its regions.
     pub fn from_code(code: &str) -> Option<Self> {
-        match code.get(..2)? {
-            "LU" => Some(Self::Luxembourg),
-            "FR" => Some(Self::France),
-            "BE" => Some(Self::Belgium),
-            "DE" => Some(Self::Germany),
-            "ES" => Some(Self::Spain),
-            _ => None,
-        }
+        static LAWS: LazyLock<HashMap<&str, [Option<Option<u8>>; 6]>> = LazyLock::new(|| {
+            let rows = include_str!("law.csv").lines();
+            let rows = rows.filter(|row| !row.starts_with('#')).skip(1);
+            let law = |row: &'static str| {
+                let (code, limits) = row.split_once(',')?;
+                let mut limits = limits.split(',').map(|limit| match parse_limit(limit)? {
+                    Limit::Kmh(kmh) => Some(Some(kmh)),
+                    Limit::Unlimited => Some(None),
+                    Limit::Zone(_) => None,
+                });
+                Some((code, std::array::from_fn(|_| limits.next().flatten())))
+            };
+            rows.filter_map(law).collect()
+        });
+        let country = code.split('-').next()?;
+        LAWS.get(code).or_else(|| LAWS.get(country)).map(Self)
     }
 
     /// The legal limit where no sign says otherwise. `Some(None)` where there is none.
     pub fn legal_limit(self, zone: Zone, road: &RoadTags) -> Option<Option<u8>> {
-        use Country::*;
         // The law allows full speed on a slip road, but no rider would call that its limit.
         if road.class == RoadClass::Service || (road.link && zone != Zone::Urban) {
             return None;
         }
-        let expressway = road.motorroad && road.oneway;
-        Some(match (zone, self) {
-            (Zone::Living, Germany) => Some(7),
-            (Zone::Living, _) => Some(20),
-            // One lane each way means 30, and those with more are seldom small streets.
-            (Zone::Urban, Spain) if road.class == RoadClass::Minor => Some(30),
-            (Zone::Urban, _) => Some(50),
-            (Zone::Motorway, Germany) => None,
-            (Zone::Motorway, Belgium | Spain) => Some(120),
-            (Zone::Motorway, _) => Some(130),
-            (Zone::Rural, Germany) if expressway => None,
-            (Zone::Rural, Germany) => Some(100),
-            (Zone::Rural, France) if expressway => Some(110),
-            (Zone::Rural, France) => Some(80),
-            (Zone::Rural, Belgium) if expressway => Some(120),
-            (Zone::Rural, Spain) if expressway => Some(100),
-            (Zone::Rural, Belgium | Luxembourg | Spain) => Some(90),
-        })
+        let [living, street, urban, rural, expressway, motorway] = *self.0;
+        match zone {
+            Zone::Living => living,
+            Zone::Urban if road.class == RoadClass::Minor => street.or(urban),
+            Zone::Urban => urban,
+            Zone::Rural if road.motorroad && road.oneway => expressway,
+            Zone::Rural => rural,
+            Zone::Motorway => motorway,
+        }
     }
 }
 
@@ -220,6 +217,35 @@ pub fn area(tags: &Tags) -> Option<AreaKind> {
         (_, "residential" | "commercial" | "retail" | "industrial", _) => Some(AreaKind::BuiltUp),
         _ => None,
     }
+}
+
+/// The name in letters the dash can draw, if there is one.
+pub fn latin_name<'a>(tags: &Tags<'a>) -> Option<&'a str> {
+    let is_latin = |name: &&str| {
+        let mut letters = name.chars().filter(|c| c.is_alphabetic());
+        letters.all(|c| matches!(c, '\0'..'\u{250}' | '\u{1e00}'..'\u{1f00}'))
+    };
+    let romanised = || {
+        let mut names: Vec<_> = tags
+            .iter()
+            .filter(|(key, _)| {
+                key.starts_with("name:")
+                    && ["-Latn", "_rm", "_pinyin"]
+                        .iter()
+                        .any(|end| key.ends_with(end))
+            })
+            .collect();
+        names.sort_unstable();
+        names
+            .into_iter()
+            .map(|(_, name)| name.trim())
+            .find(is_latin)
+    };
+    let names = ["name", "name:en", "int_name"].iter();
+    let mut names = names.filter_map(|key| Some(tags.get(key)?.trim()));
+    names
+        .find(|name| !name.is_empty() && is_latin(name))
+        .or_else(romanised)
 }
 
 /// Kind and population.
@@ -261,6 +287,45 @@ mod tests {
         ] {
             assert_eq!(parse_limit(value), expected, "{value}");
         }
+    }
+
+    #[test]
+    fn the_law_of_a_region_before_that_of_its_country() {
+        let road = |tags: &[(&'static str, &'static str)]| {
+            super::road(&tags.iter().copied().collect()).unwrap()
+        };
+        let primary = road(&[("highway", "primary")]);
+        for (code, zone, expected) in [
+            ("BE-VLG", Zone::Rural, Some(Some(70))),
+            ("BE-WAL", Zone::Rural, Some(Some(90))),
+            ("FR-GES", Zone::Rural, Some(Some(80))),
+            ("GB-ENG", Zone::Urban, Some(Some(48))),
+            ("DE", Zone::Motorway, Some(None)),
+            ("AR", Zone::Rural, None),
+        ] {
+            let law = Country::from_code(code).unwrap();
+            assert_eq!(law.legal_limit(zone, &primary), expected, "{code}");
+        }
+        assert!(Country::from_code("XX").is_none());
+    }
+
+    #[test]
+    fn names_the_dash_can_draw() {
+        let name =
+            |tags: &[(&'static str, &'static str)]| latin_name(&tags.iter().copied().collect());
+        assert_eq!(
+            name(&[("name", "Đường Láng"), ("name:en", "Lang")]),
+            Some("Đường Láng")
+        );
+        assert_eq!(
+            name(&[("name", "銀座"), ("name:ja_rm", "Ginza")]),
+            Some("Ginza")
+        );
+        assert_eq!(
+            name(&[("name", "Αθήνα"), ("name:en", "Athens")]),
+            Some("Athens")
+        );
+        assert_eq!(name(&[("name", "Москва")]), None);
     }
 
     #[test]

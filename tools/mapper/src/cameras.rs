@@ -1,4 +1,4 @@
-//! Fixed cameras: the official lists of Luxembourg, France and Catalonia, and OpenStreetMap.
+//! Fixed cameras, from official lists and OpenStreetMap.
 
 use crate::{
     build::{Road, Style},
@@ -44,8 +44,8 @@ fn section(source: Source, id: u64, start: World, end: World) -> [Alert; 2] {
 }
 
 /// The GeoJSON of Luxembourg's roads administration. It gives no limits.
-pub fn luxembourg(json: &str) -> Result<Vec<Alert>, Failure> {
-    let json: serde_json::Value = serde_json::from_str(json)?;
+pub fn luxembourg(json: &[u8]) -> Result<Vec<Alert>, Failure> {
+    let json: serde_json::Value = serde_json::from_slice(json)?;
     let features = json["features"].as_array().ok_or("no features")?;
     let mut cameras = Vec::new();
     for feature in features {
@@ -150,10 +150,18 @@ pub fn openstreetmap(osm: &Osm) -> Vec<Alert> {
         devices.extend(&control.devices);
         cameras.extend(controlled(osm, control));
     }
-    let loose = osm.cameras.iter().filter(|node| !devices.contains(&node.0));
-    cameras.extend(loose.map(|&(id, position, limit_kmh)| Alert {
-        limit_kmh,
-        ..alert(Source::Node, id as u64, AlertKind::SpeedCamera, position)
+    let loose = osm
+        .cameras
+        .iter()
+        .filter(|node| !devices.contains(&node.id));
+    cameras.extend(loose.map(|node| Alert {
+        limit_kmh: node.limit,
+        ..alert(
+            Source::Node,
+            node.id as u64,
+            AlertKind::SpeedCamera,
+            node.position,
+        )
     }));
     cameras
 }
@@ -241,12 +249,12 @@ fn merge_sections(official: Vec<Alert>, volunteers: Vec<Alert>) -> Vec<Alert> {
 fn merge_cameras(official: Vec<Alert>, volunteers: Vec<Alert>) -> Vec<Alert> {
     const SAME_M: f64 = 150.0;
     const REPEATED_M: f64 = 60.0;
+    const REPEATED_AHEAD_M: f64 = 150.0;
     let mut pairs = Vec::new();
     for (i, a) in official.iter().enumerate() {
         for (j, b) in volunteers.iter().enumerate() {
             let opposite = a.heading_deg.zip(b.heading_deg).is_some_and(opposite);
-            // A quick look at the grid saves most of the trigonometry.
-            if a.kind == b.kind && !opposite && a.position.y.abs_diff(b.position.y) < 1 << 16 {
+            if a.kind == b.kind && !opposite && are_close(a, b) {
                 let distance = a.position.distance_to(b.position);
                 if distance < SAME_M {
                     pairs.push((distance, i, j));
@@ -271,18 +279,30 @@ fn merge_cameras(official: Vec<Alert>, volunteers: Vec<Alert>) -> Vec<Alert> {
     let rest = volunteers.into_iter().enumerate();
     for (_, camera) in rest.filter(|(j, _)| !used.contains(j)) {
         let repeated = merged.iter().any(|other| {
-            other.kind == camera.kind
-                && other.position.distance_to(camera.position) < REPEATED_M
-                && !other
-                    .heading_deg
-                    .zip(camera.heading_deg)
-                    .is_some_and(opposite)
+            if other.kind != camera.kind || !are_close(other, &camera) {
+                return false;
+            }
+            let apart = other.position.distance_to(camera.position);
+            match other.heading_deg.zip(camera.heading_deg) {
+                Some(headings) if opposite(headings) => false,
+                Some((a, b)) if bearing_difference(a.into(), b.into()) < 30.0 => {
+                    let limits = other.limit_kmh.zip(camera.limit_kmh);
+                    apart < REPEATED_M
+                        || (apart < REPEATED_AHEAD_M && limits.is_none_or(|(a, b)| a == b))
+                }
+                _ => apart < REPEATED_M,
+            }
         });
         if !repeated {
             merged.push(camera);
         }
     }
     merged
+}
+
+/// A quick look at the grid saves most of the trigonometry.
+fn are_close(a: &Alert, b: &Alert) -> bool {
+    a.position.y.abs_diff(b.position.y) < 1 << 16
 }
 
 fn opposite((a, b): (f32, f32)) -> bool {
@@ -296,7 +316,9 @@ pub fn place_on_roads(cameras: &mut [Alert], roads: &[Road]) {
     let mut around: HashMap<(u32, u32), Vec<usize>> = HashMap::new();
     for (index, camera) in cameras.iter().enumerate() {
         let (x, y) = square(camera.position);
-        for (x, y) in (x - 1..=x + 1).flat_map(|x| (y - 1..=y + 1).map(move |y| (x, y))) {
+        for (x, y) in (x.saturating_sub(1)..=x + 1)
+            .flat_map(|x| (y.saturating_sub(1)..=y + 1).map(move |y| (x, y)))
+        {
             around.entry((x, y)).or_default().push(index);
         }
     }
@@ -324,7 +346,17 @@ pub fn place_on_roads(cameras: &mut [Alert], roads: &[Road]) {
 
 /// `near` has the segments around the camera, closest first: distance, bearing and road.
 fn settle(camera: &mut Alert, near: &[(f64, f64, &Style)]) {
-    let Some(&(distance, bearing, style)) = near.first() else {
+    // Beside a junction the nearest may be the side street.
+    let along = |segment: &&(f64, f64, &Style)| {
+        let heading = camera.heading_deg.unwrap_or(0.0).into();
+        let turn = bearing_difference(segment.1, heading);
+        turn < 45.0 || (turn > 135.0 && !segment.2.oneway)
+    };
+    let aligned = near
+        .iter()
+        .find(along)
+        .filter(|_| camera.heading_deg.is_some());
+    let Some(&(distance, bearing, style)) = aligned.or(near.first()) else {
         return;
     };
     let against = |other: f64| bearing_difference(other, bearing) > 90.0;
@@ -341,9 +373,8 @@ fn settle(camera: &mut Alert, near: &[(f64, f64, &Style)]) {
             return;
         }
     };
-    if backwards && style.oneway {
-        return;
-    }
+    // Nobody rides against a one-way road, so there the road is right.
+    let backwards = backwards && !style.oneway;
     let bearing = if backwards { bearing + 180.0 } else { bearing };
     camera.heading_deg = Some((bearing % 360.0) as f32);
     let limit = known(style.limits[usize::from(backwards)]);

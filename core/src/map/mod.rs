@@ -11,6 +11,7 @@ mod mvt;
 pub mod pack;
 mod regions;
 pub mod shape;
+mod table;
 mod turn;
 
 pub use atlas::*;
@@ -19,3 +20,4 @@ pub use blocks::Shelf;
 pub use cell::*;
 pub use pack::Pack;
 pub use regions::RegionState;
+pub use table::Table;

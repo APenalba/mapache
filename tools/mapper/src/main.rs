@@ -1,82 +1,136 @@
-//! Builds the offline map. `scripts/build-map.sh` shows how to call it.
+//! Builds the offline map. `scripts/build-map.sh` and `scripts/publish-map.sh` show how to call it.
 
 mod build;
 mod cameras;
 mod cover;
+mod lists;
 mod osm;
+mod plan;
+mod publish;
 mod regions;
 mod tags;
+mod world;
 mod write;
 
-use build::{Area, Drafts, Nodes, Place, Road, Style};
+use build::{Drafts, Nodes, Place, Road, Style};
+use lists::LISTS;
 use mapache_core::{
     alert::Alert,
-    geo::{LatLon, World},
-    map::{AreaKind, BlockId, CellId, Level, RoadClass, SpeedLimit},
+    geo::World,
+    map::{AreaKind, BlockId, CellId, Level, RoadClass, SpeedLimit, Table},
 };
 use osm::{Failure, Osm, ShapeKind};
 use rayon::prelude::*;
 use regions::Regions;
-use std::{collections::HashMap, fs, path::PathBuf, time::Instant};
+use serde_json::json;
+use std::{
+    collections::HashMap,
+    fs::{self, File},
+    io::{self, Write},
+    path::Path,
+    time::Instant,
+};
 use tags::{Country, Limit, RoadTags, Zone};
 
-const USAGE: &str = "mapache-mapper --bounds west,south,east,north --date yyyymmdd \
-                     (--out map.pack | --blocks folder) \
-                     [--cameras-lu list.geojson] [--cameras-fr list.csv] [--cameras-ct table.txt] \
-                     extract.osm.pbf...";
+const USAGE: &str = "mapache-mapper addresses <index-v1.json>
+    the path of every extract
+mapache-mapper plan <index-v1.json> <lines with path and size>
+    the areas of the world
+mapache-mapper names <areas.json> [<part>]
+    the names of the areas, as JSON
+mapache-mapper needs <areas.json> <area>
+    lines with what to fetch: `osm <path>` and `cameras <name> <address>...`
+mapache-mapper build <areas.json> <area> <yyyymmddhhmm> <folder with what it needs> <output folder>
+mapache-mapper publish <areas.json> <index-v1.json> <index.json or -> <folder> <output folder> [--force]
+    index.json and regions.json";
 /// Alerts begin before the block they are in.
 const CAMERAS_AROUND_M: f64 = 20_000.0;
 
-struct Options {
-    bounds: [f64; 4],
-    date: u32,
-    out: Out,
-    cameras_lu: Option<PathBuf>,
-    cameras_fr: Option<PathBuf>,
-    cameras_ct: Option<PathBuf>,
-    extracts: Vec<PathBuf>,
-}
-
-enum Out {
-    /// One file with everything inside the bounds.
-    Pack(PathBuf),
-    /// A file for each [`BlockId`] with something in it.
-    Blocks(PathBuf),
-}
-
-fn options() -> Option<Options> {
-    let mut named: HashMap<String, String> = HashMap::new();
-    let mut extracts = Vec::new();
-    let mut arguments = std::env::args().skip(1);
-    while let Some(argument) = arguments.next() {
-        match argument.strip_prefix("--") {
-            Some(name) => drop(named.insert(name.to_owned(), arguments.next()?)),
-            None => extracts.push(argument.into()),
-        }
-    }
-    let bounds = named.get("bounds")?.split(',').map(|v| v.parse().ok());
-    Some(Options {
-        bounds: bounds.collect::<Option<Vec<f64>>>()?.try_into().ok()?,
-        date: named.get("date")?.parse().ok()?,
-        out: match (named.get("out"), named.get("blocks")) {
-            (Some(file), None) => Out::Pack(file.into()),
-            (None, Some(folder)) => Out::Blocks(folder.into()),
-            _ => return None,
-        },
-        cameras_lu: named.get("cameras-lu").map(PathBuf::from),
-        cameras_fr: named.get("cameras-fr").map(PathBuf::from),
-        cameras_ct: named.get("cameras-ct").map(PathBuf::from),
-        extracts,
-    })
-}
-
 fn main() -> Result<(), Failure> {
-    let options = options().filter(|options| !options.extracts.is_empty());
-    let options = options.ok_or(USAGE)?;
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
+    match arguments[..] {
+        ["addresses", extracts] => {
+            for extract in world::read(&fs::read(extracts)?)? {
+                println!("{}", extract.path);
+            }
+        }
+        ["plan", extracts, sizes] => {
+            let sizes = fs::read_to_string(sizes)?;
+            let sizes = sizes.lines().filter_map(|line| line.split_once(' '));
+            let sizes = sizes.filter_map(|(path, size)| Some((path, size.parse().ok()?)));
+            let areas = plan::plan(&world::read(&fs::read(extracts)?)?, &sizes.collect())?;
+            print!("{}", plan::to_json(&areas));
+        }
+        ["names", areas, ref part @ ..] => {
+            let areas = plan::read(&fs::read(areas)?)?;
+            let wanted = areas
+                .iter()
+                .filter(|area| part.iter().all(|part| *part == area.part));
+            println!(
+                "{}",
+                json!(wanted.map(|area| &area.name).collect::<Vec<_>>())
+            );
+        }
+        ["needs", areas, name] => {
+            let area = area(areas, name)?;
+            for path in &area.extracts {
+                println!("osm {path}");
+            }
+            for list in LISTS.iter().filter(|list| list.touches(area.bounds)) {
+                println!("cameras {} {}", list.name, list.urls.join(" "));
+            }
+        }
+        ["build", areas, name, time, inputs, output] => {
+            build(
+                &area(areas, name)?,
+                time,
+                Path::new(inputs),
+                Path::new(output),
+            )?;
+        }
+        [
+            "publish",
+            areas,
+            extracts,
+            old,
+            folder,
+            output,
+            ref force @ ..,
+        ] => {
+            let old = (old != "-").then(|| fs::read(old)).transpose()?;
+            let (index, regions) = publish::publish(
+                &plan::read(&fs::read(areas)?)?,
+                &world::read(&fs::read(extracts)?)?,
+                old.as_deref(),
+                Path::new(folder),
+                force == ["--force"],
+            )?;
+            fs::write(Path::new(output).join("index.json"), index.to_string())?;
+            fs::write(Path::new(output).join("regions.json"), regions.to_string())?;
+        }
+        _ => return Err(USAGE.into()),
+    }
+    Ok(())
+}
+
+fn area(areas: &str, name: &str) -> Result<plan::Area, Failure> {
+    let areas = plan::read(&fs::read(areas)?)?;
+    let area = areas.into_iter().find(|area| area.name == name);
+    Ok(area.ok_or_else(|| format!("no area {name}"))?)
+}
+
+/// Writes the file of an area and, beside it, its entry for the index.
+fn build(area: &plan::Area, time: &str, inputs: &Path, output: &Path) -> Result<(), Failure> {
+    let date: u32 = time.get(..8).ok_or("a strange date")?.parse()?;
     let start = Instant::now();
     let step = |what: &str| eprintln!("{:5.1} s  {what}", start.elapsed().as_secs_f32());
 
-    let osm = Osm::read(&options.extracts)?;
+    let extract = |path: &String| {
+        let name = format!("{}.osm.pbf", path.replace('/', "_"));
+        inputs.join("osm").join(name)
+    };
+    let osm = Osm::read(&area.extracts.iter().map(extract).collect::<Vec<_>>())?;
     step("extracts read");
     let (areas, countries) = shapes(&osm);
     let roads = roads(&osm, &areas, &countries);
@@ -84,17 +138,9 @@ fn main() -> Result<(), Failure> {
 
     let mut official = Vec::new();
     let mut attribution = vec!["© OpenStreetMap contributors"];
-    if let Some(path) = &options.cameras_lu {
-        official.extend(cameras::luxembourg(&fs::read_to_string(path)?)?);
-        attribution.push("data.public.lu (Ponts et Chaussées)");
-    }
-    if let Some(path) = &options.cameras_fr {
-        official.extend(cameras::france(&fs::read(path)?));
-        attribution.push("data.gouv.fr (Ministère de l'Intérieur)");
-    }
-    if let Some(path) = &options.cameras_ct {
-        official.extend(cameras::catalonia(&fs::read_to_string(path)?));
-        attribution.push("Servei Català de Trànsit (Generalitat de Catalunya)");
+    for list in LISTS.iter().filter(|list| list.touches(area.bounds)) {
+        official.extend(list.cameras(&fs::read(inputs.join("cameras").join(list.name))?)?);
+        attribution.push(list.credit);
     }
     let mut cameras = cameras::merge(official, cameras::openstreetmap(&osm));
     cameras::place_on_roads(&mut cameras, &roads);
@@ -107,68 +153,82 @@ fn main() -> Result<(), Failure> {
         areas,
         places,
         cameras,
-        date: options.date,
+        date,
         attribution: attribution.join(", "),
     };
-    let [west, south, east, north] = options.bounds;
-    let corners = [LatLon::new(north, west), LatLon::new(south, east)].map(LatLon::to_world);
-    match options.out {
-        Out::Pack(path) => {
-            // Whole overview cells, the nearest to what was asked.
-            let nearest = corners.map(|world| {
-                let half = CellId::at(Level::Overview, world).size() / 2;
-                let id = CellId::at(
-                    Level::Overview,
-                    World {
-                        x: world.x + half,
-                        y: world.y + half,
-                    },
-                );
-                (id.x, id.y)
-            });
-            let file = map.pack(nearest, map.drafts(nearest), &map.cameras);
-            fs::write(&path, &file)?;
-            step(&format!("{} bytes written", file.len()));
-        }
-        Out::Blocks(folder) => {
-            fs::create_dir_all(&folder)?;
-            let [first, last] = corners.map(BlockId::at);
-            for y in first.y..=last.y {
-                // Row by row, because all the cells of a country take a lot of memory.
-                let row = [first.x, last.x].map(|x| BlockId { x, y }.cells());
-                let mut drafts = map.drafts([row[0][0], row[1][1]]);
-                for block in (first.x..=last.x).map(|x| BlockId { x, y }) {
-                    let own = drafts.each_mut().map(|(level, drafts)| {
-                        let inside =
-                            |cell: &(u32, u32)| BlockId::at(origin(*level, *cell)) == block;
-                        (
-                            *level,
-                            drafts.extract_if(.., |cell, _| inside(cell)).collect(),
-                        )
-                    });
-                    if own
-                        .iter()
-                        .all(|(_, drafts): &(Level, Drafts)| drafts.is_empty())
-                    {
-                        continue;
-                    }
-                    let near =
-                        |camera: &&Alert| block.distance_to(camera.position) < CAMERAS_AROUND_M;
-                    let cameras: Vec<Alert> = map.cameras.iter().filter(near).cloned().collect();
-                    let file = map.pack(block.cells(), own, &cameras);
-                    fs::write(folder.join(block.file_name()), &file)?;
-                }
-                step(&format!("row {y} written"));
+
+    fs::create_dir_all(output)?;
+    let packs_path = output.join(format!("{}.part", area.name));
+    let mut packs = File::create(&packs_path)?;
+    let mut blocks = Vec::new();
+    let [x0, y0, x1, y1] = area.bounds;
+    for y in y0..y1 {
+        // Row by row, because all the cells of a country take a lot of memory.
+        let row = [x0, x1 - 1].map(|x| BlockId { x, y }.cells());
+        let mut of_blocks: HashMap<BlockId, [Drafts; 2]> = HashMap::new();
+        for (index, (level, drafts)) in map.drafts([row[0][0], row[1][1]]).into_iter().enumerate() {
+            for (cell, draft) in drafts {
+                let block = BlockId::at(origin(level, cell));
+                of_blocks.entry(block).or_default()[index].insert(cell, draft);
             }
         }
+        let mut of_blocks: Vec<(BlockId, [Drafts; 2])> = of_blocks.into_iter().collect();
+        of_blocks.sort_by_key(|(block, _)| block.x);
+        for (block, drafts) in of_blocks {
+            let near = |camera: &&Alert| block.distance_to(camera.position) < CAMERAS_AROUND_M;
+            let cameras: Vec<Alert> = map.cameras.iter().filter(near).cloned().collect();
+            let pack = map.pack(block.cells(), drafts, &cameras);
+            packs.write_all(&pack)?;
+            blocks.push((block, u32::try_from(pack.len())?));
+        }
+        step(&format!("row {y} of {y1}, {} blocks", blocks.len()));
     }
+
+    let table = Table::write(date, &blocks);
+    let file = format!("{}-{time}.map", area.name);
+    let mut whole = File::create(output.join(&file))?;
+    whole.write_all(&table)?;
+    io::copy(&mut File::open(&packs_path)?, &mut whole)?;
+    fs::remove_file(&packs_path)?;
+
+    let is_inside = |at: World| {
+        let BlockId { x, y } = BlockId::at(at);
+        (x0..x1).contains(&x) && (y0..y1).contains(&y)
+    };
+    let own_roads = map
+        .roads
+        .par_iter()
+        .filter(|road| is_inside(road.nodes[0].1));
+    let metres = own_roads.map(|road| {
+        let steps = road.nodes.windows(2);
+        steps
+            .map(|pair| pair[0].1.distance_to(pair[1].1))
+            .sum::<f64>()
+    });
+    let entry = json!({
+        "name": area.name,
+        "part": area.part,
+        "bounds": area.bounds,
+        "file": file,
+        "date": date,
+        "table": table.len(),
+        "bytes": whole.metadata()?.len(),
+        "blocks": blocks.len(),
+        "roads_km": (metres.sum::<f64>() / 1000.0).round(),
+        "cameras": map.cameras.iter().filter(|camera| is_inside(camera.position)).count(),
+    });
+    fs::write(
+        output.join(format!("{}.json", area.name)),
+        entry.to_string(),
+    )?;
+    step(&entry.to_string());
     Ok(())
 }
 
 /// Everything that goes into packs.
 struct Map {
     roads: Vec<Road>,
-    areas: Vec<Area>,
+    areas: Vec<build::Area>,
     places: Vec<Place>,
     cameras: Vec<Alert>,
     date: u32,
@@ -200,8 +260,8 @@ impl Map {
         })
     }
 
-    fn pack(&self, bounds: Corners, drafts: [(Level, Drafts); 2], cameras: &[Alert]) -> Vec<u8> {
-        let [(_, detail), (_, overview)] = drafts;
+    fn pack(&self, bounds: Corners, drafts: [Drafts; 2], cameras: &[Alert]) -> Vec<u8> {
+        let [detail, overview] = drafts;
         write::pack(write::Contents {
             build_date: self.date,
             north_west: origin(Level::Overview, bounds[0]),
@@ -222,14 +282,14 @@ fn place(node: &osm::PlaceNode) -> Place {
     }
 }
 
-fn shapes(osm: &Osm) -> (Vec<Area>, Regions<Country>) {
+fn shapes(osm: &Osm) -> (Vec<build::Area>, Regions<Country>) {
     let ways: HashMap<i64, &osm::Way> = osm.ways.iter().map(|way| (way.id, way)).collect();
     let mut countries = Vec::new();
     let mut areas = Vec::new();
     for shape in &osm.shapes {
         let rings = osm.rings(shape, &ways);
         match shape.kind {
-            ShapeKind::Area(kind) => areas.push(Area { kind, rings }),
+            ShapeKind::Area(kind) => areas.push(build::Area { kind, rings }),
             ShapeKind::Country(country) => countries.push((country, rings)),
         }
     }
@@ -237,16 +297,25 @@ fn shapes(osm: &Osm) -> (Vec<Area>, Regions<Country>) {
         if let Some(kind) = way.area {
             let nodes = way.nodes.iter().skip(1);
             let ring = nodes.filter_map(|node| osm.position(*node)).collect();
-            areas.push(Area {
+            areas.push(build::Area {
                 kind,
                 rings: vec![ring],
             });
         }
     }
+    // The smallest first: it may be a region inside its country.
+    countries.sort_by_cached_key(|(_, rings)| {
+        let points = || rings.iter().flatten();
+        let size = |along: fn(&World) -> u32| {
+            let (least, most) = (points().map(along).min(), points().map(along).max());
+            u64::from(most.unwrap_or(0) - least.unwrap_or(0))
+        };
+        size(|point| point.x) * size(|point| point.y)
+    });
     (areas, Regions::new(countries))
 }
 
-fn roads(osm: &Osm, areas: &[Area], countries: &Regions<Country>) -> Vec<Road> {
+fn roads(osm: &Osm, areas: &[build::Area], countries: &Regions<Country>) -> Vec<Road> {
     let built_up = areas.iter().filter(|area| area.kind == AreaKind::BuiltUp);
     let towns = Regions::new(built_up.map(|area| ((), area.rings.clone())).collect());
     let roads = osm.ways.par_iter().filter_map(|way| {
@@ -298,7 +367,7 @@ fn limits(
         }),
         Some(Limit::Zone(zone)) => legal(zone, false),
         None => match tags.zone {
-            Some(zone) => legal(zone, true),
+            Some(zone) => legal(zone, !tags.zone_is_known),
             None if tags.class == RoadClass::Motorway => legal(Zone::Motorway, true),
             None if in_town() => legal(Zone::Urban, true),
             None => legal(Zone::Rural, true),

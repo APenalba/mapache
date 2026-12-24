@@ -15,6 +15,13 @@ use std::{
 
 pub type Failure = Box<dyn Error + Send + Sync>;
 
+/// A node tagged as a speed camera.
+pub struct CameraNode {
+    pub id: i64,
+    pub position: World,
+    pub limit: Option<u8>,
+}
+
 /// Everything of interest in all extracts, each thing once although neighbours overlap.
 #[derive(Default)]
 pub struct Osm {
@@ -22,8 +29,7 @@ pub struct Osm {
     pub shapes: Vec<Shape>,
     pub controls: Vec<Control>,
     pub places: Vec<PlaceNode>,
-    /// Nodes tagged as speed cameras, with their limit.
-    pub cameras: Vec<(i64, World, Option<u8>)>,
+    pub cameras: Vec<CameraNode>,
     nodes: Vec<i64>,
     positions: Vec<Option<World>>,
 }
@@ -112,7 +118,7 @@ impl Osm {
         }
         osm.nodes = nodes;
         unique(&mut osm.places, |place| place.id);
-        unique(&mut osm.cameras, |camera| camera.0);
+        unique(&mut osm.cameras, |camera| camera.id);
         Ok(osm)
     }
 
@@ -244,7 +250,7 @@ fn ways(block: &PrimitiveBlock, members: &HashSet<i64>) -> Vec<Way> {
 struct Nodes {
     positions: Vec<(usize, World)>,
     places: Vec<PlaceNode>,
-    cameras: Vec<(i64, World, Option<u8>)>,
+    cameras: Vec<CameraNode>,
 }
 
 fn read_nodes(block: &PrimitiveBlock, wanted: &[i64]) -> Nodes {
@@ -261,18 +267,24 @@ fn read_nodes(block: &PrimitiveBlock, wanted: &[i64]) -> Nodes {
         if wanted.get(index) == Some(&id) {
             found.positions.push((index, position()));
         }
-        if let (Some((kind, population)), Some(name)) = (tags::place(&tags), tags.get("name")) {
+        if let (Some((kind, population)), Some(name)) =
+            (tags::place(&tags), tags::latin_name(&tags))
+        {
             found.places.push(PlaceNode {
                 id,
                 position: position(),
                 kind,
                 population,
-                name: name.to_string(),
+                name: name.to_owned(),
             });
         }
         if tags.get("highway") == Some(&"speed_camera") {
             let limit = tags.get("maxspeed").and_then(|limit| number(limit));
-            found.cameras.push((id, position(), limit));
+            found.cameras.push(CameraNode {
+                id,
+                position: position(),
+                limit,
+            });
         }
     };
     for group in block.groups() {
