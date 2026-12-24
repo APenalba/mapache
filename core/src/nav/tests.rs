@@ -39,6 +39,7 @@ fn route(points: &[World], maneuvers: &[(f32, Turn, &str)]) -> Route {
                 along_m,
                 turn,
                 road: road.into(),
+                is_direction: false,
                 exit: None,
             })
             .collect(),
