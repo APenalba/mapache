@@ -7,6 +7,15 @@ use std::collections::{BTreeSet, HashSet};
 
 /// Blocks along each side of the world.
 const ACROSS: f64 = 512.0;
+/// Countries that the index of Geofabrik leaves without a code. The phone names them by it.
+const CODES: [(&str, &[&str]); 6] = [
+    ("american-oceania", &["AS", "GU", "MP"]),
+    ("canary-islands", &["IC"]),
+    ("comores", &["KM"]),
+    ("guernsey-jersey", &["GG", "JE"]),
+    ("isle-of-man", &["IM"]),
+    ("kosovo", &["XK"]),
+];
 
 pub struct Extract {
     pub id: String,
@@ -35,13 +44,15 @@ pub fn read(json: &[u8]) -> Result<Vec<Extract>, Failure> {
         let text = |key: &str| about[key].as_str().map(str::to_owned);
         let path = about["urls"]["pbf"].as_str()?;
         let path = path.strip_prefix("https://download.geofabrik.de/")?;
-        let countries = about["iso3166-1:alpha2"].as_array().into_iter().flatten();
         let (id, parent) = (text("id")?, text("parent"));
+        let codes = about["iso3166-1:alpha2"].as_array().into_iter().flatten();
+        let missing = CODES.iter().find(|(country, _)| *country == id);
+        let missing = missing.into_iter().flat_map(|(_, codes)| codes.iter());
         Some(Extract {
             path: path.strip_suffix("-latest.osm.pbf")?.to_owned(),
             name: text("name")?,
-            countries: countries
-                .filter_map(|code| Some(code.as_str()?.to_owned()))
+            countries: (codes.filter_map(Value::as_str).chain(missing.copied()))
+                .map(str::to_owned)
                 .collect(),
             is_extra: parent
                 .as_ref()
