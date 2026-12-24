@@ -11,11 +11,11 @@ for pair in aarch64-apple-ios:iphoneos aarch64-apple-ios-sim:iphonesimulator \
   x86_64-apple-ios:iphonesimulator-intel; do
   target=${pair%%:*}
   mkdir -p "$out/${pair##*:}"
-  cargo rustc -p mapache-ffi --lib --release --target "$target" --crate-type staticlib
+  cargo rustc --locked -p mapache-ffi --lib --release --target "$target" --crate-type staticlib
   cp "target/$target/release/libmapache_ffi.a" "$out/${pair##*:}/"
 done
 
-cargo build -p mapache-ffi --features bindgen
+cargo build --locked -p mapache-ffi --features bindgen
 library=target/debug/libmapache_ffi.so
 [ -f "$library" ] || library=${library%.so}.dylib
 bindgen=target/debug/uniffi-bindgen
