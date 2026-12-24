@@ -77,10 +77,10 @@ final class Engine {
             saved: Store.load("core.json"), language: language)
         #if DEBUG
             core = Demo.screen == nil ? Mapache(setup: setup) : DemoCore(setup: setup)
-            places = Demo.screen == nil ? Store.load("places.json") ?? Places() : Demo.places
+            places = Demo.screen == nil ? Store.load("places.json", over: Places()) : Demo.places
         #else
             core = Mapache(setup: setup)
-            places = Store.load("places.json") ?? Places()
+            places = Store.load("places.json", over: Places())
         #endif
         options = Store.load("options.json", over: .initial)
         dash = DashLink(core: core)
@@ -106,6 +106,7 @@ final class Engine {
         resumeTrip()
         conditions.onChange = { [weak self] in
             self?.isLowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+            self?.readAgain()
         }
         conditions.start()
         dash.onPresence = { [weak self] in
@@ -387,6 +388,22 @@ final class Engine {
         unfinished = trip
         core.go(nowMs: Clock.nowMs, place: trip.destination)
         log("app", "goes on with the trip of before")
+    }
+
+    /// The app was started before the first unlock of the phone, and now its files may be open.
+    /// What the core had saved waits for the next start.
+    private func readAgain() {
+        guard Store.hasUnread else { return }
+        places = Store.load("places.json", over: places)
+        options = Store.load("options.json", over: options)
+        applyUnits()
+        if status.trip == nil {
+            resumeTrip()
+        } else {
+            unfinished = nil
+            Store.remove(UnfinishedTrip.file)
+        }
+        tick()
     }
 
     private func keepTrip() {
