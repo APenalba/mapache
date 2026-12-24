@@ -170,6 +170,12 @@ impl Pace {
         self.in_flight.is_empty()
     }
 
+    /// Nobody is going to answer what is on its way.
+    pub fn forget_pictures(&mut self) {
+        self.in_flight.clear();
+        self.last_ack_ms = None;
+    }
+
     /// Bytes the next picture of a moving map should have.
     pub fn target_size(&self) -> usize {
         self.size as usize

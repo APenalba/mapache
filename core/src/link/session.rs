@@ -58,7 +58,8 @@ const NIGHT: u8 = 2;
 /// The dash expects the next turn again and again, also when nothing changed.
 const REPEAT_TURN_MS: u64 = 1000;
 const TURN_EVERY_MS: u64 = 500;
-/// Every picture is answered, so a long silence means that the link is dead.
+/// Every picture is answered, so a long silence means that the link is dead. The bike's speed keeps
+/// coming also when the map stands still, so it proves nothing.
 const DEAD_AFTER_MS: u64 = 8000;
 /// Before the first answer the dash may still be starting, or be on another page.
 const NEVER_ALIVE_AFTER_MS: u64 = 20_000;
@@ -140,6 +141,8 @@ pub struct Session {
     has_answered: bool,
     sequence: u16,
     last_heard_ms: u64,
+    /// When the first picture since the last answer went out.
+    unanswered_since_ms: Option<u64>,
 }
 
 impl Session {
@@ -164,6 +167,7 @@ impl Session {
             has_answered: false,
             sequence: 0,
             last_heard_ms: now_ms,
+            unanswered_since_ms: None,
         }
     }
 
@@ -196,6 +200,7 @@ impl Session {
     /// write: split, the link gets noticeably slower.
     pub fn picture(&mut self, now_ms: u64, jpeg: &[u8]) -> Vec<u8> {
         self.sequence = self.sequence.checked_add(1).unwrap_or(1);
+        self.unanswered_since_ms.get_or_insert(now_ms);
         self.pace.sent(now_ms, self.sequence);
         let mode = 3;
         let [low, high] = self.sequence.to_le_bytes();
@@ -211,13 +216,17 @@ impl Session {
     }
 
     pub fn is_dead(&self, now_ms: u64) -> bool {
-        let patience_ms = if self.has_answered {
-            DEAD_AFTER_MS
+        let silent_ms = now_ms.saturating_sub(self.last_heard_ms);
+        let is_silent = if self.has_answered {
+            let unanswered_ms = self
+                .unanswered_since_ms
+                .map_or(0, |since_ms| now_ms.saturating_sub(since_ms));
+            silent_ms.max(unanswered_ms) > DEAD_AFTER_MS
         } else {
-            NEVER_ALIVE_AFTER_MS
+            silent_ms > NEVER_ALIVE_AFTER_MS
         };
         // Nothing is sent to a hidden map, so nothing has to come back.
-        !self.hidden && now_ms.saturating_sub(self.last_heard_ms) > patience_ms
+        !self.hidden && is_silent
     }
 
     pub fn damaged_frames(&self) -> u32 {
@@ -350,6 +359,10 @@ impl Session {
         let first = frame.payload.first().copied();
         let event = match (frame.command, &frame.payload[..]) {
             (from_dash::SERIAL, _) => {
+                // Also a dash that greets again: until it has the new key it takes no pictures.
+                (self.ready, self.has_answered) = (false, false);
+                self.unanswered_since_ms = None;
+                self.pace.forget_pictures();
                 self.send_value(to_dash::HELLO, 1);
                 self.send_data(to_dash::APP_VERSION, &[&[0x1C, 7, 0, 1, 0, 0, 0, 0]]);
                 return;
@@ -369,7 +382,7 @@ impl Session {
                 }
             }
             (from_dash::PICTURE_SHOWN, &[low, high, ..]) => {
-                self.has_answered = true;
+                (self.has_answered, self.unanswered_since_ms) = (true, None);
                 let sequence = u16::from_le_bytes([low, high]);
                 match self.pace.acknowledged(now_ms, sequence) {
                     Some(took_ms) => Event::PictureShown { took_ms },
@@ -386,6 +399,8 @@ impl Session {
                 Some(4) => Event::ListOpened(ListKind::Fuel),
                 Some(1) | None if self.ready => {
                     (self.hidden, self.has_answered) = (false, false);
+                    self.unanswered_since_ms = None;
+                    self.pace.forget_pictures();
                     self.set_up();
                     Event::Shown
                 }
@@ -645,5 +660,32 @@ mod tests {
         session.sequence = u16::MAX - 1;
         assert_eq!(session.picture(0, b"jpeg")[16..19], [3, 0xFF, 0xFF]);
         assert_eq!(session.picture(0, b"jpeg")[16..19], [3, 1, 0]);
+    }
+
+    #[test]
+    fn speed_does_not_keep_a_frozen_map_alive() {
+        let mut session = connected();
+        session.picture(100, b"jpeg");
+        session.receive(150, &dash(80, &[1, 0]));
+        session.picture(200, b"jpeg");
+        session.receive(8000, &dash(65, &[0, 80, 0]));
+        assert!(!session.is_dead(8200));
+        assert!(session.is_dead(8201));
+        session.receive(8300, &dash(80, &[2, 0]));
+        assert!(!session.is_dead(8300));
+    }
+
+    #[test]
+    fn a_new_handshake_and_show_forget_old_pictures() {
+        let mut session = connected();
+        session.picture(20, b"jpeg");
+        session.receive(30, &dash(55, &[1, 0]));
+        assert!(session.pace.is_idle());
+        assert!(session.wants_picture(31));
+
+        session.receive(40, &dash(66, b"0000000000"));
+        assert!(!session.is_ready());
+        assert!(session.pace.is_idle());
+        assert!(!session.wants_picture(41));
     }
 }
