@@ -25,12 +25,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn knows_dusk_in_summer_and_winter() {
-        let luxembourg = LatLon::new(49.61, 6.13);
-        // 2026-12-21: the sun sets at 15:37 UTC. 2026-06-21: at 19:41 UTC.
-        assert!(!is_night(luxembourg, 1_797_866_400)); // 15:20
-        assert!(is_night(luxembourg, 1_797_870_000)); // 16:20
-        assert!(!is_night(luxembourg, 1_782_069_600)); // 19:20
-        assert!(is_night(luxembourg, 1_782_073_800)); // 20:30
+    fn knows_dusk_in_both_halves_of_the_world() {
+        let december = 1_797_811_200; // 2026-12-21 at 0:00 UTC
+        let june = 1_782_000_000; // 2026-06-21 at 0:00 UTC
+        for (place, day, sunset_h) in [
+            (LatLon::new(49.61, 6.13), december, 15.6),
+            (LatLon::new(49.61, 6.13), june, 19.7),
+            (LatLon::new(-33.87, 151.21), december, 9.1),
+            (LatLon::new(-33.87, 151.21), june, 6.9),
+            (LatLon::new(35.68, 139.76), december, 7.5),
+        ] {
+            let sunset = day + (sunset_h * 3600.0) as i64;
+            assert!(!is_night(place, sunset - 900), "{place:?} {sunset_h}");
+            assert!(is_night(place, sunset + 2700), "{place:?} {sunset_h}");
+        }
     }
 }
