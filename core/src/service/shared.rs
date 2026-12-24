@@ -17,10 +17,16 @@ pub enum Shared {
 
 /// The destination in a shared text, or None if there is no link of a known map in it.
 pub fn read(text: &str) -> Option<Shared> {
+    // Far more than any app shares.
+    if text.len() > 8_192 {
+        return None;
+    }
     text.split_whitespace().find_map(|word| {
-        let start = ["https://", "http://", "geo:"]
+        let lower = word.to_ascii_lowercase();
+        let schemes = ["https://", "http://", "geo:"];
+        let start = schemes
             .iter()
-            .filter_map(|scheme| word.find(scheme))
+            .filter_map(|scheme| lower.find(scheme))
             .min()?;
         link(&word[start..])
     })
@@ -38,7 +44,24 @@ pub fn expanded(response: &Response) -> Result<Shared, Failure> {
 }
 
 fn link(link: &str) -> Option<Shared> {
-    if let Some(uri) = link.strip_prefix("geo:") {
+    link_to(&behind_consent(link).unwrap_or_else(|| link.into()))
+}
+
+/// Where a page that asks for consent goes on to.
+fn behind_consent(link: &str) -> Option<String> {
+    let (_, address) = link.split_once("://")?;
+    let (address, query) = address.split_once('?')?;
+    let host = address.split('/').next()?.to_ascii_lowercase();
+    is_google(host.strip_prefix("consent.")?).then_some(())?;
+    Query(query).get("continue")
+}
+
+fn link_to(link: &str) -> Option<Shared> {
+    if link
+        .get(..4)
+        .is_some_and(|scheme| scheme.eq_ignore_ascii_case("geo:"))
+    {
+        let uri = link.get(4..)?;
         return geo(uri);
     }
     let link = link.trim_end_matches(['.', ',', ';', '!', ')', '>', '"', '\'']);
@@ -47,18 +70,22 @@ fn link(link: &str) -> Option<Shared> {
     let (address, query) = address.split_once('?').unwrap_or((address, ""));
     let (host, path) = address.split_once('/').unwrap_or((address, ""));
     let host = host.to_ascii_lowercase();
+    let is_short = match host.as_str() {
+        "maps.app.goo.gl" | "goo.gl" | "maps.apple" | "share.google" => true,
+        "maps.apple.com" => path.starts_with("p/"),
+        _ => false,
+    };
+    if is_short {
+        // Never in the clear, even if the link was written so.
+        let (_, address) = link.split_once("://")?;
+        return Some(Shared::Expand(get(format!("https://{address}"))));
+    }
     let site = ["www.", "maps.", "ul."]
         .iter()
         .find_map(|prefix| host.strip_prefix(prefix))
         .unwrap_or(&host);
     let query = Query(query);
     match site {
-        "app.goo.gl" | "goo.gl" | "maps.apple" => {
-            // Never in the clear, even if the link was written so.
-            let (_, address) = link.split_once("://")?;
-            Some(Shared::Expand(get(format!("https://{address}"))))
-        }
-        "consent.google.com" => self::link(&query.get("continue")?),
         "apple.com" if host == "maps.apple.com" => apple(&query),
         "waze.com" => waze(path, &query),
         _ if is_google(site) => google(path, &query),
@@ -96,7 +123,11 @@ fn google(path: &str, query: &Query) -> Option<Shared> {
         let mut numbers = centre.split(',');
         coordinates(&format!("{},{}", numbers.next()?, numbers.next()?))
     });
-    let centre = centre.or_else(|| coordinates(&query.get("ll")?));
+    let centre = centre.or_else(|| {
+        ["ll", "center"]
+            .iter()
+            .find_map(|key| coordinates(&query.get(key)?))
+    });
 
     let (name, pin) = match names.first() {
         Some(&"dir") if names.len() > 2 => (decode(names.last()?), destination(&data)),
@@ -163,7 +194,7 @@ fn destination(data: &str) -> Option<LatLon> {
 }
 
 fn apple(query: &Query) -> Option<Shared> {
-    let name = query.get("name").or(query.get("q"));
+    let name = query.get("name").or(query.get("q")).or(query.get("query"));
     let at = ["coordinate", "ll"]
         .iter()
         .find_map(|key| coordinates(&query.get(key)?));
@@ -385,6 +416,19 @@ mod tests {
     }
 
     #[test]
+    fn apple_place_links_are_expanded_before_host_prefixes_are_removed() {
+        for text in [
+            "https://maps.apple/p/AbCdEf12345",
+            "https://maps.apple.com/p/AbCdEf12345",
+        ] {
+            let Some(Shared::Expand(request)) = read(text) else {
+                panic!("not a short link: {text}");
+            };
+            assert_eq!(request.url, text);
+        }
+    }
+
+    #[test]
     fn a_short_link_is_asked_safely_and_read_from_where_it_leads() {
         let Some(Shared::Expand(request)) = read("Metz\nhttp://maps.app.goo.gl/AbC?g_st=ic") else {
             panic!("not a short link");
@@ -420,5 +464,45 @@ mod tests {
         ] {
             assert!(!matches!(read(text), Some(Shared::Place(_))), "{text}");
         }
+    }
+
+    #[test]
+    fn shared_text_is_bounded_and_consent_is_only_unwrapped_once() {
+        let destination = "https://www.google.com/maps?q=49.1%2C6.1";
+        let nested = (0..6).fold(destination.to_owned(), |url, _| {
+            format!(
+                "https://consent.google.com/?continue={}",
+                crate::http::escape(&url)
+            )
+        });
+        assert!(nested.len() < 8_192);
+        assert!(read(&nested).is_none());
+        assert!(read(&"x".repeat(8_193)).is_none());
+    }
+
+    #[test]
+    fn other_map_link_variants_keep_their_destination() {
+        assert_eq!(
+            searched("HTTPS://maps.apple.com/search?query=Porta+Nigra"),
+            "Porta Nigra"
+        );
+        assert_eq!(
+            found("https://www.google.com/maps/frame?center=49.7596%2C6.644"),
+            (String::new(), 49.7596, 6.644)
+        );
+        assert_eq!(
+            found("https://google.com/maps/@?center=49.7596%2C6.644"),
+            (String::new(), 49.7596, 6.644)
+        );
+        assert_eq!(
+            found(
+                "https://consent.google.es/?continue=https%3A%2F%2Fgoogle.com%2Fmaps%3Fq%3D49.1%252C6.1"
+            ),
+            (String::new(), 49.1, 6.1)
+        );
+        assert!(matches!(
+            read("https://share.google/AbCdEf"),
+            Some(Shared::Expand(_))
+        ));
     }
 }
