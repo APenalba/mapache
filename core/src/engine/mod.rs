@@ -42,6 +42,8 @@ pub use trip::{Trip, TripState};
 
 /// Alerts farther than this do not matter yet.
 const ALERTS_WITHIN_M: f64 = 20_000.0;
+/// Roads known around the bike, to follow them without a route.
+const ROADS_WITHIN_M: f64 = 400.0;
 /// Long enough for a block to arrive.
 const BARE_FOR_MS: u64 = 20_000;
 /// Without a fix for this long, the position is not worth much.
@@ -376,9 +378,19 @@ impl Engine {
         let roads = roads_near(
             cells.iter().map(|cell| &**cell),
             fix.position.to_world(),
-            400.0,
+            ROADS_WITHIN_M,
         );
         self.navigator.on_fix(&fix, &roads);
+    }
+
+    /// In a tunnel the roads go on without fixes.
+    fn go_on_without_fixes(&mut self, now_ms: u64) {
+        let Some(place) = self.navigator.estimate(now_ms) else {
+            return;
+        };
+        let cells = self.atlas.around(place.to_lat_lon());
+        let roads = roads_near(cells.iter().map(|cell| &**cell), place, ROADS_WITHIN_M);
+        self.navigator.on_estimate(now_ms, &roads);
     }
 
     /// Call it about once a second and after every answer, until it returns `None`.
@@ -573,6 +585,7 @@ impl Engine {
         self.watch_ground(now_ms);
         self.watch_reports(now_ms);
         self.tell_dash(now_ms);
+        self.go_on_without_fixes(now_ms);
         let pose = self.navigator.pose(now_ms);
         self.follow_ride(now_ms, pose.map_or(0.0, |pose| pose.speed_mps));
         if let Some(pose) = pose {
