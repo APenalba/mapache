@@ -1,5 +1,6 @@
 //! What OpenStreetMap tags mean for a rider.
 
+use mapache_core::lang::is_latin;
 use mapache_core::map::{AreaKind, PlaceKind, RoadClass};
 use std::{collections::HashMap, sync::LazyLock};
 
@@ -235,10 +236,6 @@ pub fn area(tags: &Tags) -> Option<AreaKind> {
 
 /// The name in letters the dash can draw, if there is one.
 pub fn latin_name<'a>(tags: &Tags<'a>) -> Option<&'a str> {
-    let is_latin = |name: &&str| {
-        let mut letters = name.chars().filter(|c| c.is_alphabetic());
-        letters.all(|c| matches!(c, '\0'..'\u{250}' | '\u{1e00}'..'\u{1f00}'))
-    };
     let romanised = || {
         let mut names: Vec<_> = tags
             .iter()
@@ -253,7 +250,7 @@ pub fn latin_name<'a>(tags: &Tags<'a>) -> Option<&'a str> {
         names
             .into_iter()
             .map(|(_, name)| name.trim())
-            .find(is_latin)
+            .find(|name| is_latin(name))
     };
     let names = ["name", "name:en", "int_name"].iter();
     let mut names = names.filter_map(|key| Some(tags.get(key)?.trim()));
