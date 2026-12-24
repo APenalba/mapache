@@ -2,7 +2,7 @@
 
 use super::{Appearance, Engine, sun};
 use crate::alert::{Alert, AlertKind};
-use crate::draw::hud::{AlertCard, Hud};
+use crate::draw::hud::{AlertCard, Hud, SectionCard};
 use crate::draw::map::{Camera, MapView, Marker, NextTurn, RouteView};
 use crate::geo::{World, bearing_difference};
 use crate::lang::Lang;
@@ -25,6 +25,13 @@ const PAST_FOLLOWING_M: f32 = 30.0;
 const ARROW_AFTER_PX: f64 = 10.0;
 /// With a route to follow, small streets go beyond the second scale and come back at the first.
 const SMALL_STREETS: (f64, f64) = (2.2, 2.5);
+/// The rider looked at something and went on. Then the usual scale serves better.
+const ZOOM_LASTS_MS: u64 = 600_000;
+const ZOOM_STEPS: std::ops::RangeInclusive<i32> = -6..=3;
+/// Bridges must not make the colours flash.
+const TUNNEL_AFTER_MS: u64 = 2000;
+/// A picture that takes longer is an exception, or the link is no good for any guess.
+const LONGEST_LEAD_MS: f64 = 500.0;
 const STOPPED_MPS: f64 = 0.5;
 
 /// Everything a picture needs, so that drawing it holds up nothing else.
@@ -37,38 +44,72 @@ pub struct Scene {
 }
 
 pub struct View {
-    /// Steps the rider moved in (positive) or out from the automatic scale.
-    steps: i32,
+    /// Steps in (positive) or out from the automatic scale that the rider asked for, and when.
+    asked: Option<(i32, u64)>,
     metres_per_pixel: f64,
     last_ms: u64,
     /// Since when the rider has been asking for more than there is.
     stuck_ms: Option<u64>,
     last_camera: Option<Camera>,
     hides_streets: bool,
+    in_tunnel: bool,
+    /// Since when the road says something else than `in_tunnel`.
+    tunnel_change_ms: Option<u64>,
+    /// How far ahead in time the bike is drawn, because the picture takes a while to be seen.
+    lead_ms: f64,
 }
 
 impl Default for View {
     fn default() -> Self {
         Self {
-            steps: 0,
+            asked: None,
             metres_per_pixel: 1.6,
             last_ms: 0,
             stuck_ms: None,
             last_camera: None,
             hides_streets: false,
+            in_tunnel: false,
+            tunnel_change_ms: None,
+            lead_ms: 0.0,
         }
     }
 }
 
 impl View {
-    pub fn zoom(&mut self, now_ms: u64, steps: i32) {
-        let wanted = self.steps + steps;
-        self.steps = wanted.clamp(-6, 3);
-        self.stuck_ms = (wanted != self.steps).then_some(now_ms);
+    /// Moves `steps` from where it is, or else from `usual`, and tells where that leads.
+    pub fn zoom(&mut self, now_ms: u64, usual: i32, steps: i32) -> i32 {
+        let wanted = self.steps(now_ms, usual) + steps;
+        let possible = wanted.clamp(*ZOOM_STEPS.start(), *ZOOM_STEPS.end());
+        self.asked = Some((possible, now_ms));
+        self.stuck_ms = (wanted != possible).then_some(now_ms);
+        possible
     }
 
-    pub fn steps(&self) -> i32 {
-        self.steps
+    /// To the usual scale.
+    pub fn zoom_back(&mut self) {
+        self.asked = None;
+    }
+
+    fn steps(&self, now_ms: u64, usual: i32) -> i32 {
+        self.asked
+            .filter(|(_, asked_ms)| now_ms < asked_ms + ZOOM_LASTS_MS)
+            .map_or(usual, |(steps, _)| steps)
+            .clamp(*ZOOM_STEPS.start(), *ZOOM_STEPS.end())
+    }
+
+    fn passes_tunnel(&mut self, now_ms: u64, in_tunnel: bool) {
+        if in_tunnel == self.in_tunnel {
+            self.tunnel_change_ms = None;
+        } else if now_ms >= *self.tunnel_change_ms.get_or_insert(now_ms) + TUNNEL_AFTER_MS {
+            self.in_tunnel = in_tunnel;
+        }
+    }
+
+    /// Follows what pictures take, slowly enough for the bike not to jump.
+    fn lead_ms(&mut self, trip_ms: Option<u64>) -> u64 {
+        let wanted = (trip_ms.unwrap_or(0) as f64).min(LONGEST_LEAD_MS);
+        self.lead_ms += (wanted - self.lead_ms) * 0.03;
+        self.lead_ms as u64
     }
 
     fn is_stuck(&self, now_ms: u64) -> bool {
@@ -77,13 +118,13 @@ impl View {
     }
 
     /// Glides towards the scale that suits the speed and the distance to the next turn.
-    fn scale(&mut self, now_ms: u64, speed_mps: f64, turn_m: Option<f64>) -> f64 {
+    fn scale(&mut self, now_ms: u64, steps: i32, speed_mps: f64, turn_m: Option<f64>) -> f64 {
         let ahead = 1.3 + speed_mps * 0.075;
         let automatic = match turn_m {
             Some(distance) if distance < NEAR_TURN_M => ahead.min(1.1 + distance / 250.0),
             _ => ahead,
         };
-        let wanted = automatic.clamp(1.1, 4.5) * ZOOM_STEP.powi(-self.steps);
+        let wanted = automatic.clamp(1.1, 4.5) * ZOOM_STEP.powi(-steps);
         let elapsed_s = now_ms.saturating_sub(self.last_ms) as f64 / 1000.0;
         self.last_ms = now_ms;
         self.metres_per_pixel +=
@@ -116,9 +157,14 @@ impl View {
 
 impl Engine {
     pub(super) fn scene(&mut self, now_ms: u64, target: usize) -> Scene {
+        let road = self.navigator.guidance(now_ms).road;
+        let in_tunnel = road.is_some_and(|road| road.road.tunnel);
+        self.view.passes_tunnel(now_ms, in_tunnel);
         self.tell_dash(now_ms);
         let night = self.is_night(now_ms);
-        let pose = self.pose(now_ms);
+        let trip_ms = self.session.as_ref().and_then(|s| s.pace.usual_trip_ms());
+        let lead_ms = self.view.lead_ms(trip_ms);
+        let pose = self.navigator.pose_ahead(now_ms, lead_ms);
         let guidance = self.navigator.guidance(now_ms);
         let hud = self.hud(now_ms, &guidance, pose.is_some_and(|pose| pose.estimated));
         let next = guidance
@@ -136,7 +182,8 @@ impl Engine {
         });
         let card = guidance.alert.map(|alert| (alert.kind, alert.position));
         let map = pose.map(|pose| {
-            let metres_per_pixel = self.view.scale(now_ms, pose.speed_mps, turn_m);
+            let steps = self.view.steps(now_ms, self.options.zoom.into());
+            let metres_per_pixel = self.view.scale(now_ms, steps, pose.speed_mps, turn_m);
             let camera = self.view.camera(
                 Camera {
                     position: pose.position,
@@ -179,6 +226,7 @@ impl Engine {
         match self.options.appearance {
             Appearance::Day => false,
             Appearance::Night => true,
+            Appearance::Automatic if self.view.in_tunnel => true,
             Appearance::Automatic => match (self.fix, self.unix_s(now_ms)) {
                 (Some(fix), Some(unix_s)) => sun::is_night(fix.position, unix_s),
                 _ => true,
@@ -262,23 +310,24 @@ impl Engine {
             (next.distance_m < THEN_WITHIN_M)
                 .then_some((lang.pick("Then", "Luego"), then.maneuver.turn))
         });
-        let alert = match (&guidance.section, guidance.alert) {
-            (Some(section), _) => Some(AlertCard {
-                kind: AlertKind::SectionEnd,
-                distance: section.remaining_m.map_or(String::new(), |metres| {
-                    short_distance(lang, self.options.units, metres)
-                }),
-                limit_kmh: section.limit_kmh,
-                average_kmh: Some(section.average_kmh.round() as u16),
-            }),
-            (None, Some(warning)) => Some(AlertCard {
+        let units = self.options.units;
+        let shown_limit = |kmh: Option<u8>| kmh.map(|kmh| units.speed(kmh.into()));
+        let section = guidance.section.as_ref().map(|section| SectionCard {
+            average: units.speed(section.average_kmh),
+            limit: shown_limit(section.limit_kmh),
+            distance: section
+                .remaining_m
+                .map(|metres| short_distance(lang, units, metres)),
+        });
+        let alert = guidance
+            .alert
+            // The card of the section already counts down to its end.
+            .filter(|warning| section.is_none() || warning.kind != AlertKind::SectionEnd)
+            .map(|warning| AlertCard {
                 kind: warning.kind,
-                distance: short_distance(lang, self.options.units, warning.distance_m),
-                limit_kmh: warning.limit_kmh,
-                average_kmh: None,
-            }),
-            (None, None) => None,
-        };
+                distance: short_distance(lang, units, warning.distance_m),
+                limit: shown_limit(warning.limit_kmh),
+            });
         let is_calculating = self
             .trip
             .as_ref()
@@ -298,7 +347,7 @@ impl Engine {
         } else if is_calculating || guidance.route == Some(RouteState::OffRoute) {
             Some(lang.pick("Finding the way", "Calculando ruta"))
         } else if self.view.is_stuck(now_ms) {
-            Some(if self.view.steps() > 0 {
+            Some(if self.view.steps(now_ms, 0) > 0 {
                 lang.pick("Closest view", "Zoom máximo")
             } else {
                 lang.pick("Widest view", "Zoom mínimo")
@@ -312,6 +361,7 @@ impl Engine {
         };
         Hud {
             then,
+            section,
             alert,
             speeding: guidance.speeding,
             notice: notice.map(Into::into),
@@ -350,6 +400,34 @@ fn road_with_exit(lang: Lang, maneuver: &Maneuver) -> String {
 mod tests {
     use super::*;
     use crate::geo::LatLon;
+
+    #[test]
+    fn a_zoom_ends_after_a_while_and_with_the_trip() {
+        let mut view = View::default();
+        assert_eq!(view.zoom(1000, 1, -2), -1);
+        assert_eq!(view.steps(ZOOM_LASTS_MS, 1), -1);
+        assert_eq!(view.steps(1000 + ZOOM_LASTS_MS, 1), 1);
+        assert_eq!(view.zoom(2000 + ZOOM_LASTS_MS, 1, 5), 3);
+        view.zoom_back();
+        assert_eq!(view.steps(3000 + ZOOM_LASTS_MS, 1), 1);
+    }
+
+    #[test]
+    fn a_bridge_is_no_tunnel() {
+        let mut view = View::default();
+        for (now_ms, is_covered, is_dark) in [
+            (0, true, false),
+            (1000, false, false),
+            (2500, true, false),
+            (4400, true, false),
+            (4500, true, true),
+            (5000, false, true),
+            (7000, false, false),
+        ] {
+            view.passes_tunnel(now_ms, is_covered);
+            assert_eq!(view.in_tunnel, is_dark, "at {now_ms}");
+        }
+    }
 
     #[test]
     fn a_stopped_camera_ignores_small_position_scale_and_heading_noise() {

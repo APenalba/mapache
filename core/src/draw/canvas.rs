@@ -116,21 +116,6 @@ impl Canvas {
         let advance = |c| glyph(&mut self.glyphs, &self.font, c).advance;
         text.chars().map(advance).sum::<f32>() * scale
     }
-
-    /// `text`, or as much of its start as fits in `width`, ending in an ellipsis.
-    pub fn fitting(&mut self, text: &str, size: f32, width: f32) -> String {
-        if self.text_width(text, size) <= width {
-            return text.into();
-        }
-        let mut short = text.to_string();
-        while short.pop().is_some() {
-            let candidate = format!("{}…", short.trim_end());
-            if self.text_width(&candidate, size) <= width {
-                return candidate;
-            }
-        }
-        short
-    }
 }
 
 fn paint(colour: Colour) -> Paint<'static> {
