@@ -3,20 +3,23 @@ import Network
 
 /// Carries out the requests of the core.
 final class Network: Sendable {
-    private let session: URLSession = {
+    /// Waze holds a request for up to 11 seconds when it has no news.
+    private let session = Network.makeSession(patience: 100)
+    /// For the map: some megabytes on a bad connection take a while, and must not hold up the rest.
+    private let mapSession = Network.makeSession(patience: 600)
+    /// Pages behind a shared link can be of any size. Nothing that is of use comes near this.
+    private static let limit = 10_000_000
+
+    private static func makeSession(patience: TimeInterval) -> URLSession {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpCookieStorage = nil
         configuration.httpShouldSetCookies = false
         configuration.urlCredentialStorage = nil
         configuration.urlCache = nil
-        // Waze holds a request for up to 11 seconds when it has no news.
         configuration.timeoutIntervalForRequest = 15
-        // Four megabytes of map on a bad connection take a while.
-        configuration.timeoutIntervalForResource = 600
+        configuration.timeoutIntervalForResource = patience
         return URLSession(configuration: configuration)
-    }()
-    /// More than any answer the core knows how to read.
-    private let mostBytes = 10 * 1024 * 1024
+    }
 
     func perform(_ call: HttpCall) async -> HttpAnswer {
         let nothing = HttpAnswer(status: 0, headers: [], body: Data(), url: call.url)
@@ -37,7 +40,6 @@ final class Network: Sendable {
         do {
             let redirects = call.followRedirects ? nil : StayHere()
             let answer = Task { [request] in try await load(request, delegate: redirects) }
-            // The session's own limits hold for every request.
             let limit = Task {
                 guard let ms = call.timeoutMs else { return }
                 try await Task.sleep(for: .milliseconds(ms))
@@ -45,10 +47,6 @@ final class Network: Sendable {
             }
             defer { limit.cancel() }
             let (body, response) = try await answer.value
-            guard body.count <= mostBytes else {
-                LogFile.shared.add("network", "\(call.id) \(host) sent \(body.count) bytes, too many")
-                return nothing
-            }
             guard let http = response as? HTTPURLResponse else { return nothing }
             LogFile.shared.add(
                 "network",
@@ -65,21 +63,29 @@ final class Network: Sendable {
         }
     }
 
-    /// A server that ignores `Range` would send a file of hundreds of megabytes: that is not read.
     private func load(
         _ request: URLRequest, delegate: (any URLSessionTaskDelegate)?
     ) async throws -> (Data, URLResponse) {
-        guard request.value(forHTTPHeaderField: "Range") != nil else {
-            return try await session.data(for: request, delegate: delegate)
-        }
-        let (bytes, response) = try await session.bytes(for: request, delegate: delegate)
-        guard (response as? HTTPURLResponse)?.statusCode == 206 else {
+        // Only the map is asked for by parts.
+        let isMap = request.value(forHTTPHeaderField: "Range") != nil
+        let (bytes, response) = try await (isMap ? mapSession : session)
+            .bytes(for: request, delegate: delegate)
+        // A server that ignores `Range` would send the whole file, hundreds of megabytes.
+        if isMap, (response as? HTTPURLResponse)?.statusCode != 206 {
             bytes.task.cancel()
             return (Data(), response)
         }
-        var body = Data(capacity: max(0, Int(response.expectedContentLength)))
-        for try await byte in bytes {
-            body.append(byte)
+        let length = max(0, Int(response.expectedContentLength))
+        var body = Data(capacity: min(length, Self.limit))
+        do {
+            guard length <= Self.limit else { throw URLError(.dataLengthExceedsMaximum) }
+            for try await byte in bytes {
+                guard body.count < Self.limit else { throw URLError(.dataLengthExceedsMaximum) }
+                body.append(byte)
+            }
+        } catch {
+            bytes.task.cancel()
+            throw error
         }
         return (body, response)
     }
