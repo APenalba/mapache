@@ -15,11 +15,16 @@ is_late() { [ "$SECONDS" -gt 900 ]; }
 
 phone=$(within 60 xcrun simctl list devices available | grep -E 'iPhone [0-9]+ Pro \(' | tail -1 | grep -oE '[0-9A-F-]{36}')
 app=io.github.apenalba.mapache
+
+# Before the simulator starts, which needs the whole machine for itself.
+within 600 xcodebuild -project Mapache.xcodeproj -target Mapache -configuration Debug \
+  -sdk iphonesimulator -arch "$(uname -m)" SYMROOT="$PWD/build" CODE_SIGN_IDENTITY=- -quiet \
+  OTHER_SWIFT_FLAGS='$(inherited) -Xfrontend -warn-long-expression-type-checking=1000' || {
+  pgrep -lf swift-frontend | grep -o 'primary-file [^ ]*' || true
+  exit 1
+}
+
 sim boot "$phone" || true
-
-within 480 xcodebuild -project Mapache.xcodeproj -target Mapache -configuration Debug -sdk iphonesimulator \
-  -arch "$(uname -m)" SYMROOT="$PWD/build" CODE_SIGN_IDENTITY=- -quiet
-
 limit=180 sim bootstatus "$phone" -b >/dev/null || true
 for _ in 1 2 3; do
   limit=90 sim install "$phone" build/Debug-iphonesimulator/Mapache.app && installed=yes && break
