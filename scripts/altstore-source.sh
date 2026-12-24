@@ -20,9 +20,11 @@ usage() { grep -A1 "<key>$1</key>" "$info" | sed -n 's|.*<string>\(.*\)</string>
 
 jq -n \
   --arg version "$version" \
+  --arg build "$(about CFBundleVersion)" \
   --arg url "https://github.com/APenalba/mapache/releases/download/$1/Mapache.ipa" \
   --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
   --argjson size "$(stat -c %s "$ipa")" \
+  --arg sha256 "$(sha256sum "$ipa" | cut -d' ' -f1)" \
   --arg system "$(about MinimumOSVersion)" \
   --arg always "$(usage NSLocationAlwaysAndWhenInUseUsageDescription)" \
   --arg in_use "$(usage NSLocationWhenInUseUsageDescription)" \
@@ -38,7 +40,8 @@ jq -n \
       localizedDescription: "Draws its own map on the dash of the motorcycle, with the phone locked in your pocket.",
       iconURL: "https://raw.githubusercontent.com/APenalba/mapache/main/app/Mapache/Assets.xcassets/AppIcon.appiconset/icon.png",
       versions: [{
-        version: $version, date: $date, size: $size, downloadURL: $url, minOSVersion: $system
+        version: $version, buildVersion: $build, date: $date, downloadURL: $url,
+        size: $size, sha256: $sha256, minOSVersion: $system
       }],
       appPermissions: {
         entitlements: [],
