@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Publishes the areas in a folder: publish-map.sh <folder> [--force]
 # The release holds a file for each area, index.json, which says which ones are in use, and
-# regions.json, with what a rider can download. A file stays one publication longer than the index
-# names it, for the phones that read the index just before.
+# regions.json, with what a rider can download. A file stays two days longer than the index names it,
+# for the phones that read the index before: they do it once a day.
 # --force also publishes an area that lost many of its blocks, roads or cameras.
 set -euo pipefail
 folder=$(realpath "${1:?folder}")
@@ -23,7 +23,7 @@ gh release view "$tag" >/dev/null 2>&1 ||
 release=$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq .id)
 assets() {
   gh api --paginate "repos/$GH_REPO/releases/$release/assets?per_page=100" \
-    --jq '.[] | select(.state == "uploaded") | "\(.name) \(.size) \(.id)"'
+    --jq '.[] | select(.state == "uploaded") | "\(.name) \(.size) \(.id) \(.created_at)"'
 }
 id_of() { awk -v name="$1" '$1 == name { print $3 }' <<<"$published"; }
 rename() { gh api -X PATCH "repos/$GH_REPO/releases/assets/$1" -f name="$2" --silent; }
@@ -64,8 +64,10 @@ for name in regions.json index.json; do
 done
 
 named=$(jq -r '.areas[].file' "$work/out/new-index.json" $([ "$old" = - ] || echo "$old"))
-while read -r name _ id; do
-  [[ $name == *.map ]] && ! grep -qxF "$name" <<<"$named" &&
+recent=$(awk -v since="$(date -u -d '2 days ago' +%FT%TZ)" \
+  '$1 ~ /\.map$/ && $4 > since { sub(/-[0-9]+\.map$/, "", $1); print $1 }' <<<"$published")
+while read -r name _ id _; do
+  [[ $name == *.map ]] && ! grep -qxF "$name" <<<"$named" && ! grep -qxF "${name%-*}" <<<"$recent" &&
     gh api -X DELETE "repos/$GH_REPO/releases/assets/$id"
 done <<<"$published" || true
 gh release edit "$tag" --notes-file docs/map-release.md >/dev/null
