@@ -12,6 +12,10 @@ const RETRY_MS: u64 = 8_000;
 /// The last answer already began behind the bike, so the next one is likely to as well.
 const WRONG_WAY_RETRY_MS: u64 = 30_000;
 const TRAFFIC_EVERY_MS: u64 = 5 * 60_000;
+/// An older position may be from another place, since the GPS is off between trips.
+const OLD_FIX_MS: u64 = 20_000;
+/// In a garage there is no newer one to wait for.
+const WAIT_FOR_FIX_MS: u64 = 6_000;
 /// After neither of the two could help.
 const PAUSE_MS: u64 = 60_000;
 /// Without news for this long, the traffic is not that of now.
@@ -69,6 +73,7 @@ pub struct Trip {
     is_anew: bool,
     /// Asked since it is not clear whether the bike has left the route.
     is_asked_in_doubt: bool,
+    since_ms: u64,
     asked_ms: Option<u64>,
     /// When the traffic of the routes was read.
     traffic_ms: Option<u64>,
@@ -107,6 +112,7 @@ impl Trip {
             is_riders_choice: false,
             is_anew: false,
             is_asked_in_doubt: false,
+            since_ms: now_ms,
             asked_ms: None,
             traffic_ms: None,
             left_m: None,
@@ -218,6 +224,10 @@ impl Trip {
         self.left_m = ride.remaining_m.or(self.left_m);
         let since_ms = self.asked_ms.map(|asked| now_ms.saturating_sub(asked));
         if self.is_waiting || self.arrived_ms.is_some() {
+            return None;
+        }
+        let is_old = now_ms.saturating_sub(ride.fix.time_ms) > OLD_FIX_MS;
+        if is_old && now_ms.saturating_sub(self.since_ms) < WAIT_FOR_FIX_MS {
             return None;
         }
         let is_parking = self.left_m.is_some_and(|left| left < PARKING_M)
@@ -641,6 +651,23 @@ mod tests {
             }
         }
         assert_eq!(asked, [1, 50, 140]);
+    }
+
+    #[test]
+    fn the_first_route_begins_where_the_rider_is_now() {
+        let start = LatLon::new(49.6, 6.13);
+        let asks = |second: u64, fix_ms| {
+            let mut trip = to(start);
+            trip.since_ms = 100_000;
+            let mut now = ride(trip.since_ms + second * 1000, start, None, None);
+            now.fix.time_ms = fix_ms;
+            let request = trip.poll(&now, Avoid::default(), Lang::Es, &Turns::default());
+            request.is_some()
+        };
+        assert!(!asks(1, 0));
+        assert!(asks(1, 100_500));
+        // In a garage no other comes.
+        assert!(asks(10, 0));
     }
 
     #[test]
