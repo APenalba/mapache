@@ -22,6 +22,8 @@ pub struct Voice {
     pub local: Option<&'static str>,
     /// Something that can wait until the road leaves time for it.
     pub notice: Option<Utterance>,
+    /// Why the route is another one. It waits as well, and is gone with that route.
+    pub news: Option<Utterance>,
     busy_until_ms: u64,
     /// The last manoeuvre spoken of, by index, and how close it was then.
     spoken: Option<(usize, Stage)>,
@@ -41,6 +43,7 @@ impl Voice {
     pub fn new_route(&mut self) {
         self.spoken = None;
         self.arrived = false;
+        self.news = None;
     }
 
     pub fn new_trip(&mut self) {
@@ -141,7 +144,8 @@ impl Voice {
                 warnings.said(&warning);
                 Some(said)
             }
-            _ => self.notice.take_if(|notice| has_time(notice)),
+            _ => (self.news.take_if(|news| has_time(news)))
+                .or_else(|| self.notice.take_if(|notice| has_time(notice))),
         }
     }
 
