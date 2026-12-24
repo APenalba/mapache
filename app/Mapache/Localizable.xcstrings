@@ -474,6 +474,17 @@
         }
       }
     },
+    "Its signature ends. Renew it where you installed it from." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se acaba su firma. Renuévala desde donde la instalaste."
+          }
+        }
+      }
+    },
     "Link or text" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -591,6 +602,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mapache necesita tu ubicación"
+          }
+        }
+      }
+    },
+    "Mapache stops opening tomorrow" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mapache deja de abrirse mañana"
           }
         }
       }

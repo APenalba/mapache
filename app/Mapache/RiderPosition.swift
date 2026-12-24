@@ -1,7 +1,7 @@
 import CoreLocation
 
-/// The GPS, on only while somebody uses it, and the two cheap location services that wake the app
-/// up when the motorcycle could not.
+/// The GPS, on only while somebody uses it, and the cheap location services that wake the app up
+/// when the motorcycle could not.
 @MainActor
 final class RiderPosition: NSObject, @preconcurrency CLLocationManagerDelegate {
     var onLocation: (CLLocation) -> Void = { _ in }
@@ -12,6 +12,8 @@ final class RiderPosition: NSObject, @preconcurrency CLLocationManagerDelegate {
     private let manager = CLLocationManager()
     private var wantsAlways = false
     private var last: CLLocation?
+    /// Middle of the circle whose edge wakes the app up.
+    private var circle: CLLocation?
 
     override init() {
         super.init()
@@ -43,21 +45,31 @@ final class RiderPosition: NSObject, @preconcurrency CLLocationManagerDelegate {
             manager.startUpdatingLocation()
         } else {
             manager.stopUpdatingLocation()
-            watchParkingPlace()
+            watch(radius: 100)
         }
     }
 
-    /// Leaving the place where the motorcycle was left wakes the app up, even if iOS closed it.
-    private func watchParkingPlace() {
+    /// Leaving a circle around here starts the app, even if iOS closed it.
+    private func watch(radius: CLLocationDistance) {
         guard permission == .authorizedAlways, let last else { return }
-        let region = CLCircularRegion(center: last.coordinate, radius: 100, identifier: "parked")
-        manager.startMonitoring(for: region)
+        circle = last
+        // The name makes it take the place of the one before.
+        manager.startMonitoring(
+            for: CLCircularRegion(center: last.coordinate, radius: radius, identifier: "parked"))
+    }
+
+    /// While riding the circle comes along, always with the motorcycle well inside: should the app
+    /// end now, the edge is still ahead.
+    private func moveCircle() {
+        guard let last, circle.map({ last.distance(from: $0) > 500 }) ?? true else { return }
+        watch(radius: 1000)
     }
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         LogFile.shared.add("position", "permission \(permission.name), precise \(isPrecise)")
         if permission == .authorizedAlways {
             manager.startMonitoringSignificantLocationChanges()
+            manager.startMonitoringVisits()
         } else if permission == .authorizedWhenInUse, wantsAlways {
             manager.requestAlwaysAuthorization()
         }
@@ -74,14 +86,19 @@ final class RiderPosition: NSObject, @preconcurrency CLLocationManagerDelegate {
             last = location
             onLocation(location)
         }
+        moveCircle()
+    }
+
+    func locationManager(_ manager: CLLocationManager, didVisit visit: CLVisit) {
+        onWake("arrived somewhere or left")
     }
 
     func locationManager(_ manager: CLLocationManager, didEnterRegion region: CLRegion) {
-        onWake("back at the parking place")
+        onWake("back in the circle")
     }
 
     func locationManager(_ manager: CLLocationManager, didExitRegion region: CLRegion) {
-        onWake("left the parking place")
+        onWake("left the circle")
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
