@@ -16,6 +16,7 @@
 ## Data
 
 - **OpenStreetMap**, © OpenStreetMap contributors, [Open Database License](https://www.openstreetmap.org/copyright): roads, speed limits, places and part of the cameras. The offline map is a database made from it and is under the same licence. `scripts/build-map.sh` builds it.
+- **Default speed limits** of the [OpenStreetMap wiki](https://wiki.openstreetmap.org/wiki/Default_speed_limits), CC BY-SA 2.0, read with the tables of [osm-legal-default-speeds](https://github.com/westnordost/osm-legal-default-speeds) and corrected: `tools/mapper/src/law.csv`.
 - **OpenFreeMap** and **OpenMapTiles**: tiles outside the offline map.
 - **Fixed cameras of Luxembourg**, Administration des ponts et chaussées, [data.public.lu](https://data.public.lu/en/datasets/pch-emplacement-des-radars-fixes/), CC0.
 - **Radars fixos de Catalunya**, Servei Català de Trànsit, Generalitat de Catalunya, [open data](https://analisi.transparenciacatalunya.cat/d/re3y-fftf), free reuse naming the source.

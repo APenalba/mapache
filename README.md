@@ -46,7 +46,7 @@ The core is Rust and builds anywhere. The app needs Xcode, but not a Mac of your
 
 ```sh
 cargo test                                           # the core
-scripts/build-map.sh luxembourg luxembourg.pack      # the offline map, from OpenStreetMap
+scripts/build-map.sh out europe-1                    # an area of the map, from OpenStreetMap
 scripts/build-core.sh                                # the core for iOS, with its Swift bindings
 scripts/build-ipa.sh                                 # the app, on a Mac
 ```
