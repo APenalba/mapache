@@ -25,7 +25,7 @@ struct MapsScreen: View {
                 } header: {
                     Text("On the phone")
                 } footer: {
-                    Text("Maps bring roads, speed limits and fixed cameras. Mapache downloads by itself what is around you and along your route, and renews it. Download a region to have all of it without signal.")
+                    Text("Maps include roads, speed limits and fixed cameras. Mapache downloads what is around you and along your route, and keeps it up to date. Download a region to have all of it without signal.")
                 }
                 if isFull {
                     Label("The phone has no room for the map", systemImage: "externaldrive.badge.xmark")
@@ -166,7 +166,7 @@ private struct RegionRow: View {
         ) {
             Button("Keep what is here") { engine.cancel(region: region) }
             Button("Remove what is here", role: .destructive) { engine.remove(region: region) }
-            Button("Go on downloading", role: .cancel) {}
+            Button("Keep downloading", role: .cancel) {}
         } message: {
             Text(verbatim: name)
         }

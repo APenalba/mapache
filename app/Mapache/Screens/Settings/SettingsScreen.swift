@@ -25,12 +25,12 @@ struct SettingsScreen: View {
                     row(.route, "Route", "arrow.triangle.turn.up.right.diamond.fill", route)
                     row(.voice, "Voice", "speaker.wave.2.fill", voice)
                     row(.alerts, "Alerts", "exclamationmark.triangle.fill", alerts)
-                    row(.dash, "Dash of the motorcycle", "rectangle.inset.filled", dash)
+                    row(.dash, "Motorcycle dash", "rectangle.inset.filled", dash)
                 }
                 Section {
                     row(.maps, "Offline maps", "map.fill", maps)
                     row(
-                        .connection, "Connection with the motorcycle",
+                        .connection, "Motorcycle connection",
                         "dot.radiowaves.left.and.right", connection)
                 }
                 Section {
@@ -83,7 +83,7 @@ struct SettingsScreen: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
                         .foregroundStyle(.white)
-                    Text(AppFacts.expiry(engine.signatureEnds) ?? String(localized: "The map of your motorcycle"))
+                    Text(AppFacts.expiry(engine.signatureEnds) ?? String(localized: "The map on your motorcycle"))
                         .font(.subheadline)
                         .foregroundStyle(.white.opacity(0.75))
                 }
@@ -173,7 +173,7 @@ struct SettingsScreen: View {
     }
 
     private var maps: String {
-        guard !kept.isEmpty else { return String(localized: "They download by themselves") }
+        guard !kept.isEmpty else { return String(localized: "Downloaded automatically") }
         let bytes = kept.reduce(0) { $0 + Int64($1.bytes) }
         return String(
             localized: "Regions: \(kept.count) · \(bytes.formatted(.byteCount(style: .file)))")
@@ -181,7 +181,7 @@ struct SettingsScreen: View {
 
     private var connection: String {
         switch engine.status.dash {
-        case .absent: String(localized: "Start by itself, and help")
+        case .absent: String(localized: "Automatic start and help")
         case .connecting: String(localized: "Connecting to the dash")
         case .waiting: String(localized: "Press HOME on the motorcycle")
         case .showing: String(localized: "Connected")
