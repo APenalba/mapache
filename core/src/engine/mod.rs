@@ -736,13 +736,15 @@ impl Engine {
         }
         self.alerts_from = Some((fix.position, revision, has_route));
         self.overview_revision += 1;
-        if let Some(route) = route {
+        let ahead = route.map(|route| {
             let outlook = self.navigator.guidance(now_ms).outlook;
             let length_m = route.length_m();
             let along_m = outlook.map_or(0.0, |outlook| length_m - outlook.remaining_m as f32);
-            let ahead = route.stretch(along_m, length_m);
-            self.atlas.route_along(ahead.into_iter());
-        }
+            route.stretch(along_m, length_m)
+        });
+        // Without a route any more, what is left of its map is not worth a download.
+        self.atlas
+            .route_along(ahead.unwrap_or_default().into_iter());
         let here = fix.position.to_world();
         // Old closures of side streets stay in Waze for years. On a route they mean something.
         let reports = self.waze.alerts().iter();
