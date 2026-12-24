@@ -47,11 +47,12 @@ impl Presence {
         self.needed_until_ms = self.needed_until_ms.max(now_ms + AFTER_LOOKING_MS);
     }
 
-    pub fn dash_gone(&mut self) {
+    /// The dash went away, or nobody knows whether the rider is on the bike.
+    pub fn park(&mut self) {
         self.is_parked = true;
     }
 
-    /// The bike went off and nobody has ridden since: the phone keeps quiet.
+    /// Nobody has ridden since [`Presence::park`]: the phone keeps quiet.
     pub fn is_parked(&self) -> bool {
         self.is_parked
     }

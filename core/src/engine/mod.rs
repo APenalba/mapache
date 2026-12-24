@@ -260,7 +260,7 @@ impl Engine {
             .is_some_and(|session| session.is_ready());
         self.stats.closed(now_ms, was_ready);
         if was_ready {
-            self.presence.dash_gone();
+            self.presence.park();
         }
         self.log(format!("dash: link closed, greeted: {was_ready}"));
     }
@@ -815,6 +815,12 @@ impl Engine {
         self.presence.trip_started(now_ms);
     }
 
+    /// Goes on with a trip of before. The rider may be on foot, so it keeps quiet until they ride.
+    pub fn resume(&mut self, now_ms: u64, place: Place) {
+        self.go(now_ms, place);
+        self.presence.park();
+    }
+
     /// Chosen on the dash, with the phone out of sight: the voice confirms it.
     fn go_to_saved(&mut self, now_ms: u64, place: Option<Place>, name: Option<&str>) {
         let Some(place) = place else { return };
@@ -1108,7 +1114,7 @@ mod tests {
         engine.go(1000, place("Far away"));
         engine.next_call(1000);
         assert!(engine.wants_position(60_000));
-        engine.presence.dash_gone();
+        engine.presence.park();
         engine.confirm(2000, "Nobody hears this");
         let is_speech = |effect| matches!(effect, Effect::Speak(_));
         assert!(!std::iter::from_fn(|| engine.next_effect()).any(is_speech));
@@ -1118,6 +1124,17 @@ mod tests {
         assert!(engine.trip().is_some() && !engine.wants_position(2 * hour_ms));
         engine.dash_opened(14 * hour_ms);
         assert!(engine.trip().is_none() && engine.wants_position(14 * hour_ms));
+    }
+
+    #[test]
+    fn a_trip_of_before_goes_on_in_silence_until_somebody_rides() {
+        let mut engine = engine_at(LatLon::new(41.38, 2.17));
+        engine.resume(1000, place("Far away"));
+        assert!(engine.next_call(1000).is_some(), "the app shows the route");
+        assert!(engine.presence.is_parked());
+        engine.dash_opened(2000);
+        engine.next_call(2000);
+        assert!(!engine.presence.is_parked());
     }
 
     #[test]
