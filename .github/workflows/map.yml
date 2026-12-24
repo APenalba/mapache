@@ -18,6 +18,9 @@ on:
       force:
         description: Publish also areas that lost many roads or cameras
         type: boolean
+      again:
+        description: Areas that failed a moment ago
+        type: boolean
 
 permissions:
   contents: read
@@ -126,7 +129,14 @@ jobs:
     steps:
       # GitHub switches a schedule off after 60 days without commits, counted from here again.
       - run: gh api -X PUT "repos/$GH_REPO/actions/workflows/map.yml/enable"
-      - if: ${{ contains(needs.*.result, 'failure') }}
+      # Geofabrik takes no connections from some of GitHub's machines. The next one may have more luck.
+      - id: again
+        if: ${{ needs.build.result == 'failure' && !inputs.again }}
+        run: |
+          areas=$(gh run view "$GITHUB_RUN_ID" --json jobs --jq '[.jobs[]
+            | select(.conclusion == "failure") | .name | capture("^build \\((?<area>.+)\\)$").area] | join(" ")')
+          gh workflow run map.yml --ref main -f areas="$areas" -f again=true
+      - if: ${{ needs.publish.result == 'failure' || (contains(needs.*.result, 'failure') && steps.again.outcome != 'success') }}
         env:
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
