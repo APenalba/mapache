@@ -1,7 +1,7 @@
 //! Hands out cells from wherever they are, and keeps the recent ones.
 
 use super::{
-    BlockId, Cell, CellId, Level, Pack, RegionState, Shelf, blocks::Blocks, mvt, turn::Turn,
+    BlockId, Cell, CellId, Level, RegionState, Shelf, blocks::Blocks, mvt, turn::Turn,
 };
 use crate::{
     alert::Alert,
@@ -25,7 +25,6 @@ const PATIENCE_MS: u64 = 30_000;
 
 #[derive(Default)]
 pub struct Atlas {
-    pack: Option<Pack>,
     blocks: Blocks,
     /// Changes with the cameras.
     revision: u64,
@@ -44,10 +43,14 @@ struct Slot {
 }
 
 /// Something to download.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Download {
     TileList,
     Tile(CellId),
+    /// Where everything is.
+    Index,
+    /// Where the blocks of an area are, by its first one.
+    Table(BlockId),
     Block(BlockId),
     Regions,
 }
@@ -66,17 +69,16 @@ pub enum Ground {
 
 impl Atlas {
     /// Without a shelf there are no blocks.
-    pub fn new(pack: Option<Pack>, shelf: Option<Box<dyn Shelf>>) -> Self {
+    pub fn new(shelf: Option<Box<dyn Shelf>>) -> Self {
         Self {
-            pack,
             blocks: shelf.map(Blocks::new).unwrap_or_default(),
             ..Self::default()
         }
     }
 
     /// Call it with every position, for the blocks around it.
-    pub fn rider_at(&mut self, position: LatLon, unix_s: i64) {
-        for id in self.blocks.rider_at(position.to_world(), unix_s) {
+    pub fn rider_at(&mut self, position: LatLon) {
+        for id in self.blocks.rider_at(position.to_world()) {
             self.opened(id);
         }
     }
@@ -84,8 +86,7 @@ impl Atlas {
     pub fn ground(&self, position: LatLon, now_ms: u64) -> Ground {
         let position = position.to_world();
         let cell = CellId::at(Level::Detail, position);
-        let has_block = self.blocks.has_ground(cell);
-        if has_block || self.pack.as_ref().is_some_and(|pack| pack.covers(cell)) {
+        if self.blocks.has_ground(cell) {
             Ground::Complete
         } else if self.blocks.is_coming(position, now_ms) {
             Ground::Coming
@@ -112,6 +113,10 @@ impl Atlas {
         self.blocks.download_region(id);
     }
 
+    pub fn cancel_region(&mut self, id: &str) {
+        self.blocks.cancel_region(id);
+    }
+
     pub fn remove_region(&mut self, id: &str) {
         self.blocks.remove_region(id);
     }
@@ -135,27 +140,13 @@ impl Atlas {
 
     /// Fixed cameras of the map that is open.
     pub fn cameras(&self) -> Vec<&Alert> {
-        self.with_pack(self.blocks.cameras())
+        unique(self.blocks.cameras())
     }
 
     /// Also those farther along the route, which are read from the shelf.
     pub fn cameras_on_route(&mut self) -> Vec<&Alert> {
         self.blocks.read_ahead();
-        self.with_pack(self.blocks.cameras().chain(self.blocks.cameras_ahead()))
-    }
-
-    fn with_pack<'a>(&'a self, of_blocks: impl Iterator<Item = &'a Alert>) -> Vec<&'a Alert> {
-        let pack = self.pack.as_ref();
-        // Those on the ground of the pack are there too, perhaps with another id.
-        let is_new = |camera: &&Alert| {
-            let cell = CellId::at(Level::Overview, camera.position);
-            pack.is_none_or(|pack| !pack.covers(cell))
-        };
-        let mut cameras: Vec<&Alert> = of_blocks.filter(is_new).collect();
-        cameras.extend(pack.map_or(&[][..], Pack::cameras));
-        cameras.sort_unstable_by_key(|camera| camera.id);
-        cameras.dedup_by_key(|camera| camera.id);
-        cameras
+        unique(self.blocks.cameras().chain(self.blocks.cameras_ahead()))
     }
 
     /// Changes when there may be other cameras.
@@ -169,9 +160,7 @@ impl Atlas {
         let mut found = Vec::with_capacity(ids.len());
         for &id in ids {
             let slot = self.slots.entry(id).or_insert_with(|| Slot {
-                cell: (self.pack.as_ref().and_then(|pack| pack.cell(id)))
-                    .or_else(|| self.blocks.cell(id))
-                    .map(Arc::new),
+                cell: self.blocks.cell(id).map(Arc::new),
                 ..Slot::default()
             });
             slot.used = self.calls;
@@ -190,33 +179,21 @@ impl Atlas {
     /// The detailed cells within some 500 m, enough to tell which road someone is on.
     pub fn around(&mut self, position: LatLon) -> Vec<Arc<Cell>> {
         let (centre, reach) = (position.to_world(), MATCHING_RADIUS_M);
-        let first = CellId::at(Level::Detail, centre.moved_by(-reach, -reach));
-        let last = CellId::at(Level::Detail, centre.moved_by(reach, reach));
-        let ids = (first.y..=last.y).flat_map(|y| (first.x..=last.x).map(move |x| (x, y)));
         let level = Level::Detail;
+        let first = CellId::at(level, centre.moved_by(-reach, -reach));
+        let last = CellId::at(level, centre.moved_by(reach, reach));
+        // On past the line of 180 degrees.
+        let across = 1 << level.zoom();
+        let columns = 0..=last.x.wrapping_sub(first.x) % across;
+        let columns = columns.map(|column| (first.x + column) % across);
+        let ids = (first.y..=last.y).flat_map(|y| columns.clone().map(move |x| (x, y)));
         self.cells(&ids.map(|(x, y)| CellId { level, x, y }).collect::<Vec<_>>())
     }
 
     /// The next download to make. Give the answer to [`Atlas::answered`].
     pub fn poll(&mut self, now_ms: u64) -> Option<(Download, Request)> {
-        let pack = self.pack.as_ref();
-        let is_needed = |id: BlockId| {
-            let [(x, y), (end_x, end_y)] = id.cells();
-            let level = Level::Overview;
-            let mut corners = [
-                (x, y),
-                (end_x - 1, y),
-                (x, end_y - 1),
-                (end_x - 1, end_y - 1),
-            ]
-            .into_iter();
-            !corners.all(|(x, y)| pack.is_some_and(|pack| pack.covers(CellId { level, x, y })))
-        };
-        if let Some(request) = self.blocks.poll_list(now_ms) {
-            return Some((Download::Regions, request));
-        }
-        if let Some((id, request)) = self.blocks.poll(now_ms, is_needed) {
-            return Some((Download::Block(id), request));
+        if let Some(next) = self.blocks.poll(now_ms) {
+            return Some(next);
         }
         self.poll_tiles(now_ms)
     }
@@ -230,6 +207,8 @@ impl Atlas {
         let missing = self.slots.iter_mut().filter(|(_, slot)| {
             slot.cell.is_none() && slot.used >= recent && slot.turn.is_due(now_ms)
         });
+        let blocks = &self.blocks;
+        let missing = missing.filter(|(id, _)| !blocks.is_awaited(**id, now_ms));
         let (&id, slot) = missing.max_by_key(|(_, slot)| slot.used)?;
         let request = |url| Request {
             url,
@@ -254,10 +233,9 @@ impl Atlas {
                 self.list = Turn::after(&url.clone().map(drop), now_ms);
                 self.tile_url = url.ok();
             }
-            Download::Regions => self.blocks.list_answered(now_ms, response),
             Download::Tile(id) => self.tile_answered(now_ms, id, response),
-            Download::Block(id) => {
-                if self.blocks.answered(now_ms, id, response) {
+            Download::Index | Download::Table(_) | Download::Block(_) | Download::Regions => {
+                if let Some(id) = self.blocks.answered(now_ms, download, response) {
                     self.opened(id);
                 }
             }
@@ -278,6 +256,13 @@ impl Atlas {
             slot.cell = cell.ok().map(Arc::new);
         }
     }
+}
+
+fn unique<'a>(cameras: impl Iterator<Item = &'a Alert>) -> Vec<&'a Alert> {
+    let mut cameras: Vec<&Alert> = cameras.collect();
+    cameras.sort_unstable_by_key(|camera| camera.id);
+    cameras.dedup_by_key(|camera| camera.id);
+    cameras
 }
 
 fn tile_url(template: &str, id: CellId) -> String {
@@ -311,7 +296,7 @@ mod tests {
 
     #[test]
     fn tiles_that_were_replaced_are_found_again() {
-        let mut atlas = Atlas::new(None, None);
+        let mut atlas = Atlas::new(None);
         let id = CellId::at(Level::Detail, LatLon::new(40.4169, -3.7035).to_world());
         assert!(atlas.cells(&[id]).is_empty());
 

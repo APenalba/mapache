@@ -1,95 +1,131 @@
-//! The map beyond the offline pack: blocks of it, fetched before the rider gets there and kept on
-//! the phone.
+//! The blocks of the map: fetched before the rider gets there and kept on the phone.
+//!
+//! The index says in which file of the server a block is, and the table at the start of that file
+//! says where in it.
 
 use super::{
-    BlockId, Cell, CellId, Pack,
+    BlockId, Cell, CellId, Download, Pack, Table,
+    index::{Area, Index},
     regions::{self, Region, RegionState},
-    turn::Turn,
+    turn::{LONG_PAUSE_MS, Turn},
 };
 use crate::{
     alert::Alert,
     geo::World,
     http::{Failure, Request, Response},
 };
-use std::collections::HashMap;
+use std::{
+    collections::{HashMap, HashSet},
+    ops::Range,
+};
 
-const ADDRESS: &str = "https://github.com/APenalba/mapache/releases/download/map/";
+/// The number is the format of what is there.
+const ADDRESS: &str = "https://github.com/APenalba/mapache/releases/download/map-1/";
+const INDEX: &str = "index.json";
+const REGIONS: &str = "regions.json";
+/// On the phone, the regions the rider asked for, one a line.
+const CHOSEN: &str = "chosen.txt";
 
 /// Blocks closer than this are open, and those further than that are closed.
 const OPEN_WITHIN_M: f64 = 15_000.0;
 const CLOSED_BEYOND_M: f64 = 40_000.0;
-const REGIONS: &str = "regions.json";
 
-const PATIENCE_MS: u64 = 120_000;
-/// For a block that is not there or was just fetched.
+/// Paris has four megabytes, and connections on the road are slow.
+const PATIENCE_MS: u64 = 610_000;
+/// A block costs less than the tiles of the same ground, so it gets this long to come first.
+const HEAD_START_MS: u64 = 20_000;
 const DAY_MS: u64 = 86_400_000;
-/// A new map is made every month.
-const OLD_AFTER_DAYS: i64 = 45;
 
 /// Where the phone keeps the files.
 pub trait Shelf: Send {
-    fn has(&self, name: &str) -> bool;
+    fn names(&self) -> Vec<String>;
     fn read(&self, name: &str) -> Option<Vec<u8>>;
-    fn write(&self, name: &str, bytes: &[u8]);
+    /// Returns whether there was room.
+    fn write(&self, name: &str, bytes: &[u8]) -> bool;
     fn remove(&self, name: &str);
 }
 
 #[derive(Default)]
 pub struct Blocks {
     shelf: Option<Box<dyn Shelf>>,
+    /// The blocks on the shelf.
+    kept: HashSet<BlockId>,
+    index: Option<Index>,
+    /// By the file they come from, `None` if it is not on the shelf.
+    tables: HashMap<String, Option<Table>>,
     /// Those near the rider, `None` if the shelf has none or a broken one.
     near: HashMap<BlockId, Option<Pack>>,
+    /// Since when some of those are missed.
+    missed_since: HashMap<BlockId, u64>,
     /// Those the route goes through later on, in order.
     ahead: Vec<BlockId>,
     /// The cameras of those, once somebody wanted to see the whole route.
     ahead_cameras: HashMap<BlockId, Vec<Alert>>,
-    turns: HashMap<BlockId, Turn>,
-    /// Those the rider asked for, and what there is to ask for.
-    chosen: Vec<BlockId>,
     regions: Vec<Region>,
-    /// When the list may be fetched, once somebody wants to see it.
-    list: Option<Turn>,
-    /// Days since 1970.
-    today: i64,
+    is_list_wanted: bool,
+    /// The regions the rider asked for, and their blocks that are not here yet.
+    chosen: Vec<String>,
+    pending: Vec<BlockId>,
+    turns: HashMap<Download, Turn>,
+    /// How many times in a row something was refused.
+    refusals: HashMap<Download, u32>,
     here: World,
     /// Without a connection every block fails: pause them all, longer each time.
     failures: u32,
     paused_until_ms: u64,
 }
 
+/// What there is to do about a block.
+enum Step {
+    Nothing,
+    Fetch(Download),
+}
+
 impl Blocks {
     pub fn new(shelf: Box<dyn Shelf>) -> Self {
-        Self {
+        let names = shelf.names();
+        let chosen = shelf.read(CHOSEN).unwrap_or_default();
+        let chosen = String::from_utf8(chosen).unwrap_or_default();
+        let mut blocks = Self {
+            kept: names.iter().filter_map(|name| BlockId::from_file_name(name)).collect(),
+            index: shelf.read(INDEX).and_then(|json| Index::read(&json)),
+            chosen: chosen.lines().map(str::to_owned).collect(),
             shelf: Some(shelf),
             ..Self::default()
+        };
+        if !blocks.chosen.is_empty() {
+            blocks.read_regions();
         }
+        blocks
+    }
+
+    fn read(&self, name: &str) -> Option<Vec<u8>> {
+        self.shelf.as_ref()?.read(name)
+    }
+
+    fn write(&self, name: &str, bytes: &[u8]) -> bool {
+        self.shelf.as_ref().is_some_and(|shelf| shelf.write(name, bytes))
     }
 
     /// Opens what is near the rider and closes the rest. Returns the blocks that were opened.
-    pub fn rider_at(&mut self, position: World, unix_s: i64) -> Vec<BlockId> {
-        self.today = unix_s.div_euclid(86_400);
+    pub fn rider_at(&mut self, position: World) -> Vec<BlockId> {
         self.here = position;
-        let turns = &mut self.turns;
-        self.near
-            .retain(|id, _| id.distance_to(position) < CLOSED_BEYOND_M);
-        let Some(shelf) = &self.shelf else {
-            return vec![];
-        };
-        let corners = [-OPEN_WITHIN_M, OPEN_WITHIN_M].map(|m| BlockId::at(position.moved_by(m, m)));
+        self.near.retain(|id, _| id.distance_to(position) < CLOSED_BEYOND_M);
+        self.missed_since.retain(|id, _| self.near.contains_key(id));
         let mut opened = vec![];
-        for y in corners[0].y..=corners[1].y {
-            for x in corners[0].x..=corners[1].x {
-                let id = BlockId { x, y };
-                self.near.entry(id).or_insert_with(|| {
-                    let pack = shelf.read(&id.file_name()).and_then(Pack::open);
-                    opened.extend(pack.as_ref().map(|_| id));
-                    // Fetched before but there was no room to keep it.
-                    if pack.is_none() && turns.get(&id).is_some_and(|turn| !turn.in_flight(0)) {
-                        turns.remove(&id);
-                    }
-                    pack
-                });
+        for id in BlockId::around(position, OPEN_WITHIN_M) {
+            if self.shelf.is_none() || self.near.contains_key(&id) {
+                continue;
             }
+            let pack = self.read(&id.file_name()).and_then(Pack::open);
+            match pack {
+                Some(_) => opened.push(id),
+                None => {
+                    // Fetched before, but there was no room to keep it.
+                    self.turns.retain(|what, turn| *what != Download::Block(id) || turn.in_flight(0));
+                }
+            }
+            self.near.insert(id, pack);
         }
         opened
     }
@@ -104,17 +140,29 @@ impl Blocks {
         }
     }
 
+    /// Whether there are roads: at the edge of what was built a cell may have only a lake.
     pub fn has_ground(&self, cell: CellId) -> bool {
-        self.cell(cell).is_some()
+        self.cell(cell).is_some_and(|cell| !cell.roads.is_empty())
     }
 
     /// Whether the block of a place is being fetched.
     pub fn is_coming(&self, position: World, now_ms: u64) -> bool {
-        let turn = self.turns.get(&BlockId::at(position));
+        let turn = self.turns.get(&Download::Block(BlockId::at(position)));
         turn.is_some_and(|turn| turn.in_flight(now_ms))
     }
 
-    /// `None` where no block has anything: across a border there may be more on the tiles.
+    /// Whether the block of a place may be here so soon that its tiles are not worth asking for.
+    pub fn is_awaited(&self, cell: CellId, now_ms: u64) -> bool {
+        let id = BlockId::at(cell.origin());
+        let since = self.missed_since.get(&id);
+        let is_refused = self.refusals.contains_key(&Download::Block(id));
+        since.is_some_and(|since| now_ms < since + HEAD_START_MS)
+            && now_ms >= self.paused_until_ms
+            && !is_refused
+            && !matches!(self.step(id), Step::Nothing)
+    }
+
+    /// `None` where no block has anything.
     pub fn cell(&self, id: CellId) -> Option<Cell> {
         let pack = self.near.get(&BlockId::at(id.origin()))?.as_ref()?;
         pack.cell(id)
@@ -133,138 +181,301 @@ impl Blocks {
 
     /// Reads each block only once: they are half a megabyte.
     pub fn read_ahead(&mut self) {
-        let Some(shelf) = &self.shelf else {
-            return;
-        };
         self.ahead_cameras.retain(|id, _| self.ahead.contains(id));
-        for id in &self.ahead {
-            if !self.near.contains_key(id)
-                && !self.ahead_cameras.contains_key(id)
-                && let Some(pack) = shelf.read(&id.file_name()).and_then(Pack::open)
+        for &id in &self.ahead {
+            if self.kept.contains(&id)
+                && !self.near.contains_key(&id)
+                && !self.ahead_cameras.contains_key(&id)
+                && let Some(pack) = self.read(&id.file_name()).and_then(Pack::open)
             {
-                self.ahead_cameras.insert(*id, pack.cameras().to_vec());
+                self.ahead_cameras.insert(id, pack.cameras().to_vec());
             }
         }
     }
 
-    /// The next block to fetch, one at a time. `is_needed` is false for what something else has:
-    /// only a rider who asks for it gets it.
-    pub fn poll(
-        &mut self,
-        now_ms: u64,
-        is_needed: impl Fn(BlockId) -> bool,
-    ) -> Option<(BlockId, Request)> {
-        let shelf = self.shelf.as_ref()?;
+    fn area(&self, id: BlockId) -> Option<&Area> {
+        self.index.as_ref()?.area(id)
+    }
+
+    /// Where a block is, if its table is here and has it.
+    fn place(&self, id: BlockId) -> Option<(&Area, Range<u64>)> {
+        let area = self.area(id)?;
+        let table = self.tables.get(&area.file)?.as_ref()?;
+        Some((area, table.find(id)?))
+    }
+
+    fn step(&self, id: BlockId) -> Step {
+        if self.index.is_none() {
+            return Step::Fetch(Download::Index);
+        }
+        let Some(area) = self.area(id) else {
+            return Step::Nothing;
+        };
+        match self.tables.get(&area.file) {
+            Some(Some(table)) if table.find(id).is_none() => Step::Nothing,
+            Some(Some(_)) => Step::Fetch(Download::Block(id)),
+            _ => Step::Fetch(Download::Table(area.first_block())),
+        }
+    }
+
+    fn read_table(&mut self, id: BlockId) {
+        let Some(area) = self.area(id) else {
+            return;
+        };
+        if !self.tables.contains_key(&area.file) {
+            let file = area.file.clone();
+            let table = self.read(&table_name(&file)).and_then(|bytes| Table::read(&bytes));
+            self.tables.insert(file, table);
+        }
+    }
+
+    /// The next thing to fetch, one at a time.
+    pub fn poll(&mut self, now_ms: u64) -> Option<(Download, Request)> {
+        self.shelf.as_ref()?;
         if now_ms < self.paused_until_ms || self.turns.values().any(|turn| turn.in_flight(now_ms)) {
             return None;
         }
-        let is_old = |pack: &Pack| days(pack.build_date()) + OLD_AFTER_DAYS < self.today;
+        for (id, _) in self.near.iter().filter(|(_, pack)| pack.is_none()) {
+            self.missed_since.entry(*id).or_insert(now_ms);
+        }
+        let is_old = |id: BlockId, pack: &Pack| {
+            self.area(id).is_some_and(|area| pack.build_date() < area.date)
+        };
         let near = self.near.iter();
-        let near = near.filter(|(_, pack)| pack.as_ref().is_none_or(is_old));
+        let near = near.filter(|(id, pack)| pack.as_ref().is_none_or(|pack| is_old(**id, pack)));
         // The one under the rider first, and what is missing before what is old.
         let mut near: Vec<_> = near
-            .map(|(id, pack)| (pack.is_some(), id.distance_to(self.here), id))
+            .map(|(id, pack)| (pack.is_some(), id.distance_to(self.here), *id))
             .collect();
         near.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
         let ahead = self.ahead.iter().filter(|id| !self.near.contains_key(id));
-        let ahead = ahead.filter(|id| !shelf.has(&id.file_name()));
-        let on_the_way = near.iter().map(|(_, _, id)| *id).chain(ahead);
-        let wanted = on_the_way.filter(|id| is_needed(**id)).chain(&self.chosen);
-        let id = wanted.copied().find(|id| {
-            let turn = self.turns.get(id).copied().unwrap_or_default();
+        let ahead = ahead.filter(|id| !self.kept.contains(id));
+        let mut wanted: Vec<BlockId> = near.iter().map(|(_, _, id)| *id).chain(ahead.copied()).collect();
+        wanted.extend(&self.pending);
+
+        let is_due = |blocks: &Self, what| {
+            let turn = blocks.turns.get(&what).copied().unwrap_or_default();
             turn.is_due(now_ms)
-        })?;
-        self.turns.insert(id, Turn::ask(now_ms, PATIENCE_MS));
-        let request = Request {
-            url: format!("{ADDRESS}{}", id.file_name()),
-            ..Request::default()
         };
-        Some((id, request))
+        let is_index_wanted = !self.near.is_empty() || !wanted.is_empty();
+        let mut next = None;
+        if self.is_list_wanted && is_due(self, Download::Regions) {
+            next = Some(Download::Regions);
+        } else if is_index_wanted && is_due(self, Download::Index) {
+            next = Some(Download::Index);
+        } else {
+            for id in wanted {
+                self.read_table(id);
+                match self.step(id) {
+                    // The list may name one that is not there any more.
+                    Step::Nothing => self.pending.retain(|other| *other != id),
+                    Step::Fetch(what) if is_due(self, what) => {
+                        next = Some(what);
+                        break;
+                    }
+                    Step::Fetch(_) => {}
+                }
+            }
+        }
+        let what = next?;
+        let request = self.request(what)?;
+        self.turns.insert(what, Turn::ask(now_ms, PATIENCE_MS));
+        Some((what, request))
     }
 
-    /// Returns whether the block was opened.
-    pub fn answered(&mut self, now_ms: u64, id: BlockId, response: &Response) -> bool {
-        let pack = response.success().and_then(|body| {
-            let pack = Pack::open(body.to_vec()).ok_or(Failure::Unexpected("block"))?;
-            if let Some(shelf) = &self.shelf {
-                shelf.write(&id.file_name(), body);
+    fn request(&self, what: Download) -> Option<Request> {
+        let (name, range) = match what {
+            Download::Index => (INDEX, None),
+            Download::Regions => (REGIONS, None),
+            Download::Table(id) => {
+                let area = self.area(id)?;
+                (&*area.file, Some(0..area.table))
             }
-            Ok(pack)
+            Download::Block(id) => {
+                let (area, range) = self.place(id)?;
+                (&*area.file, Some(range))
+            }
+            Download::TileList | Download::Tile(_) => return None,
+        };
+        let headers = range.map(|range| {
+            let last = range.end.saturating_sub(1);
+            ("Range".to_owned(), format!("bytes={}-{last}", range.start))
         });
-        match &pack {
+        Some(Request {
+            url: format!("{ADDRESS}{name}"),
+            headers: headers.into_iter().collect(),
+            ..Request::default()
+        })
+    }
+
+    /// Returns the block that was opened, if one was.
+    pub fn answered(&mut self, now_ms: u64, what: Download, response: &Response) -> Option<BlockId> {
+        let mut opened = None;
+        let result = match what {
+            Download::Index => self.index_answered(response),
+            Download::Regions => self.regions_answered(response),
+            Download::Table(id) => self.table_answered(id, response),
+            Download::Block(id) => self.block_answered(id, response).map(|pack| {
+                if let Some(near) = self.near.get_mut(&id) {
+                    *near = Some(pack);
+                    self.missed_since.remove(&id);
+                    opened = Some(id);
+                }
+            }),
+            Download::TileList | Download::Tile(_) => return None,
+        };
+        let turn = match &result {
+            Ok(()) => {
+                self.failures = 0;
+                self.refusals.remove(&what);
+                Turn::not_before(now_ms + DAY_MS)
+            }
             Err(Failure::Unreachable) => {
                 self.paused_until_ms = now_ms + (15_000 << self.failures.min(3));
                 self.failures += 1;
+                Turn::after(&result, now_ms)
             }
-            _ => self.failures = 0,
-        }
-        let turn = match &pack {
-            Err(failure) if response.status != 404 => Turn::after(&Err(failure.clone()), now_ms),
-            _ => Turn::not_before(now_ms + DAY_MS),
+            Err(_) => {
+                self.failures = 0;
+                let refusals = self.refusals.entry(what).or_default();
+                let pause = LONG_PAUSE_MS << (*refusals).min(4);
+                *refusals += 1;
+                Turn::not_before(now_ms + pause)
+            }
         };
-        self.turns.insert(id, turn);
-        if turn.is_far(now_ms) {
-            self.chosen.retain(|chosen| *chosen != id);
+        self.turns.insert(what, turn);
+        if response.status == 404 && what != Download::Index {
+            // The file has given way to a newer one, which the index knows.
+            let index = self.turns.entry(Download::Index).or_default();
+            if index.is_far(now_ms) {
+                *index = Turn::default();
+            }
         }
-        let (Ok(pack), Some(near)) = (pack, self.near.get_mut(&id)) else {
-            return false;
-        };
-        *near = Some(pack);
-        true
+        opened
+    }
+
+    fn index_answered(&mut self, response: &Response) -> Result<(), Failure> {
+        let body = response.success()?;
+        let index = Index::read(body).ok_or(Failure::Unexpected("index"))?;
+        self.write(INDEX, body);
+        if let Some(shelf) = &self.shelf {
+            for name in shelf.names() {
+                let file = name.strip_suffix(TABLE);
+                if file.is_some_and(|file| !index.has_file(file)) {
+                    shelf.remove(&name);
+                }
+            }
+        }
+        self.tables.retain(|file, _| index.has_file(file));
+        self.index = Some(index);
+        Ok(())
+    }
+
+    fn table_answered(&mut self, id: BlockId, response: &Response) -> Result<(), Failure> {
+        let wrong = Failure::Unexpected("table");
+        let area = self.area(id).ok_or(wrong.clone())?.clone();
+        let bytes = part(response, area.table)?;
+        let table = Table::read(bytes).filter(|table| table.build_date == area.date);
+        let table = table.ok_or(wrong)?;
+        self.write(&table_name(&area.file), bytes);
+        self.tables.insert(area.file, Some(table));
+        Ok(())
+    }
+
+    fn block_answered(&mut self, id: BlockId, response: &Response) -> Result<Pack, Failure> {
+        let wrong = Failure::Unexpected("block");
+        let (_, range) = self.place(id).ok_or(wrong.clone())?;
+        let bytes = part(response, range.end - range.start)?;
+        let pack = Pack::open(bytes.to_vec()).ok_or(wrong)?;
+        if self.write(&id.file_name(), bytes) {
+            self.kept.insert(id);
+            self.pending.retain(|other| *other != id);
+        }
+        Ok(pack)
     }
 }
 
+const TABLE: &str = ".table";
+
+fn table_name(file: &str) -> String {
+    format!("{file}{TABLE}")
+}
+
+/// The body of an answer to a request for some bytes. A server may send the whole file instead.
+fn part(response: &Response, length: u64) -> Result<&[u8], Failure> {
+    let body = response.success()?;
+    if response.status != 206 || body.len() as u64 != length {
+        return Err(Failure::Unexpected("range"));
+    }
+    Ok(body)
+}
+
+/// The regions.
 impl Blocks {
-    /// Somebody looks at the list of regions.
+    /// Somebody looks at the list.
     pub fn show_regions(&mut self) {
         if self.regions.is_empty() {
-            let kept = self.shelf.as_ref().and_then(|shelf| shelf.read(REGIONS));
-            self.regions = kept
-                .and_then(|json| regions::read(&json))
-                .unwrap_or_default();
+            self.read_regions();
         }
-        self.list.get_or_insert_default();
+        self.is_list_wanted = true;
+    }
+
+    fn read_regions(&mut self) {
+        let regions = self.read(REGIONS).and_then(|json| regions::read(&json));
+        // Without them, those the rider asked for are looked up in the new list.
+        self.is_list_wanted |= regions.is_none();
+        self.regions = regions.unwrap_or_default();
+        self.choose();
+    }
+
+    /// Looks again at which blocks of the chosen regions are missing.
+    fn choose(&mut self) {
+        let mut seen = HashSet::new();
+        let chosen = self.regions.iter().filter(|region| self.chosen.contains(&region.id));
+        let blocks = chosen.flat_map(|region| &region.blocks).copied();
+        self.pending = blocks.filter(|id| !self.kept.contains(id) && seen.insert(*id)).collect();
     }
 
     pub fn regions(&self) -> Vec<RegionState> {
-        let has = |id: &&BlockId| {
-            let shelf = self.shelf.as_ref();
-            shelf.is_some_and(|shelf| shelf.has(&id.file_name()))
-        };
+        let pending: HashSet<&BlockId> = self.pending.iter().collect();
         let state = |region: &Region| RegionState {
             id: region.id.clone(),
-            country: region.country.clone(),
+            countries: region.countries.clone(),
+            is_whole: region.is_whole,
             name: region.name.clone(),
             bytes: region.bytes,
-            kept: region.blocks.iter().filter(has).count(),
+            kept: region.blocks.iter().filter(|id| self.kept.contains(id)).count(),
             count: region.blocks.len(),
-            is_downloading: region.blocks.iter().any(|id| self.chosen.contains(id)),
+            is_downloading: self.chosen.contains(&region.id)
+                && region.blocks.iter().any(|id| pending.contains(id)),
         };
         self.regions.iter().map(state).collect()
     }
 
     /// The blocks that are not here yet.
     pub fn download_region(&mut self, id: &str) {
-        let Some(shelf) = &self.shelf else {
-            return;
-        };
+        self.set_chosen(id, true);
+        // Now, whatever happened before.
         self.paused_until_ms = 0;
-        for region in self.regions.iter().filter(|region| region.id == id) {
-            for block in &region.blocks {
-                if !self.chosen.contains(block) && !shelf.has(&block.file_name()) {
-                    // Now, whatever happened before.
-                    self.turns.remove(block);
-                    self.chosen.push(*block);
-                }
-            }
-        }
+        self.refusals.clear();
+        self.turns.retain(|_, turn| turn.in_flight(0));
     }
 
+    /// Fetches no more of it. What is here stays.
+    pub fn cancel_region(&mut self, id: &str) {
+        self.set_chosen(id, false);
+    }
+
+    /// Other regions the rider asked for keep the blocks they share with it.
     pub fn remove_region(&mut self, id: &str) {
-        for region in self.regions.iter().filter(|region| region.id == id) {
-            self.chosen.retain(|block| !region.blocks.contains(block));
-            for block in &region.blocks {
-                self.turns.remove(block);
+        self.set_chosen(id, false);
+        let (removed, others): (Vec<&Region>, Vec<&Region>) =
+            self.regions.iter().partition(|region| region.id == id);
+        let others = others.iter().filter(|region| self.chosen.contains(&region.id));
+        let shared: HashSet<&BlockId> = others.flat_map(|region| &region.blocks).collect();
+        for block in removed.iter().flat_map(|region| &region.blocks) {
+            if !shared.contains(block) && self.kept.remove(block) {
+                self.turns.remove(&Download::Block(*block));
                 if let Some(shelf) = &self.shelf {
                     shelf.remove(&block.file_name());
                 }
@@ -272,49 +483,30 @@ impl Blocks {
         }
     }
 
-    pub fn poll_list(&mut self, now_ms: u64) -> Option<Request> {
-        let list = self.list.as_mut().filter(|list| list.is_due(now_ms))?;
-        *list = Turn::ask(now_ms, PATIENCE_MS);
-        Some(Request {
-            url: format!("{ADDRESS}{REGIONS}"),
-            ..Request::default()
-        })
+    fn set_chosen(&mut self, id: &str, is_chosen: bool) {
+        self.chosen.retain(|chosen| chosen != id);
+        if is_chosen {
+            self.chosen.push(id.to_owned());
+        }
+        self.write(CHOSEN, self.chosen.join("\n").as_bytes());
+        self.choose();
     }
 
-    pub fn list_answered(&mut self, now_ms: u64, response: &Response) {
-        let regions = response
-            .success()
-            .and_then(|body| regions::read(body).ok_or(Failure::Unexpected("regions")));
-        self.list = Some(match regions {
-            Ok(regions) => {
-                self.regions = regions;
-                if let Some(shelf) = &self.shelf {
-                    shelf.write(REGIONS, &response.body);
-                }
-                Turn::not_before(now_ms + DAY_MS)
-            }
-            Err(failure) => Turn::after(&Err(failure), now_ms),
-        });
+    fn regions_answered(&mut self, response: &Response) -> Result<(), Failure> {
+        let body = response.success()?;
+        self.regions = regions::read(body).ok_or(Failure::Unexpected("regions"))?;
+        self.write(REGIONS, body);
+        self.choose();
+        Ok(())
     }
 
     /// Whether the list or a block the rider is waiting for could not be fetched.
     pub fn is_stuck(&self, now_ms: u64) -> bool {
-        let failed = |turn: &Turn| !turn.is_due(now_ms) && !turn.in_flight(now_ms);
-        let list = self.list.as_ref().filter(|_| self.regions.is_empty());
-        list.is_some_and(failed) || (now_ms < self.paused_until_ms && !self.chosen.is_empty())
+        let list = self.turns.get(&Download::Regions);
+        let has_failed = list.is_some_and(|turn| !turn.is_due(now_ms) && !turn.in_flight(now_ms));
+        let is_waiting = self.is_list_wanted && self.regions.is_empty();
+        (is_waiting && has_failed) || (now_ms < self.paused_until_ms && !self.pending.is_empty())
     }
-}
-
-/// Days since 1970 of a date like 20261224.
-fn days(date: u32) -> i64 {
-    let (year, month, day) = (date / 10_000, date / 100 % 100, date % 100);
-    // The year begins in March, so that the leap day is its last.
-    let (year, month) = match month {
-        0..=2 => (i64::from(year) - 1, i64::from(month) + 9),
-        _ => (i64::from(year), i64::from(month) - 3),
-    };
-    let leap_days = year / 4 - year / 100 + year / 400;
-    year * 365 + leap_days + (month * 153 + 2) / 5 + i64::from(day) - 719_469
 }
 
 #[cfg(test)]

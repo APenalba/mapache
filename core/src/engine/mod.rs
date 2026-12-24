@@ -17,7 +17,7 @@ use crate::geo::{Fix, LatLon, World};
 use crate::http::{Connection, Request, Response};
 use crate::lang::Lang;
 use crate::link::{Event, ListKind, Session};
-use crate::map::{Atlas, Download, Ground, Pack, RegionState, Shelf};
+use crate::map::{Atlas, Download, Ground, RegionState, Shelf};
 use crate::nav::{Navigator, Pose, RouteState, Utterance, roads_near};
 use crate::options::Directions;
 pub use crate::options::{Appearance, Options};
@@ -140,7 +140,6 @@ impl Engine {
     pub fn new(
         seed: [u8; 16],
         lang: Lang,
-        map: Option<Pack>,
         shelf: Option<Box<dyn Shelf>>,
         saved: Option<&[u8]>,
     ) -> Self {
@@ -155,7 +154,7 @@ impl Engine {
             navigator: Navigator::new(lang),
             fix: None,
             clock: None,
-            atlas: Atlas::new(map, shelf),
+            atlas: Atlas::new(shelf),
             waze: Waze::new(seed, saved),
             waze_account: saved.map(Into::into),
             alerts: vec![],
@@ -347,7 +346,7 @@ impl Engine {
     pub fn located(&mut self, fix: Fix, unix_s: i64, utc_offset_s: i32) {
         self.clock = Some((unix_s - (fix.time_ms / 1000) as i64, utc_offset_s));
         self.fix = Some(fix);
-        self.atlas.rider_at(fix.position, unix_s);
+        self.atlas.rider_at(fix.position);
         let cells = self.atlas.around(fix.position);
         let roads = roads_near(
             cells.iter().map(|cell| &**cell),
@@ -712,6 +711,10 @@ impl Engine {
 
     pub fn download_region(&mut self, id: &str) {
         self.atlas.download_region(id);
+    }
+
+    pub fn cancel_region(&mut self, id: &str) {
+        self.atlas.cancel_region(id);
     }
 
     pub fn remove_region(&mut self, id: &str) {
