@@ -28,7 +28,7 @@ impl Reports {
         }
     }
 
-    /// Nobody rides. A failure from before says nothing of the next ride.
+    /// Nobody rides, so nobody asks. A failure from before says nothing of the next ride.
     pub fn pause(&mut self) {
         *self = Self::default();
     }
