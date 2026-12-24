@@ -161,19 +161,25 @@ extension PlaceInfo: Identifiable {
     }
 }
 
-/// The names 0.5.1 had for what is several options now.
-private struct OldOptions: Decodable {
+/// By what is in the file, which version wrote it.
+private struct OptionsFile: Decodable {
+    struct Anything: Decodable { init(from decoder: any Decoder) {} }
+
+    /// The names 0.5.1 had for what is several options now.
     let speak: Bool?
     let waze: Bool?
+    let directions: Anything?
 }
 
 extension Options {
     /// Those of the rider. What they had switched off in an older version stays off.
     @MainActor static func saved(over initial: Options) -> Options {
-        let old: OldOptions? = Store.load("options.json")
+        let file: OptionsFile? = Store.load("options.json")
         var initial = initial
-        if old?.speak == false { (initial.directions, initial.alertSound) = (.off, .tone) }
-        if old?.waze == false { initial.asksWaze = false }
+        if file?.speak == false { (initial.directions, initial.alertSound) = (.off, .tone) }
+        if file?.waze == false { initial.asksWaze = false }
+        // "Never" is not written, and must not be taken for something an old version did not know.
+        if file?.directions != nil { (initial.changeRouteFromMin, initial.beepOverKmh) = (nil, nil) }
         return Store.load("options.json", over: initial)
     }
 
