@@ -8,6 +8,7 @@ mod osm;
 mod plan;
 mod publish;
 mod regions;
+mod sea;
 mod tags;
 mod world;
 mod write;
@@ -22,6 +23,7 @@ use mapache_core::{
 use osm::{Failure, Osm, ShapeKind};
 use rayon::prelude::*;
 use regions::Regions;
+use sea::Sea;
 use serde_json::json;
 use std::{
     collections::HashMap,
@@ -147,11 +149,16 @@ fn build(area: &plan::Area, time: &str, inputs: &Path, output: &Path) -> Result<
     step(&format!("{} cameras", cameras.len()));
 
     let places: Vec<Place> = osm.places.iter().map(place).collect();
+    let shore = shore(&osm);
     drop(osm);
+    let sea = Sea::new(&shore, &roads, area.bounds);
+    drop(shore);
+    step("sea closed");
     let map = Map {
         roads,
         areas,
         places,
+        sea,
         cameras,
         date,
         attribution: attribution.join(", "),
@@ -230,6 +237,7 @@ struct Map {
     roads: Vec<Road>,
     areas: Vec<build::Area>,
     places: Vec<Place>,
+    sea: Sea,
     cameras: Vec<Alert>,
     date: u32,
     attribution: String,
@@ -255,7 +263,8 @@ impl Map {
             (Level::Overview, bounds),
         ];
         levels.map(|(level, bounds)| {
-            let drafts = build::drafts(level, bounds, &self.roads, &self.areas, &self.places);
+            let mut drafts = build::drafts(level, bounds, &self.roads, &self.areas, &self.places);
+            self.sea.fill(level, bounds, &mut drafts);
             (level, drafts)
         })
     }
@@ -313,6 +322,18 @@ fn shapes(osm: &Osm) -> (Vec<build::Area>, Regions<Country>) {
         size(|point| point.x) * size(|point| point.y)
     });
     (areas, Regions::new(countries))
+}
+
+/// The lines of the shore, in parts where points are missing.
+fn shore(osm: &Osm) -> Vec<Vec<World>> {
+    let ways = osm.ways.iter().filter(|way| way.is_shore);
+    let lines = ways.flat_map(|way| {
+        let points: Vec<_> = way.nodes.iter().map(|node| osm.position(*node)).collect();
+        let parts = points.split(|point| point.is_none());
+        let parts = parts.map(|part| part.iter().copied().flatten().collect::<Vec<_>>());
+        parts.filter(|part| part.len() > 1).collect::<Vec<_>>()
+    });
+    lines.collect()
 }
 
 fn roads(osm: &Osm, areas: &[build::Area], countries: &Regions<Country>) -> Vec<Road> {
