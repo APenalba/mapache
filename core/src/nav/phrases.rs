@@ -89,7 +89,7 @@ pub fn short_distance(lang: Lang, units: Units, metres: f64) -> String {
     }
 }
 
-/// "En 300 m, gira a la derecha por la rue de Hollerich", to read on the phone.
+/// "En 300 m, gira a la derecha por la rue de Rivoli", to read on the phone.
 pub fn describe_step(lang: Lang, units: Units, step: &Step) -> String {
     let maneuver = step.maneuver;
     format!(
@@ -101,7 +101,7 @@ pub fn describe_step(lang: Lang, units: Units, step: &Step) -> String {
     )
 }
 
-/// "Gira a la derecha por la rue de Hollerich", to read on the dash.
+/// "Gira a la derecha por la rue de Rivoli", to read on the dash.
 pub fn describe_maneuver(lang: Lang, maneuver: &Maneuver) -> String {
     let road = towards(lang, maneuver, maneuver.road.trim());
     Utterance::new(action(lang, maneuver) + &road).text

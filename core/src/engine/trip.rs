@@ -543,7 +543,7 @@ mod tests {
 
     /// Through corners in metres east and south of the start.
     fn route(summary: &str, duration_s: u32, corners: &[(f64, f64)]) -> Route {
-        let start = LatLon::new(49.6, 6.13).to_world();
+        let start = LatLon::new(49.6, 0.13).to_world();
         let corner = |(east, south): &(f64, f64)| start.moved_by(*east, *south);
         let points: Vec<_> = corners.iter().map(corner).collect();
         Route {
@@ -580,8 +580,8 @@ mod tests {
     }
 
     fn new_trip() -> Trip {
-        let mut trip = to(LatLon::new(49.6, 6.25));
-        let start = ride(0, LatLon::new(49.6, 6.13), None, None);
+        let mut trip = to(LatLon::new(49.6, 0.25));
+        let start = ride(0, LatLon::new(49.6, 0.13), None, None);
         let news = trip.follow_answer(&start, None, Provider::Google, answer(), News::default());
         assert!(news.route.is_some() && !news.is_other_way);
         assert_eq!(summary(&trip), "motorway");
@@ -665,7 +665,7 @@ mod tests {
         let mut turns = Turns::default();
         let mut trip = new_trip();
         trip.is_wanted = false;
-        let start = LatLon::new(49.6, 6.13);
+        let start = LatLon::new(49.6, 0.13);
         let mut ask = |now_ms| {
             let now = ride(now_ms, start, Some(RouteState::OnRoute), Some(9000.0));
             let request = trip.poll(&now, Avoid::default(), Lang::Es, &turns);
@@ -686,7 +686,7 @@ mod tests {
         let turns = Turns::default();
         let mut trip = new_trip();
         trip.is_wanted = false;
-        let start = LatLon::new(49.6, 6.13);
+        let start = LatLon::new(49.6, 0.13);
         let mut asked = vec![];
         for second in 1..=145 {
             let state = match second {
@@ -708,7 +708,7 @@ mod tests {
 
     #[test]
     fn the_first_route_begins_where_the_rider_is_now() {
-        let start = LatLon::new(49.6, 6.13);
+        let start = LatLon::new(49.6, 0.13);
         let asks = |second: u64, fix_ms| {
             let mut trip = to(start);
             trip.since_ms = 100_000;
@@ -725,7 +725,7 @@ mod tests {
 
     #[test]
     fn a_place_without_a_way_is_asked_for_rarely() {
-        let position = LatLon::new(49.6, 6.13);
+        let position = LatLon::new(49.6, 0.13);
         let no_way = Response {
             status: 200,
             body: b")]}'\n[[null,[],null,1]]".to_vec(),

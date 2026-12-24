@@ -32,7 +32,7 @@ use mapache_sim::ride::Rider;
 const STEP_MS: u64 = 5;
 /// The app waits this long before it opens a broken link again.
 const RECONNECT_MS: u64 = 1500;
-/// 2026-06-21 at 0:00 in Luxembourg.
+/// 2026-06-21 at 0:00 in the summer time of central Europe.
 const MIDNIGHT_UNIX_S: i64 = 1_781_992_800;
 
 struct Options {

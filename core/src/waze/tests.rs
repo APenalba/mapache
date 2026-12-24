@@ -2,7 +2,7 @@ use super::proto::Writer;
 use super::*;
 use crate::alert::AlertKind;
 
-/// Six reports from the centres of Paris and Luxembourg, without names, streets or real numbers.
+/// Six reports from the centres of two cities, without names, streets or real numbers.
 const ANSWER: &[u8] = include_bytes!("sample.bin");
 const SECOND: u64 = 1000;
 

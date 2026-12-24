@@ -551,7 +551,7 @@ mod tests {
 
     /// A bend of `degrees` in the middle of 200 m.
     fn corner(degrees: f64) -> Vec<World> {
-        let start = LatLon::new(49.6, 6.13).to_world();
+        let start = LatLon::new(49.6, 0.13).to_world();
         let corner = start.moved_by(0.0, -100.0);
         let (east, north) = degrees.to_radians().sin_cos();
         vec![start, corner, corner.moved_by(east * 100.0, -north * 100.0)]

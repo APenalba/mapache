@@ -169,7 +169,7 @@ mod tests {
 
     #[test]
     fn words_without_a_place_and_the_search_key_ask_for_a_full_search() {
-        let near = Some(LatLon::new(49.6, 6.13));
+        let near = Some(LatLon::new(49.6, 0.13));
         let nothing = Response {
             status: 200,
             body: b")]}'\n[[\"\",[]]]".into(),

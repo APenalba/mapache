@@ -240,7 +240,7 @@ mod tests {
 
     /// A road across four cells, over a lake that covers the corner where they meet.
     fn file() -> (Vec<u8>, CellId, Vec<World>) {
-        let middle = CellId::at(Level::Detail, LatLon::new(49.6, 6.1).to_world());
+        let middle = CellId::at(Level::Detail, LatLon::new(49.6, 0.1).to_world());
         let meeting = middle.origin();
         let line = [
             (-1500.0, -700.0),

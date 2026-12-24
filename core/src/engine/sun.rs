@@ -29,8 +29,8 @@ mod tests {
         let december = 1_797_811_200; // 2026-12-21 at 0:00 UTC
         let june = 1_782_000_000; // 2026-06-21 at 0:00 UTC
         for (place, day, sunset_h) in [
-            (LatLon::new(49.61, 6.13), december, 15.6),
-            (LatLon::new(49.61, 6.13), june, 19.7),
+            (LatLon::new(48.86, 2.35), december, 15.9),
+            (LatLon::new(48.86, 2.35), june, 20.0),
             (LatLon::new(-33.87, 151.21), december, 9.1),
             (LatLon::new(-33.87, 151.21), june, 6.9),
             (LatLon::new(35.68, 139.76), december, 7.5),

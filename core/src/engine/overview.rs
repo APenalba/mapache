@@ -122,7 +122,7 @@ mod tests {
 
     /// A route through places in metres east and south of the start, with a point every 10 m.
     fn route(corners: &[(f64, f64)]) -> Route {
-        let origin = LatLon::new(49.6, 6.13).to_world();
+        let origin = LatLon::new(49.6, 0.13).to_world();
         let mut points = vec![origin.moved_by(corners[0].0, corners[0].1)];
         for pair in corners.windows(2) {
             let (east, south) = (pair[1].0 - pair[0].0, pair[1].1 - pair[0].1);
@@ -143,7 +143,7 @@ mod tests {
         Alert {
             id: east as u64,
             kind,
-            position: LatLon::new(49.6, 6.13).to_world().moved_by(east, 5.0),
+            position: LatLon::new(49.6, 0.13).to_world().moved_by(east, 5.0),
             heading_deg: Some(heading),
             limit_kmh: Some(90),
             confirmations: 0,

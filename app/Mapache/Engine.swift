@@ -272,7 +272,7 @@ final class Engine {
         dash.pair()
     }
 
-    /// `mapache://go?to=home`, `?to=work`, `?ll=49.61,6.13&name=...` or `?q=` and a link or text.
+    /// `mapache://go?to=home`, `?to=work`, `?ll=48.86,2.35&name=...` or `?q=` and a link or text.
     func open(_ url: URL) {
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         let values = Dictionary(items.map { ($0.name, $0.value ?? "") }) { first, _ in first }
