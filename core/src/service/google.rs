@@ -5,7 +5,7 @@ use super::bend::Line;
 use super::{Trip, get_as, position};
 use crate::geo::{LatLon, World};
 use crate::http::{Failure, Request, Response, escape};
-use crate::lang::Lang;
+use crate::lang::{Lang, is_latin};
 use crate::route::{Maneuver, Place, Route, Traffic, TrafficSpan, Turn};
 use serde_json::Value;
 
@@ -495,17 +495,28 @@ impl<'a> Step<'a> {
         let before = pieces.iter().take_while(|p| !is_name(p)).last();
         let words = before.map_or("", |piece| text(&piece[1][0]).trim_end());
         let is_direction = words.ends_with("dirección") || words.ends_with("toward");
-        // One name may come in several pieces: "Avenue de l", "'", "Aéroport".
-        let name: String = pieces
-            .iter()
-            .skip_while(|p| !is_name(p))
-            .take_while(|p| is_name(p))
-            .map(|p| text(&p[1][0]))
-            .collect();
+        // One name may come in several pieces: "Avenue de l", "'", "Aéroport". After a bar comes
+        // another one for the same road: "首都高速3号渋谷線/Route 3".
+        let mut names = vec![String::new()];
+        for piece in pieces.iter().skip_while(|p| !is_name(p)) {
+            let words = text(&piece[1][0]);
+            match names.last_mut() {
+                Some(name) if is_name(piece) => name.extend(words.chars().filter(is_visible)),
+                _ if words == "/" => names.push(String::new()),
+                _ => break,
+            }
+        }
+        let known = names.iter().position(|name| is_latin(name));
+        let name = names.swap_remove(known.unwrap_or(0));
         let compass_point = turn == Turn::Depart && name.starts_with(char::is_lowercase);
         let name = if compass_point { String::new() } else { name };
         (name, is_direction)
     }
+}
+
+/// Arabic and Hebrew names bring marks for the direction of writing, which the dash would draw.
+fn is_visible(character: &char) -> bool {
+    !matches!(character, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
 }
 
 fn between<'a>(text: &'a str, before: &str, after: &str) -> Option<&'a str> {
@@ -573,6 +584,32 @@ mod tests {
                 turn,
                 "{sentence}"
             );
+        }
+    }
+
+    #[test]
+    fn a_road_has_the_name_the_rider_can_read() {
+        for (names, road) in [
+            (vec!["首都高速3号渋谷線", "/", "Route 3"], "Route 3"),
+            (vec!["玉川通り", "/", "国道246号"], "玉川通り"),
+            (
+                vec!["Rue de l", "'", "Aéroport", "/", "N7"],
+                "Rue de l'Aéroport",
+            ),
+            (vec!["\u{202b}الهرم\u{202c}\u{200e}"], "الهرم"),
+        ] {
+            let name = |text: &&str| match *text {
+                "/" => serde_json::json!([1, [text]]),
+                _ => serde_json::json!([2, [text, 1]]),
+            };
+            let mut pieces = vec![serde_json::json!([1, ["Merge onto "]])];
+            pieces.extend(names.iter().map(name));
+            let step = Step {
+                icon: "merge",
+                markup: "",
+                pieces: &pieces,
+            };
+            assert_eq!(step.road(Turn::Merge).0, road);
         }
     }
 
