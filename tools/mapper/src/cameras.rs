@@ -202,7 +202,7 @@ fn controlled(osm: &Osm, control: &Control) -> Vec<Alert> {
     devices.enumerate().map(camera).collect()
 }
 
-/// One list without repeated cameras. An official one takes the place, which volunteers measure
+/// One list of both. An official camera takes the place, which volunteers measure
 /// better, and whatever else it lacks from the nearest one on OpenStreetMap.
 pub fn merge(official: Vec<Alert>, volunteers: Vec<Alert>) -> Vec<Alert> {
     let (official_sections, official) = split_sections(official);
@@ -275,12 +275,8 @@ fn merge_cameras(official: Vec<Alert>, volunteers: Vec<Alert>) -> Vec<Alert> {
         }
     }
     let rest = volunteers.into_iter().enumerate();
-    for (_, camera) in rest.filter(|(j, _)| !used.contains(j)) {
-        let repeated = merged.iter().any(|other| is_repeated(other, &camera));
-        if !repeated {
-            merged.push(camera);
-        }
-    }
+    let rest = rest.filter(|(j, _)| !used.contains(j));
+    merged.extend(rest.map(|(_, camera)| camera));
     merged
 }
 
@@ -301,8 +297,8 @@ fn is_repeated(other: &Alert, camera: &Alert) -> bool {
     }
 }
 
-/// Once the roads have told where each camera looks, more of them turn out to be the same one: those
-/// one behind the other on a road. Official lists know what they say.
+/// Only once the roads have told where each camera looks: before, those of two carriageways seem the
+/// same one. Official lists know what they say.
 pub fn drop_repeated(cameras: &mut Vec<Alert>) {
     const ASIDE_M: f64 = 30.0;
     let is_volunteer = |camera: &Alert| {
@@ -313,7 +309,7 @@ pub fn drop_repeated(cameras: &mut Vec<Alert>) {
     let is_end = |kind| matches!(kind, AlertKind::SectionStart | AlertKind::SectionEnd);
     let is_behind = |other: &Alert, camera: &Alert| {
         let Some(heading) = other.heading_deg.filter(|_| camera.heading_deg.is_some()) else {
-            return false;
+            return true;
         };
         let (east, south) = camera.position.offset_from(other.position);
         let (sin, cos) = f64::from(heading).to_radians().sin_cos();
@@ -424,6 +420,7 @@ fn distance_to(position: World, [a, b]: [World; 2]) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use mapache_core::map::RoadClass;
 
     #[test]
     fn reads_the_catalan_table() {
@@ -450,7 +447,7 @@ mod tests {
             heading_deg: heading,
             ..alert(Source::Node, id, kind, centre.moved_by(east, 0.0))
         };
-        let merged = merge(
+        let mut merged = merge(
             vec![official(0.0)],
             vec![
                 volunteer(1, 80.0, Some(10.0)),
@@ -460,6 +457,7 @@ mod tests {
                 volunteer(4, 400.0, None),
             ],
         );
+        drop_repeated(&mut merged);
         let ids: Vec<u64> = merged.iter().map(|camera| camera.id & 0xff).collect();
         assert_eq!(ids, [1, 3, 4]);
         assert_eq!(merged[0].position, volunteer(1, 80.0, None).position);
@@ -481,6 +479,46 @@ mod tests {
         drop_repeated(&mut found);
         let ids: Vec<u64> = found.iter().map(|camera| camera.id & 0xff).collect();
         assert_eq!(ids, [1, 3, 4]);
+    }
+
+    #[test]
+    fn each_carriageway_keeps_its_camera() {
+        let centre = LatLon::new(-23.6, -46.7).to_world();
+        let node = |id, east: f64, south: f64| {
+            let position = centre.moved_by(east, south);
+            alert(Source::Node, id, AlertKind::SpeedCamera, position)
+        };
+        let road = |east: f64, [from, to]: [f64; 2], oneway| Road {
+            style: Style {
+                class: RoadClass::Primary,
+                link: false,
+                oneway,
+                tunnel: false,
+                bridge: false,
+                roundabout: false,
+                limits: [(0, false); 2],
+            },
+            label: Default::default(),
+            nodes: vec![
+                (0, centre.moved_by(east, from)),
+                (1, centre.moved_by(east, to)),
+            ],
+        };
+        let left = |roads: &[Road]| {
+            // One on each side, and the first one again.
+            let nodes = vec![node(1, 0.0, 0.0), node(2, 20.0, 0.0), node(3, 0.0, 15.0)];
+            let mut cameras = merge(vec![], nodes);
+            place_on_roads(&mut cameras, roads);
+            drop_repeated(&mut cameras);
+            let left = cameras.iter().map(|camera| camera.id & 0xff);
+            left.collect::<Vec<_>>()
+        };
+        let (south, north) = ([-300.0, 300.0], [300.0, -300.0]);
+        assert_eq!(
+            left(&[road(0.0, south, true), road(20.0, north, true)]),
+            [1, 2]
+        );
+        assert_eq!(left(&[road(10.0, south, false)]), [1]);
     }
 
     #[test]
