@@ -637,6 +637,10 @@ impl Engine {
         self.search.type_text(text);
     }
 
+    pub fn search_submit(&mut self, text: &str) {
+        self.search.submit(text);
+    }
+
     pub fn search_state(&self) -> SearchState<'_> {
         self.search.state()
     }

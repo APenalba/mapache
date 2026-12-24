@@ -7,14 +7,15 @@ use crate::lang::Lang;
 use crate::route::Place;
 use serde_json::Value;
 
-pub fn search(text: &str, near: LatLon, lang: Lang) -> Request {
+pub fn search(text: &str, near: Option<LatLon>, lang: Lang) -> Request {
     // Spanish is not offered and would be refused; without a language the names are the local ones.
     let lang = lang.pick("&lang=en", "");
+    let near = near.map_or_else(String::new, |near| {
+        format!("&lat={:.4}&lon={:.4}", near.lat, near.lon)
+    });
     get(format!(
-        "https://photon.komoot.io/api?q={}&lat={:.4}&lon={:.4}&limit=10{lang}",
+        "https://photon.komoot.io/api?q={}&limit=10{near}{lang}",
         escape(text),
-        near.lat,
-        near.lon
     ))
 }
 
