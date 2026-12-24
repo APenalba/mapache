@@ -58,13 +58,7 @@ impl Stats {
             took_ms,
             bytes,
         });
-        while self
-            .shown
-            .front()
-            .is_some_and(|first| first.at_ms + REPORT_EVERY_MS < now_ms)
-        {
-            self.shown.pop_front();
-        }
+        self.forget_old(now_ms);
         took_ms > STALL_MS && before_ms <= STALL_MS
     }
 
@@ -74,7 +68,13 @@ impl Stats {
             .is_some_and(|last| last.at_ms + 3000 > now_ms)
     }
 
+    fn forget_old(&mut self, now_ms: u64) {
+        let is_old = |picture: &mut Shown| picture.at_ms + REPORT_EVERY_MS < now_ms;
+        while self.shown.pop_front_if(is_old).is_some() {}
+    }
+
     pub fn report(&mut self, now_ms: u64) -> Option<String> {
+        self.forget_old(now_ms);
         if self.shown.is_empty() || now_ms < self.reported_ms + REPORT_EVERY_MS {
             return None;
         }
