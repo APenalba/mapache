@@ -51,7 +51,7 @@ final class Voice: NSObject, @unchecked Sendable {
 
     /// Everything happens here: starting an audio session can take a while.
     private let queue = DispatchQueue(label: "voice", qos: .userInitiated)
-    private let synthesizer = AVSpeechSynthesizer()
+    private var synthesizer = AVSpeechSynthesizer()
     private let language: String
     /// By language, each looked for once. The best one comes first.
     private var voices: [String: [AVSpeechSynthesisVoice]] = [:]
@@ -59,8 +59,9 @@ final class Voice: NSObject, @unchecked Sendable {
     private var player: AVAudioPlayer?
     private var utterance: AVSpeechUtterance?
     private var isBusy = false
-    /// Rendering that gave nothing. After two in a row the voice stays as iOS makes it.
+    /// Rendering that gave nothing. After two in a row the voice is as iOS makes it for a while.
     private var failures = 0
+    private var rendersFrom: UInt64 = 0
     /// For a beep that cannot wait for the end of a sentence.
     private var overPlayer: AVAudioPlayer?
     /// Counts everything that happens, to know what came in the meantime.
@@ -87,6 +88,19 @@ final class Voice: NSObject, @unchecked Sendable {
                 // What a phone call cuts short would keep all that comes after waiting.
                 self.silence()
                 self.isActive = false
+            }
+        }
+        NotificationCenter.default.addObserver(
+            forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: nil
+        ) { [weak self] _ in
+            guard let self else { return }
+            queue.async {
+                // Everything that makes sound is dead by now.
+                self.silence()
+                self.isActive = false
+                self.synthesizer = AVSpeechSynthesizer()
+                self.synthesizer.delegate = self
+                self.log("starts again, iOS lost its sound")
             }
         }
     }
@@ -127,7 +141,7 @@ final class Voice: NSObject, @unchecked Sendable {
         case .beep:
             if !play(.beep) { ended() }
         case .words(let words, let delay):
-            if VoiceVolume.chosen.gain > 1, failures < 2 {
+            if VoiceVolume.chosen.gain > 1, Clock.nowMs >= rendersFrom {
                 render(words, delay: delay)
             } else {
                 say(words, delay: delay)
@@ -147,6 +161,7 @@ final class Voice: NSObject, @unchecked Sendable {
         waiting.removeAll()
         player?.stop()
         player = nil
+        overPlayer = nil
         utterance = nil
         isBusy = false
         moment += 1
@@ -227,6 +242,10 @@ final class Voice: NSObject, @unchecked Sendable {
             return
         }
         failures += 1
+        if failures == 2 {
+            failures = 0
+            rendersFrom = Clock.nowMs + 300_000
+        }
         log("not rendered, so spoken as it is")
         synthesizer.stopSpeaking(at: .immediate)
         say(rendering.words, delay: rendering.delay)
@@ -258,6 +277,9 @@ final class Voice: NSObject, @unchecked Sendable {
         let now = moment
         queue.asyncAfter(deadline: .now() + seconds) { [self] in
             guard isActive, !isBusy, moment == now else { return }
+            if let overPlayer, overPlayer.isPlaying {
+                return releaseSoon(after: overPlayer.duration - overPlayer.currentTime + 0.1)
+            }
             do {
                 try AVAudioSession.sharedInstance().setActive(
                     false, options: .notifyOthersOnDeactivation)
