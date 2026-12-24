@@ -13,8 +13,8 @@ use rayon::prelude::*;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// Side of a cell in the steps of its areas, and how far these reach past it.
-const AREA_SIDE: i32 = CELL_UNITS / AREA_STEP;
-const OVERLAP: i32 = 2;
+pub const AREA_SIDE: i32 = CELL_UNITS / AREA_STEP;
+pub const OVERLAP: i32 = 2;
 
 /// How a road looks and what it allows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -66,16 +66,16 @@ pub type Drafts = BTreeMap<(u32, u32), Draft>;
 
 /// How much detail a level keeps. Tolerances in cell units for roads and in area steps for water:
 /// a unit is 0.4 m in detail and 3 m in overview.
-struct Finish {
+pub struct Finish {
     road_tolerance: f64,
-    water_tolerance: f64,
+    pub water_tolerance: f64,
     /// In square steps.
-    smallest_water: f64,
+    pub smallest_water: f64,
     town: Cover,
     forest: Cover,
 }
 
-const fn finish(level: Level) -> Finish {
+pub const fn finish(level: Level) -> Finish {
     match level {
         Level::Detail => Finish {
             road_tolerance: 2.5,
@@ -338,7 +338,7 @@ fn chain(lines: Vec<Nodes>, reversible: bool) -> Vec<Nodes> {
     chains
 }
 
-fn rounded(position: World, shift: u32) -> Point {
+pub fn rounded(position: World, shift: u32) -> Point {
     let half = 1 << (shift - 1);
     [position.x, position.y].map(|v| ((u64::from(v) + half) >> shift) as i32)
 }

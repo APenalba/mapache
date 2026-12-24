@@ -39,6 +39,8 @@ pub struct Way {
     pub nodes: Vec<i64>,
     pub road: Option<RoadTags>,
     pub area: Option<AreaKind>,
+    /// The shore of the sea, with the water on its right.
+    pub is_shore: bool,
 }
 
 /// An area made of several ways.
@@ -231,8 +233,9 @@ fn ways(block: &PrimitiveBlock, members: &HashSet<i64>) -> Vec<Way> {
         let mut nodes: Vec<i64> = way.refs().collect();
         let closed = nodes.len() > 3 && nodes.first() == nodes.last();
         let area = tags::area(&tags).filter(|_| closed);
-        if road.is_some() || area.is_some() || members.contains(&way.id()) {
-            if road.as_ref().is_some_and(|road| road.reversed) {
+        let is_shore = tags.get("natural") == Some(&"coastline") && nodes.len() > 1;
+        if road.is_some() || area.is_some() || is_shore || members.contains(&way.id()) {
+            if road.as_ref().is_some_and(|road| road.reversed) && !is_shore {
                 nodes.reverse();
             }
             found.push(Way {
@@ -240,6 +243,7 @@ fn ways(block: &PrimitiveBlock, members: &HashSet<i64>) -> Vec<Way> {
                 nodes,
                 road,
                 area,
+                is_shore,
             });
         }
     }
