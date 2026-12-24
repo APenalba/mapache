@@ -82,7 +82,8 @@ final class RiderPosition: NSObject, @preconcurrency CLLocationManagerDelegate {
             onWake("moved")
             return
         }
-        for location in locations where location.horizontalAccuracy >= 0 {
+        // A worse one would put the arrow in another street, and nobody could tell.
+        for location in locations where (0...200).contains(location.horizontalAccuracy) {
             last = location
             onLocation(location)
         }
