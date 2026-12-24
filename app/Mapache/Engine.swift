@@ -55,6 +55,7 @@ final class Engine {
                 applyUnits()
                 watchBluetooth()
                 stayAwake(seconds: 5)
+                resumeTrip()
             }
             tick()
         }
@@ -109,7 +110,6 @@ final class Engine {
             MainActor.assumeIsolated { self?.applyUnits() }
         }
         sharePlaces()
-        resumeTrip()
         conditions.onChange = { [weak self] in
             self?.isLowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
             self?.refreshesInBackground = Refresh.isAllowed
@@ -119,6 +119,7 @@ final class Engine {
         dash.onPresence = { [weak self] in
             self?.bikeSeen = .now
             self?.stayAwake(seconds: 20)
+            self?.resumeTrip()
             self?.tick()
         }
         position.onLocation = { [weak self] in self?.located($0) }
@@ -391,12 +392,15 @@ final class Engine {
         }
     }
 
-    /// iOS may end the app during a stop. The trip then goes on when the motorcycle is back.
+    /// iOS may end the app during a stop. The trip then goes on when the motorcycle is back or the
+    /// rider opens the app, and not when iOS starts it because somebody walks away.
     private func resumeTrip() {
         #if DEBUG
             guard Demo.screen == nil else { return }
         #endif
-        guard let trip: UnfinishedTrip = Store.load(UnfinishedTrip.file) else { return }
+        guard status.trip == nil, dash.isPresent || isVisible,
+            let trip: UnfinishedTrip = Store.load(UnfinishedTrip.file)
+        else { return }
         guard abs(trip.date.timeIntervalSinceNow) < UnfinishedTrip.lifetime else {
             return Store.remove(UnfinishedTrip.file)
         }
