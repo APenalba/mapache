@@ -20,7 +20,7 @@ use crate::http::{Connection, Request, Response};
 use crate::lang::Lang;
 use crate::link::{Event, ListKind, Session};
 use crate::map::{Atlas, Download, Ground, RegionState, RoadClass, Shelf};
-use crate::nav::{Navigator, Pose, RouteState, Utterance, roads_near};
+use crate::nav::{Navigator, RouteState, Utterance, roads_near};
 use crate::options::Directions;
 pub use crate::options::{Appearance, Options};
 use crate::route::Place;
@@ -773,6 +773,7 @@ impl Engine {
         self.new_act();
         self.log("trip: new destination");
         self.navigator.clear_route();
+        self.view.zoom_back();
         self.effects.push_back(Effect::Remember(place.clone()));
         self.trip = Some(Trip::new(now_ms, place));
         self.trip_number = self.trip_number.wrapping_add(1);
@@ -885,8 +886,8 @@ impl Engine {
     }
 
     fn zoom(&mut self, now_ms: u64, steps: i32) {
-        self.view.zoom(now_ms, steps);
-        self.log(format!("zoom: {}", self.view.steps()));
+        let steps = self.view.zoom(now_ms, self.options.zoom.into(), steps);
+        self.log(format!("zoom: {steps}"));
     }
 
     fn link_failed(&mut self, response: &Response, problem: LinkProblem) {
@@ -978,10 +979,6 @@ impl Engine {
     /// Seconds since 1970 at `now_ms`.
     pub fn unix_s(&self, now_ms: u64) -> Option<i64> {
         Some(self.clock?.0 + (now_ms / 1000) as i64)
-    }
-
-    fn pose(&mut self, now_ms: u64) -> Option<Pose> {
-        self.navigator.pose(now_ms)
     }
 }
 
