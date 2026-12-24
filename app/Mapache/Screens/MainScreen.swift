@@ -67,6 +67,7 @@ struct MainScreen: View {
         .fullScreenCover(isPresented: .constant(engine.permission == .notDetermined)) {
             WelcomeScreen()
         }
+        .alert("Save that place in Mapache first.", isPresented: $engine.isPlaceMissing) {}
         .alert(
             "That link has no place Mapache understands",
             isPresented: Binding { engine.linkProblem != nil } set: { _ in engine.linkProblem = nil }

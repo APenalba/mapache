@@ -133,6 +133,17 @@
         }
       }
     },
+    "Choose the place in Mapache" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige el lugar en Mapache"
+          }
+        }
+      }
+    },
     "Choose your home" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -514,6 +525,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Buscando la mejor ruta"
+          }
+        }
+      }
+    },
+    "Looking for the place" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscando el lugar"
           }
         }
       }
@@ -1218,6 +1240,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Después, pulsa Cambiar a Permitir siempre"
+          }
+        }
+      }
+    },
+    "There is no connection to open that link" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay conexión para abrir ese enlace"
           }
         }
       }

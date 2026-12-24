@@ -60,8 +60,16 @@ struct OpenLink: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        guard Engine.shared.go(toLink: link) else { throw TripError.unknownLink }
-        return .result(dialog: "On our way")
+        let engine = Engine.shared
+        switch await engine.follow(link: link) {
+        case .noConnection: throw TripError.noConnection
+        case .notUnderstood, .noPlace: throw TripError.unknownLink
+        case .severalPlaces: return .result(dialog: "Choose the place in Mapache")
+        case nil: break
+        }
+        if engine.status.openingLink { return .result(dialog: "Looking for the place") }
+        guard let place = engine.status.trip?.destination else { throw TripError.unknownLink }
+        return .result(dialog: "On our way to \(place.name)")
     }
 }
 
@@ -86,12 +94,13 @@ private func start(_ place: PlaceInfo?) throws -> some IntentResult & ProvidesDi
 }
 
 private enum TripError: Error, CustomLocalizedStringResourceConvertible {
-    case notSaved, unknownLink
+    case notSaved, unknownLink, noConnection
 
     var localizedStringResource: LocalizedStringResource {
         switch self {
         case .notSaved: "Save that place in Mapache first."
         case .unknownLink: "That link has no place Mapache understands"
+        case .noConnection: "There is no connection to open that link"
         }
     }
 }

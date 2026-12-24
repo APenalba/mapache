@@ -27,6 +27,8 @@ final class Engine {
     let signatureEnds = Signature.ends
     /// Why the last link led nowhere, until the rider has read it.
     var linkProblem: LinkProblem?
+    /// Asked to go home or to work without that place saved, until the rider has read it.
+    var isPlaceMissing = false
     /// The trip that the rider has just stopped, while it can be taken up again.
     private(set) var endedTrip: PlaceInfo?
     var places: Places {
@@ -206,6 +208,20 @@ final class Engine {
         return understood
     }
 
+    /// For Siri and shortcuts, which say how it ended: waits a little to know where the link leads.
+    func follow(link: String) async -> LinkProblem? {
+        guard go(toLink: link) else {
+            linkProblem = nil
+            return .notUnderstood
+        }
+        for _ in 0..<30 where status.openingLink && linkProblem == nil {
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+        // Several places stay, for the screen to offer them.
+        defer { if linkProblem != .severalPlaces { linkProblem = nil } }
+        return linkProblem
+    }
+
     /// A link that was copied in another app. Looking for one does not bring up the notice of iOS.
     func hasCopiedLink() async -> Bool {
         let found = try? await UIPasteboard.general.detectedPatterns(
@@ -251,10 +267,10 @@ final class Engine {
         let values = Dictionary(items.map { ($0.name, $0.value ?? "") }) { first, _ in first }
         if url.host() == "stop" {
             stopTrip()
-        } else if values["to"] == "home", let home = places.home {
-            go(to: home)
-        } else if values["to"] == "work", let work = places.work {
-            go(to: work)
+        } else if let name = values["to"] {
+            let saved = name == "home" ? places.home : name == "work" ? places.work : nil
+            isPlaceMissing = saved == nil
+            if let saved { go(to: saved) }
         } else if let numbers = values["ll"]?.split(separator: ",").compactMap({ Double($0) }),
             numbers.count == 2, abs(numbers[0]) <= 90, abs(numbers[1]) <= 180
         {
