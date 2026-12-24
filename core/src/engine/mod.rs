@@ -244,6 +244,9 @@ impl Engine {
     pub fn dash_opened(&mut self, now_ms: u64) {
         // Before the first picture shows the way to where the bike was left yesterday.
         self.end_old_trip(now_ms);
+        if let Some(trip) = &mut self.trip {
+            trip.wait_for_position(now_ms);
+        }
         self.session = Some(Session::new(now_ms, self.options.quality));
         self.stats.opened(now_ms);
         self.log("dash: link opened");
