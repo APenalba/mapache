@@ -12,6 +12,8 @@ final class DashLink {
     private let core: Mapache
     private var session: DashSession?
     private var retryAt: UInt64 = 0
+    /// Tries in a row in which iOS gave no session.
+    private var refusals = 0
 
     init(core: Mapache) {
         self.core = core
@@ -26,7 +28,10 @@ final class DashLink {
                 let arrived = note.name == .EAAccessoryDidConnect
                 MainActor.assumeIsolated {
                     LogFile.shared.add("link", "\(name) \(arrived ? "connected" : "disconnected")")
-                    if arrived { self?.retryAt = 0 }
+                    if arrived {
+                        self?.retryAt = 0
+                        self?.refusals = 0
+                    }
                     self?.look()
                 }
             }
@@ -62,9 +67,11 @@ final class DashLink {
     }
 
     private func open(_ accessory: EAAccessory) {
-        LogFile.shared.add(
-            "link",
-            "opening \(accessory.name), \(accessory.modelNumber), firmware \(accessory.firmwareRevision)")
+        if refusals == 0 {
+            LogFile.shared.add(
+                "link",
+                "opening \(accessory.name), \(accessory.modelNumber), firmware \(accessory.firmwareRevision)")
+        }
         core.dashOpened(nowMs: Clock.nowMs)
         guard let streams = EASession(accessory: accessory, forProtocol: Self.dashProtocol),
             let session = DashSession(
@@ -76,11 +83,15 @@ final class DashLink {
         else {
             // The dash is there but somebody else is talking to it. The core sees a session that
             // drops at once and works out that another app is in the way.
-            LogFile.shared.add("link", "no session: another app has it")
+            // It may go on for hours, which would leave no room in the log for anything else.
+            if refusals == 0 { LogFile.shared.add("link", "no session: another app has it") }
             core.dashClosed(nowMs: Clock.nowMs)
-            retry(afterMs: 1500)
+            retry(afterMs: min(1500 << UInt64(min(refusals, 4)), 15_000))
+            refusals += 1
             return
         }
+        if refusals > 0 { LogFile.shared.add("link", "session after \(refusals) refusals") }
+        refusals = 0
         self.session = session
         session.start()
     }
