@@ -1,49 +1,140 @@
 name: Map
 
 on:
-  schedule:
+  schedule: # each part of the world on its own day
     - cron: "17 3 2 * *"
+    - cron: "17 3 4 * *"
+    - cron: "17 3 6 * *"
+    - cron: "17 3 8 * *"
+    - cron: "17 3 10 * *"
+    - cron: "17 3 12 * *"
   workflow_dispatch:
+    inputs:
+      part:
+        type: choice
+        options: [africa, asia, europe, north-america, russia, south-america, world]
+      areas:
+        description: Only these areas of tools/mapper/areas.json, with spaces between
+      force:
+        description: Publish also areas that lost many roads or cameras
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency: map
 
 jobs:
-  build:
+  plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 20
+    outputs:
+      areas: ${{ steps.areas.outputs.names }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - run: rustup toolchain install stable --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - run: cargo build --release -p mapache-mapper
+      - id: areas
+        env:
+          CRON: ${{ github.event.schedule }}
+          PART: ${{ inputs.part }}
+          ONLY: ${{ inputs.areas }}
+        run: |
+          case $CRON in
+            "17 3 2 "*) PART=africa ;;
+            "17 3 4 "*) PART=south-america ;;
+            "17 3 6 "*) PART=russia ;;
+            "17 3 8 "*) PART=asia ;;
+            "17 3 10 "*) PART=north-america ;;
+            "17 3 12 "*) PART=europe ;;
+          esac
+          [ "$PART" = world ] && PART=
+          if [ -n "$ONLY" ]; then
+            names=$(jq -cn --arg only "$ONLY" '$only | split(" ") | map(select(. != ""))')
+          else
+            names=$(target/release/mapache-mapper names tools/mapper/areas.json $PART)
+          fi
+          echo "names=$names" | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: mapper
+          path: target/release/mapache-mapper
+
+  build:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       max-parallel: 2 # Geofabrik refuses more
       matrix:
-        area: [luxembourg, iberia, provence, france-south, france-west, france-east]
+        area: ${{ fromJSON(needs.plan.outputs.areas) }}
+    env:
+      MAPPER: ./mapache-mapper
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: mapper
+      - run: chmod +x "$MAPPER"
+      - run: scripts/build-map.sh out "$AREA"
+        env:
+          AREA: ${{ matrix.area }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: area-${{ matrix.area }}
+          path: out
+          retention-days: 7
+          compression-level: 0
+
+  # Whatever was built, even if some areas failed: the others keep their last file.
+  publish:
+    needs: [plan, build]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
     permissions:
       contents: write
     env:
-      GH_TOKEN: ${{ github.token }}
+      MAPPER: ./mapache-mapper
     steps:
-      - uses: actions/checkout@v7
-      - run: rustup toolchain install stable --profile minimal
-      - uses: Swatinem/rust-cache@v2
-      - if: matrix.area == 'luxembourg'
-        run: |
-          scripts/build-map.sh luxembourg luxembourg.pack
-          gh release upload map luxembourg.pack --clobber
-      - if: matrix.area != 'luxembourg'
-        run: |
-          scripts/build-map.sh ${{ matrix.area }} blocks
-          gh release upload map blocks/*.pack --clobber
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: mapper
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: area-*
+          path: out
+          merge-multiple: true
+      - run: chmod +x "$MAPPER"
+      - run: scripts/publish-map.sh out ${{ inputs.force && '--force' || '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
 
-  # What the app offers to download.
-  regions:
-    needs: build
-    if: "!cancelled()"
+  after:
+    needs: [plan, build, publish]
+    if: ${{ always() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      actions: write
+      issues: write
     env:
       GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
-      - uses: actions/checkout@v7
-      - run: rustup toolchain install stable --profile minimal
-      - uses: Swatinem/rust-cache@v2
-      - run: |
-          scripts/list-regions.sh regions.json
-          gh release upload map regions.json --clobber
+      # GitHub switches a schedule off after 60 days without commits, counted from here again.
+      - run: gh api -X PUT "repos/$GH_REPO/actions/workflows/map.yml/enable"
+      - if: ${{ contains(needs.*.result, 'failure') }}
+        env:
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="The map could not be built"
+          text="Some areas keep the map they had: $RUN"
+          issue=$(gh issue list --state open --search "$title in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$issue" ]; then
+            gh issue comment "$issue" --body "$text"
+          else
+            gh issue create --title "$title" --body "$text"
+          fi
