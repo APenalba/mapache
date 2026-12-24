@@ -9,6 +9,8 @@ use crate::http::{Failure, Request, Response};
 /// The server for everywhere but the Americas and Israel.
 const SERVER: &str = "https://rt-xlb-row.waze.com/rtserver/distrib/";
 const APP_VERSION: &str = "5.17.1.0";
+/// The server holds a request for up to 11 seconds when it has no news.
+const TIMEOUT_MS: u32 = 15_000;
 const PROTOCOL: u64 = 234;
 /// As opposed to a comment, or to another driver's report of the same thing.
 const PRIMARY: u64 = 0;
@@ -167,6 +169,7 @@ fn request(path: &str, agent: &str, sequence: u32, body: String) -> Request {
         url: format!("{SERVER}{path}"),
         headers: headers.map(|(k, v)| (k.into(), v.into())).into(),
         body: Some(body.into_bytes()),
+        timeout_ms: Some(TIMEOUT_MS),
     }
 }
 
