@@ -67,10 +67,7 @@ final class Engine {
     @ObservationIgnored private let conditions = PhoneConditions()
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var background = UIBackgroundTaskIdentifier.invalid
-    /// When the position was last of use to somebody.
-    @ObservationIgnored private var usedAt: UInt64?
     @ObservationIgnored private var awakeUntil: UInt64 = 0
-    @ObservationIgnored private var speed = 0.0
     @ObservationIgnored private var hasLoggedPlace = false
     @ObservationIgnored private var unfinished: UnfinishedTrip?
     @ObservationIgnored private var forgetting: Task<Void, Never>?
@@ -306,7 +303,6 @@ final class Engine {
     private func departed() {
         forgetting?.cancel()
         endedTrip = nil
-        usedAt = Clock.nowMs
         stayAwake(seconds: 20)
         tick()
     }
@@ -316,7 +312,6 @@ final class Engine {
             hasLoggedPlace = true
             log("position", "first one, within \(Int(location.horizontalAccuracy)) m")
         }
-        speed = location.speed
         core.located(location: Location(location))
         work()
     }
@@ -328,18 +323,11 @@ final class Engine {
         status = core.status(nowMs: now)
         keepTrip()
 
-        let isRiding = status.trip != nil && speed > 3
-        if dash.isPresent || isVisible || isRiding { usedAt = now }
-        // Without the motorcycle the GPS goes off, but not while somebody puts gloves on or refuels:
-        // with the phone locked it may not start again.
-        let isNeeded = usedAt.map { now < $0 + 600_000 } ?? false
-        position.turn(on: isNeeded && permission != .notDetermined)
-        if !position.isOn { speed = 0 }
-
+        position.turn(on: status.wantsPosition && permission != .notDetermined)
         UIApplication.shared.isIdleTimerDisabled =
             isVisible && dash.isPresent && conditions.isPlugged
 
-        if isNeeded || now < awakeUntil {
+        if status.wantsPosition || now < awakeUntil {
             guard timer == nil else { return }
             let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.tick() }
