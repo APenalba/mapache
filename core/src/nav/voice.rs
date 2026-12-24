@@ -227,6 +227,6 @@ fn is_setting_off(speed: f64, distance_m: f64) -> bool {
 }
 
 /// Where "now" has to be said to be heard in time to brake and turn.
-fn now_distance(speed: f64) -> f64 {
+pub fn now_distance(speed: f64) -> f64 {
     (15.0 + speed * 4.5).clamp(30.0, 220.0)
 }
