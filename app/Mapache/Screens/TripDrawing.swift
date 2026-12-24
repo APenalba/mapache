@@ -117,7 +117,7 @@ struct TripMapContent: MapContent {
             Annotation(sign.name, coordinate: CLLocationCoordinate2D(sign.position)) {
                 SignView(sign: sign, isSmall: detail == .far)
             }
-            .annotationTitles(detail == .close ? .visible : .hidden)
+            .annotationTitles(detail == .close ? .automatic : .hidden)
         }
         ForEach(drawing.routes.filter { !$0.isChosen }) { route in
             if let label = route.label, extras.indices.contains(route.id) {
