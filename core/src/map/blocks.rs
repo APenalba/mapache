@@ -75,12 +75,6 @@ pub struct Blocks {
     paused_until_ms: u64,
 }
 
-/// What there is to do about a block.
-enum Step {
-    Nothing,
-    Fetch(Download),
-}
-
 impl Blocks {
     pub fn new(shelf: Box<dyn Shelf>) -> Self {
         let names = shelf.names();
@@ -166,7 +160,7 @@ impl Blocks {
         since.is_some_and(|since| now_ms < since + HEAD_START_MS)
             && now_ms >= self.paused_until_ms
             && !is_refused
-            && !matches!(self.step(id), Step::Nothing)
+            && self.step(id).is_some()
     }
 
     /// `None` where no block has anything.
@@ -211,17 +205,16 @@ impl Blocks {
         Some((area, table.find(id)?))
     }
 
-    fn step(&self, id: BlockId) -> Step {
+    /// What to fetch next to have a block, `None` if the server has no such block.
+    fn step(&self, id: BlockId) -> Option<Download> {
         if self.index.is_none() {
-            return Step::Fetch(Download::Index);
+            return Some(Download::Index);
         }
-        let Some(area) = self.area(id) else {
-            return Step::Nothing;
-        };
+        let area = self.area(id)?;
         match self.tables.get(&area.file) {
-            Some(Some(table)) if table.find(id).is_none() => Step::Nothing,
-            Some(Some(_)) => Step::Fetch(Download::Block(id)),
-            _ => Step::Fetch(Download::Table(area.first_block())),
+            Some(Some(table)) if table.find(id).is_none() => None,
+            Some(Some(_)) => Some(Download::Block(id)),
+            _ => Some(Download::Table(area.first_block())),
         }
     }
 
@@ -282,12 +275,12 @@ impl Blocks {
                 self.read_table(id);
                 match self.step(id) {
                     // The list may name one that is not there any more.
-                    Step::Nothing => self.pending.retain(|other| *other != id),
-                    Step::Fetch(what) if is_due(self, what) => {
+                    None => self.pending.retain(|other| *other != id),
+                    Some(what) if is_due(self, what) => {
                         next = Some(what);
                         break;
                     }
-                    Step::Fetch(_) => {}
+                    Some(_) => {}
                 }
             }
         }
