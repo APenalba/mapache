@@ -437,7 +437,7 @@ mod tests {
 
     #[test]
     fn a_camera_in_two_lists_is_one_camera() {
-        let centre = LatLon::new(49.6, 6.1).to_world();
+        let centre = LatLon::new(49.6, 0.1).to_world();
         let kind = AlertKind::SpeedCamera;
         let official = |east: f64| Alert {
             limit_kmh: Some(90),
@@ -523,7 +523,7 @@ mod tests {
 
     #[test]
     fn a_section_keeps_both_ends_of_one_list() {
-        let start = LatLon::new(49.6, 6.1).to_world();
+        let start = LatLon::new(49.6, 0.1).to_world();
         let end = start.moved_by(3000.0, 0.0);
         let french = alert(Source::France, 8, AlertKind::SectionStart, end);
         let known = section(Source::Relation, 5, start, end);

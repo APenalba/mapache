@@ -327,7 +327,7 @@ pub struct Trip {
     pub remaining_s: Option<u32>,
     /// Seconds since 1970.
     pub arrival_unix_s: Option<i64>,
-    /// "In 300 m, right onto Rue de Hollerich."
+    /// "In 300 m, right onto Rue de Rivoli."
     pub next: Option<String>,
     /// The times count the traffic of now.
     pub has_traffic: bool,

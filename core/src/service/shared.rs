@@ -277,7 +277,7 @@ fn place(name: &str, position: LatLon) -> Shared {
     })
 }
 
-/// "49.6,6.13", or "49.6,6.13(Name)".
+/// "48.86,2.35", or "48.86,2.35(Name)".
 fn labelled(text: &str) -> Option<Shared> {
     let text = text.strip_prefix("loc:").unwrap_or(text);
     let (at, name) = text.split_once('(').unwrap_or((text, ""));

@@ -1150,7 +1150,7 @@ mod tests {
     #[test]
     fn a_link_with_only_a_name_leaves_for_the_place_it_shows_or_asks() {
         let found = br#"{"features":[{"properties":{"name":"Pharmacy"},
-            "geometry":{"coordinates":[6.131,49.612]}}]}"#;
+            "geometry":{"coordinates":[0.131,49.612]}}]}"#;
         // Photon answers after Google fails.
         let open = |link| {
             let mut engine = engine_at(LatLon::new(41.38, 2.17));
@@ -1161,7 +1161,7 @@ mod tests {
             engine.answered(1000, photon.id, &answer(200, &[], found));
             (engine, photon.request.url)
         };
-        let (engine, url) = open("https://www.google.com/maps/place/Pharmacy/@49.6117,6.13,17z");
+        let (engine, url) = open("https://www.google.com/maps/place/Pharmacy/@49.6117,0.13,17z");
         assert!(url.contains("lat=49.6117"), "{url}");
         assert_eq!(engine.trip().unwrap().destination.name, "Pharmacy");
 

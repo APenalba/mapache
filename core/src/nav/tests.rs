@@ -11,16 +11,16 @@ use crate::units::Units;
 const TOWN: f64 = 13.9;
 const MOTORWAY: f64 = 33.0;
 
-/// Points given as metres east and north of a crossing in Luxembourg.
+/// Points given as metres east and north of a crossing.
 fn path(points: &[(f64, f64)]) -> Vec<World> {
-    let origin = LatLon::new(49.6, 6.1).to_world();
+    let origin = LatLon::new(49.6, 0.1).to_world();
     points
         .iter()
         .map(|&(e, n)| origin.moved_by(e, -n))
         .collect()
 }
 
-/// Four kilometres of streets from Luxembourg's main station.
+/// Four kilometres of the streets of a real city.
 fn city() -> Vec<World> {
     include_str!("city.txt")
         .lines()
@@ -207,7 +207,7 @@ fn close_turns_are_spoken_in_time_and_together() {
         &points,
         &[
             (0.0, Turn::Depart, ""),
-            (600.0, Turn::Right, "rue de Hollerich"),
+            (600.0, Turn::Right, "rue de Rivoli"),
             (720.0, Turn::Left, ""),
             (
                 1320.0,
@@ -231,7 +231,7 @@ fn close_turns_are_spoken_in_time_and_together() {
         texts,
         [
             "Radar de 90 a 300 metros",
-            "En 300 metros, gira a la derecha por la rue de Hollerich",
+            "En 300 metros, gira a la derecha por la rue de Rivoli",
             "Ahora, a la derecha, y después, a la izquierda",
             "Ahora, a la izquierda",
             "En 300 metros, en la rotonda, toma la segunda salida, hacia Esch-sur-Alzette",
