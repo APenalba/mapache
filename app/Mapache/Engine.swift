@@ -79,11 +79,7 @@ final class Engine {
     @ObservationIgnored private var forgetting: Task<Void, Never>?
 
     private init() {
-        let language = Bundle.main.preferredLocalizations.first?.hasPrefix("es") == true ? "es" : "en"
-        let setup = Setup(
-            seed: Data((0..<32).map { _ in UInt8.random(in: .min ... .max) }),
-            mapFolder: Store.maps.path(percentEncoded: false),
-            saved: Store.load("core.json"), language: language)
+        let setup = Self.setup()
         #if DEBUG
             core = Demo.screen == nil ? Mapache(setup: setup) : DemoCore(setup: setup)
             places = Demo.screen == nil ? Store.load("places.json", over: Places()) : Demo.places
@@ -93,10 +89,21 @@ final class Engine {
         #endif
         options = Options.saved(over: .initial)
         dash = DashLink(core: core)
-        voice = Voice(language: language)
+        voice = Voice(language: Self.language)
         status = core.status(nowMs: Clock.nowMs)
         permission = position.permission
         start()
+    }
+
+    private static var language: String {
+        Bundle.main.preferredLocalizations.first?.hasPrefix("es") == true ? "es" : "en"
+    }
+
+    private static func setup() -> Setup {
+        Setup(
+            seed: Data((0..<32).map { _ in UInt8.random(in: .min ... .max) }),
+            mapFolder: Store.maps.path(percentEncoded: false),
+            saved: Store.load("core.json"), language: language)
     }
 
     /// From `init`, because Siri or a shortcut may be the first to need the engine.
@@ -412,18 +419,18 @@ final class Engine {
     }
 
     /// The app was started before the first unlock of the phone, and now its files may be open.
-    /// What the core had saved waits for the next start.
     private func readAgain() {
         guard Store.hasUnread else { return }
+        let setup = Self.setup()
         places = Store.load("places.json", over: places)
         options = Options.saved(over: options)
+        let _: UnfinishedTrip? = Store.load(UnfinishedTrip.file)
+        guard !Store.hasUnread else { return }
+        core.readAgain(setup: setup)
         applyUnits()
-        if status.trip == nil {
-            resumeTrip()
-        } else {
-            unfinished = nil
-            Store.remove(UnfinishedTrip.file)
-        }
+        // If there is a trip by now, it takes the place of the one in the file.
+        unfinished = nil
+        resumeTrip()
         tick()
     }
 

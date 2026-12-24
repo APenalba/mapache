@@ -200,6 +200,17 @@ impl Engine {
         }
     }
 
+    /// The phone starts the app also before its first unlock, when no file can be read. Now they
+    /// can: `shelf` and `saved` as for [`Engine::new`].
+    pub fn read_again(&mut self, seed: [u8; 16], shelf: Box<dyn Shelf>, saved: Option<&[u8]>) {
+        self.atlas = Atlas::new(Some(shelf));
+        if saved.is_some() {
+            self.waze = Waze::new(seed, saved);
+            self.waze_account = saved.map(Into::into);
+        }
+        self.alerts_from = None;
+    }
+
     pub fn set_options(&mut self, options: Options) {
         if options.avoid != self.options.avoid
             && let Some(trip) = &mut self.trip
