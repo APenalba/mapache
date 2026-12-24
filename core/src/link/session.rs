@@ -143,6 +143,8 @@ pub struct Session {
     ready: bool,
     hidden: bool,
     has_answered: bool,
+    /// The rider opened the map page, so pictures have to be answered.
+    is_opened: bool,
     sequence: u16,
     last_heard_ms: u64,
     /// When the first picture since the last answer went out.
@@ -171,6 +173,7 @@ impl Session {
             ready: false,
             hidden: false,
             has_answered: false,
+            is_opened: false,
             sequence: 0,
             last_heard_ms: now_ms,
             unanswered_since_ms: None,
@@ -223,16 +226,17 @@ impl Session {
 
     pub fn is_dead(&self, now_ms: u64) -> bool {
         let silent_ms = now_ms.saturating_sub(self.last_heard_ms);
-        let is_silent = if self.has_answered {
-            let unanswered_ms = self
-                .unanswered_since_ms
-                .map_or(0, |since_ms| now_ms.saturating_sub(since_ms));
-            silent_ms.max(unanswered_ms) > DEAD_AFTER_MS
+        let unanswered_ms = self
+            .unanswered_since_ms
+            .filter(|_| self.has_answered || self.is_opened)
+            .map_or(0, |since_ms| now_ms.saturating_sub(since_ms));
+        let patience_ms = if self.has_answered {
+            DEAD_AFTER_MS
         } else {
-            silent_ms > NEVER_ALIVE_AFTER_MS
+            NEVER_ALIVE_AFTER_MS
         };
         // Nothing is sent to a hidden map, so nothing has to come back.
-        !self.hidden && is_silent
+        !self.hidden && silent_ms.max(unanswered_ms) > patience_ms
     }
 
     pub fn damaged_frames(&self) -> u32 {
@@ -381,7 +385,7 @@ impl Session {
         let event = match (frame.command, &frame.payload[..]) {
             (from_dash::SERIAL, _) => {
                 // Also a dash that greets again: until it has the new key it takes no pictures.
-                (self.ready, self.has_answered) = (false, false);
+                (self.ready, self.has_answered, self.is_opened) = (false, false, false);
                 self.unanswered_since_ms = None;
                 self.pace.forget_pictures();
                 self.send_value(to_dash::HELLO, 1);
@@ -419,7 +423,7 @@ impl Session {
                 Some(3) => Event::ListOpened(ListKind::Favourites),
                 Some(4) => Event::ListOpened(ListKind::Fuel),
                 Some(1) | None if self.ready => {
-                    (self.hidden, self.has_answered) = (false, false);
+                    (self.hidden, self.has_answered, self.is_opened) = (false, false, true);
                     self.unanswered_since_ms = None;
                     self.pace.forget_pictures();
                     self.set_up();
@@ -715,6 +719,22 @@ mod tests {
         assert!(session.is_dead(8201));
         session.receive(8300, &dash(80, &[2, 0]));
         assert!(!session.is_dead(8300));
+    }
+
+    #[test]
+    fn a_map_that_never_moves_after_coming_back_is_dead() {
+        let is_dead = |is_opened: bool| {
+            let mut session = connected();
+            if is_opened {
+                session.receive(100, &dash(55, &[1, 0]));
+            }
+            session.picture(200, b"jpeg");
+            session.receive(20_000, &dash(65, &[0, 80, 0]));
+            assert!(!session.is_dead(20_200));
+            session.is_dead(20_201)
+        };
+        assert!(is_dead(true));
+        assert!(!is_dead(false), "the dash may be on another page");
     }
 
     #[test]
