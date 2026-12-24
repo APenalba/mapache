@@ -6,25 +6,31 @@ cd "$(dirname "$0")/../app"
 
 # The simulator sometimes stops answering: better a missing picture than a stuck runner.
 sim() {
-  echo "simctl $*"
-  perl -e 'alarm shift; exec @ARGV' "${limit:-40}" xcrun simctl "$@"
+  echo "$((SECONDS / 60))m$((SECONDS % 60))s simctl $*" >&2
+  within "${limit:-30}" xcrun simctl "$@"
 }
+within() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+# Whatever is not photographed by then is left out.
+is_late() { [ "$SECONDS" -gt 900 ]; }
 
-phone=$(xcrun simctl list devices available | grep -E 'iPhone [0-9]+ Pro \(' | tail -1 | grep -oE '[0-9A-F-]{36}')
+phone=$(within 60 xcrun simctl list devices available | grep -E 'iPhone [0-9]+ Pro \(' | tail -1 | grep -oE '[0-9A-F-]{36}')
 app=io.github.apenalba.mapache
 sim boot "$phone" || true
 
-xcodebuild -project Mapache.xcodeproj -target Mapache -configuration Debug -sdk iphonesimulator \
+within 480 xcodebuild -project Mapache.xcodeproj -target Mapache -configuration Debug -sdk iphonesimulator \
   -arch "$(uname -m)" SYMROOT="$PWD/build" CODE_SIGN_IDENTITY=- -quiet
 
-limit=300 sim bootstatus "$phone" -b >/dev/null
-until limit=150 sim install "$phone" build/Debug-iphonesimulator/Mapache.app; do
-  # A freshly booted simulator may never answer. The job has a time limit of its own.
+limit=180 sim bootstatus "$phone" -b >/dev/null || true
+for _ in 1 2 3; do
+  limit=90 sim install "$phone" build/Debug-iphonesimulator/Mapache.app && installed=yes && break
+  # A freshly booted simulator may never answer.
   sim shutdown "$phone" || true
-  limit=300 sim bootstatus "$phone" -b >/dev/null
+  limit=120 sim bootstatus "$phone" -b >/dev/null || true
 done
+[ -n "${installed:-}" ] || { echo "The simulator does not answer"; exit 1; }
 
 shoot() {
+  if is_late; then return; fi
   local locale=es_ES
   [ "$2" = es ] || locale=en_GB
   sim terminate "$phone" "$app" 2>/dev/null || true
@@ -38,10 +44,10 @@ shoot() {
 mkdir -p build/screenshots
 sim location "$phone" start --speed=8 38.7105,-9.1372 38.7139,-9.1395 38.7220,-9.1455 || true
 shoot welcome es light
-sim privacy "$phone" grant location-always "$app"
+sim privacy "$phone" grant location-always "$app" || true
 # MapKit takes its time the first time.
 sim launch "$phone" "$app" -screen home || true
-sleep 45
+sleep 30
 for screen in home trip offline search search-found search-failing \
   settings route voice alerts dash maps connection log about; do
   shoot "$screen" es light
@@ -49,18 +55,18 @@ done
 shoot home en light
 shoot settings en light
 
-sim ui "$phone" content_size accessibility-extra-extra-extra-large
+sim ui "$phone" content_size accessibility-extra-extra-extra-large || true
 for screen in home trip settings; do shoot "$screen" es largest; done
-sim ui "$phone" content_size large
+sim ui "$phone" content_size large || true
 
-sim ui "$phone" appearance dark
+sim ui "$phone" appearance dark || true
 for screen in home showing trip settings; do shoot "$screen" es dark; done
-sim ui "$phone" appearance light
+sim ui "$phone" appearance light || true
 
 # A real trip, with real services: left unfinished as if iOS had closed the app at a petrol station.
 sim terminate "$phone" "$app" || true
 sim location "$phone" start --speed=12 38.7105,-9.1372 38.7139,-9.1395 38.7220,-9.1455 || true
-data="$(xcrun simctl get_app_container "$phone" "$app" data)/Library/Application Support"
+data="$(sim get_app_container "$phone" "$app" data)/Library/Application Support" || exit 0
 since_2001=$(($(date +%s) - 978307200))
 echo "{\"date\":$since_2001,\"destination\":{\"name\":\"Cabo da Roca\",\"detail\":\"\",\"latitude\":38.7804,\"longitude\":-9.4989}}" \
   >"$data/trip.json"
