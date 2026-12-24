@@ -4,7 +4,7 @@ const MAGIC: [u8; 4] = *b"nAl@";
 const HEADER: usize = 16;
 const FROM_PHONE: u8 = 6;
 /// The dash only sends short messages. A longer length is a damaged header.
-const MAX_INBOUND: usize = 4096;
+const MAX_INBOUND: usize = 256;
 
 const CRC_TABLE: [u32; 256] = {
     let mut table = [0u32; 256];
@@ -174,5 +174,20 @@ mod tests {
             }
             assert_eq!(speeds, [10, 40, 50], "in chunks of {cut}");
         }
+    }
+
+    #[test]
+    fn rejects_damaged_lengths_without_rejecting_long_text() {
+        let accepted = vec![b'x'; MAX_INBOUND];
+        let too_long = vec![b'x'; MAX_INBOUND + 1];
+        let mut decoder = Decoder::default();
+        decoder.push(&encode(69, false, &[&accepted]));
+        assert_eq!(decoder.next_frame().unwrap().payload.len(), MAX_INBOUND);
+
+        decoder.push(&encode(69, false, &[&too_long]));
+        decoder.push(&speed(40));
+        let frame = decoder.next_frame().unwrap();
+        assert_eq!((frame.command, frame.payload[1]), (65, 40));
+        assert!(decoder.damaged > 0);
     }
 }
