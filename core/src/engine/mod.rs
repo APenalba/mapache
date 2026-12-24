@@ -539,7 +539,7 @@ impl Engine {
     fn end_old_trip(&mut self, now_ms: u64) {
         if self.trip.is_some() && self.presence.is_trip_over(now_ms) {
             self.log("trip: nobody has ridden for hours");
-            self.stop();
+            self.end_trip();
         }
     }
 
@@ -563,7 +563,7 @@ impl Engine {
         };
         if state == Some(RouteState::Arrived) {
             if trip.arrived(now_ms) {
-                self.stop();
+                self.end_trip();
             }
             return;
         }
@@ -571,7 +571,7 @@ impl Engine {
         let is_standing = speed_mps < if has_dash { 0.5 } else { 2.5 };
         if trip.is_parked_at_end(now_ms, fix.position, is_standing) {
             self.confirm(now_ms, self.lang.pick("You have arrived", "Has llegado"));
-            self.stop();
+            self.end_trip();
         } else if state == Some(RouteState::OnRoute)
             && remaining_m.is_some_and(|left_m| trip.drop_passed(left_m))
         {
@@ -880,6 +880,11 @@ impl Engine {
 
     pub fn stop(&mut self) {
         self.new_act();
+        self.end_trip();
+    }
+
+    /// Also when it ends by itself, and then a link that is being opened still leads somewhere.
+    fn end_trip(&mut self) {
         self.trip = None;
         self.navigator.clear_route();
         self.log("trip: stopped");
@@ -1043,6 +1048,15 @@ mod tests {
         engine.search("");
         engine.answered(13_000, link, &late);
         assert!(engine.trip().is_some(), "closing the search is not an act");
+
+        let mut engine = engine_at(LatLon::new(41.38, 2.17));
+        engine.go(1000, place("Yesterday"));
+        let morning_ms = 14 * 3_600_000;
+        assert!(engine.go_to_link(morning_ms, "https://maps.app.goo.gl/abc"));
+        let link = engine.next_call(morning_ms).unwrap().id;
+        assert!(engine.trip().is_none());
+        engine.answered(morning_ms, link, &late);
+        assert!(engine.trip().is_some(), "nor is the end of an old trip");
     }
 
     #[test]
