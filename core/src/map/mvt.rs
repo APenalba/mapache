@@ -223,7 +223,7 @@ fn names<'a>(layer: &'a Layer) -> Option<Names<'a>> {
     let mut names = Names::new();
     for feature in layer.features() {
         let feature = feature?;
-        let label = (feature.text("name"), feature.text("ref"));
+        let label = (feature.text("name:latin"), feature.text("ref"));
         let pairs = feature.lines.iter().flat_map(|line| line.windows(2));
         names.extend(pairs.filter_map(stretch).map(|pair| (pair, label)));
     }
@@ -327,7 +327,7 @@ impl<'a> Builder<'a> {
             };
             // Tiles repeat what lies just outside, for labels cut by their border.
             let inside = point.iter().all(|v| (0..CELL_UNITS).contains(v));
-            if let (Some(name), true) = (self.shared(feature.text("name")), inside) {
+            if let (Some(name), true) = (self.shared(feature.text("name:latin")), inside) {
                 self.cell.places.push(Place {
                     position: self.world(point),
                     kind,

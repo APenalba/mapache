@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use tiny_skia::{
     FillRule, LineCap, LineJoin, Paint, Path, PathBuilder, Pixmap, Rect, Stroke, Transform,
 };
-use ttf_parser::{Face, GlyphId, OutlineBuilder};
+use ttf_parser::{Face, OutlineBuilder};
 
 pub const WIDTH: u32 = 480;
 pub const HEIGHT: u32 = 240;
@@ -130,12 +130,14 @@ fn glyph<'a>(
     character: char,
 ) -> &'a Glyph {
     cache.entry(character).or_insert_with(|| {
-        let id = font.glyph_index(character).unwrap_or(GlyphId(0));
+        // Nothing instead of the box that fonts have for the letters they lack.
+        let id = font.glyph_index(character);
         let mut pen = Pen(PathBuilder::new());
-        font.outline_glyph(id, &mut pen);
+        id.and_then(|id| font.outline_glyph(id, &mut pen));
+        let advance = id.and_then(|id| font.glyph_hor_advance(id));
         Glyph {
             outline: pen.0.finish(),
-            advance: font.glyph_hor_advance(id).unwrap_or(0).into(),
+            advance: advance.unwrap_or(0).into(),
         }
     })
 }
