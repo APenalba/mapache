@@ -62,7 +62,7 @@ impl Provider {
     pub fn suggest(self, text: &str, near: LatLon, lang: Lang) -> Request {
         match self {
             Self::Google => google::suggest(text, near, lang),
-            Self::OpenStreetMap => photon::search(text, near, lang),
+            Self::OpenStreetMap => photon::search(text, Some(near), lang),
         }
     }
 
@@ -73,7 +73,7 @@ impl Provider {
         }
     }
 
-    pub fn search(self, text: &str, near: LatLon, lang: Lang) -> Request {
+    pub fn search(self, text: &str, near: Option<LatLon>, lang: Lang) -> Request {
         match self {
             Self::Google => google::search(text, near, lang),
             Self::OpenStreetMap => photon::search(text, near, lang),

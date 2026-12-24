@@ -50,7 +50,7 @@ pub fn directions(trip: &Trip) -> Request {
 
 /// The part of the world to prefer, 20 km across.
 fn view(near: LatLon) -> String {
-    let span = group(1, &format!("!1d20000!2d{:.6}!3d{:.6}", near.lon, near.lat));
+    let span = group(1, &format!("!1d20000!2d{:.3}!3d{:.3}", near.lon, near.lat));
     group(4, &(span + "!2m0" + &group(3, "!1i1024!2i768") + "!4f13.1")) + "!7i20!10b1"
 }
 
@@ -64,12 +64,14 @@ pub fn suggest(text: &str, near: LatLon, lang: Lang) -> Request {
     ))
 }
 
-pub fn search(text: &str, near: LatLon, lang: Lang) -> Request {
+pub fn search(text: &str, near: Option<LatLon>, lang: Lang) -> Request {
+    let view = near
+        .map(|near| format!("&pb={}", escape(&view(near))))
+        .unwrap_or_default();
     get(format!(
-        "https://www.google.com/search?tbm=map&ie=UTF-8&oe=UTF-8&hl={}&q={}&pb={}",
+        "https://www.google.com/search?tbm=map&ie=UTF-8&oe=UTF-8&hl={}&q={}{view}",
         lang.code(),
-        escape(text),
-        escape(&view(near))
+        escape(text)
     ))
 }
 
@@ -124,7 +126,11 @@ pub fn suggestions(response: &Response) -> Result<Vec<Place>, Failure> {
             position: lat_lon(&row[11])?,
         })
     };
-    Ok(items(&root[0][1]).iter().filter_map(place).collect())
+    let rows = items(&root[0][1]);
+    if !rows.is_empty() && rows.iter().all(|row| row[22][1][0].as_str().is_none()) {
+        return Err(Failure::Unexpected("suggestions"));
+    }
+    Ok(rows.iter().filter_map(place).collect())
 }
 
 pub fn found(response: &Response) -> Result<Vec<Place>, Failure> {
@@ -140,7 +146,13 @@ pub fn found(response: &Response) -> Result<Vec<Place>, Failure> {
             position: lat_lon(&row[9])?,
         })
     };
-    Ok(items(&root[0][1]).iter().filter_map(place).collect())
+    // A list begins with a row that is not a place.
+    let rows = items(&root[0][1]);
+    let places: Vec<_> = rows.iter().filter_map(place).collect();
+    if places.is_empty() && rows.iter().any(|row| row[14].is_array()) {
+        return Err(Failure::Unexpected("search results"));
+    }
+    Ok(places)
 }
 
 pub fn routes(response: &Response) -> Result<Vec<Route>, Failure> {
@@ -460,6 +472,17 @@ mod tests {
 
     fn sample() -> Route {
         routes(&answer(SAMPLE)).unwrap().remove(0)
+    }
+
+    #[test]
+    fn rows_of_words_are_no_places_and_unreadable_rows_a_failure() {
+        let row = |row: &str| answer(format!(")]}}'\n[[\"\",[[{}{row}]]]]", "null,".repeat(22)));
+        let words = row(r#"[null,["petrol station"],null]"#);
+        assert_eq!(suggestions(&words), Ok(Vec::new()));
+        assert!(suggestions(&row("{}")).is_err());
+
+        let only_heading = answer(")]}'\n[[\"\",[[\"\"]]]]");
+        assert_eq!(found(&only_heading), Ok(Vec::new()));
     }
 
     fn step<'a>(route: &'a Route, road: &str, turn: Turn) -> &'a Maneuver {

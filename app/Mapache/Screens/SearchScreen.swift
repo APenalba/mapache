@@ -43,6 +43,7 @@ struct SearchScreen: View {
             .searchable(
                 text: $text, isPresented: $isTyping,
                 placement: .navigationBarDrawer(displayMode: .always), prompt: "Address or place")
+            .onSubmit(of: .search) { engine.searchNow(text) }
             .autocorrectionDisabled()
         }
         .task(id: text) { await search() }

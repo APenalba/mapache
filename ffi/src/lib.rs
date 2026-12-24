@@ -502,6 +502,11 @@ impl Mapache {
         guarded(|| self.engine().search(&text));
     }
 
+    /// Everything there is for a finished text, instead of suggestions.
+    pub fn search_submit(&self, text: String) {
+        guarded(|| self.engine().search_submit(&text));
+    }
+
     pub fn search_results(&self) -> SearchResults {
         guarded(|| self.engine().search_state().into())
     }
