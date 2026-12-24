@@ -22,6 +22,7 @@ use crate::nav::{Navigator, Pose, RouteState, Utterance, roads_near};
 use crate::options::Directions;
 pub use crate::options::{Appearance, Options};
 use crate::route::Place;
+use crate::service::Turns;
 use crate::service::shared::{self, Shared};
 use crate::waze::Waze;
 
@@ -29,8 +30,8 @@ use fuel::Fuel;
 pub use overview::{Overview, RouteLine, Signs};
 pub use painter::Painter;
 pub use screen::Scene;
-use search::Search;
 pub use search::SearchState;
+use search::{Led, Search};
 use stats::Stats;
 pub use trip::{Trip, TripState};
 
@@ -74,10 +75,11 @@ pub enum DashState {
 enum Purpose {
     /// For the trip with this number: the answer for an older one comes too late.
     Trip(u32),
-    Search,
+    Search(u32),
     Fuel,
     Link {
         hops: u8,
+        act: u32,
     },
     Waze,
     Map(Download),
@@ -95,6 +97,8 @@ pub enum LinkProblem {
     NoConnection,
     /// It was understood but led to no place.
     NoPlace,
+    /// It only has a name. The places called like that wait in the search for the rider to choose.
+    SeveralPlaces,
 }
 
 pub struct Engine {
@@ -120,6 +124,9 @@ pub struct Engine {
     overview_revision: u64,
     trip: Option<Trip>,
     trip_number: u32,
+    /// Counts what the rider asks for. A link that opens after something newer is dropped.
+    last_act: u32,
+    turns: Turns,
     search: Search,
     fuel: Fuel,
     link: Option<(Request, u8)>,
@@ -162,6 +169,8 @@ impl Engine {
             overview_revision: 0,
             trip: None,
             trip_number: 0,
+            last_act: 0,
+            turns: Turns::default(),
             search: Search::default(),
             fuel: Fuel::default(),
             link: None,
@@ -282,7 +291,7 @@ impl Engine {
             }
             Event::ListOpened(list) => {
                 if list == ListKind::Fuel {
-                    self.fuel.look_for(now_ms, self.lang);
+                    self.fuel.look_for(now_ms);
                 }
                 self.show_list(list);
             }
@@ -372,13 +381,14 @@ impl Engine {
 
     fn next_request(&mut self, now_ms: u64) -> Option<(Purpose, Request)> {
         if let Some((request, hops)) = self.link.take() {
-            return Some((Purpose::Link { hops }, request));
+            let act = self.last_act;
+            return Some((Purpose::Link { hops, act }, request));
         }
         let near = self.fix.map(|fix| fix.position);
-        if let Some(request) = self.search.poll(now_ms, near, self.lang) {
-            return Some((Purpose::Search, request));
+        if let Some(request) = self.search.poll(now_ms, near, self.lang, &self.turns) {
+            return Some((Purpose::Search(self.search.number()), request));
         }
-        if let Some(request) = self.fuel.poll(now_ms, near, self.lang) {
+        if let Some(request) = self.fuel.poll(now_ms, near, self.lang, &self.turns) {
             return Some((Purpose::Fuel, request));
         }
         let fix = self.fix;
@@ -386,7 +396,8 @@ impl Engine {
             && let Some(trip) = &mut self.trip
         {
             let state = self.navigator.guidance(now_ms).route;
-            if let Some(request) = trip.poll(now_ms, &fix, state, self.options.avoid, self.lang) {
+            let (avoid, turns) = (self.options.avoid, &self.turns);
+            if let Some(request) = trip.poll(now_ms, &fix, state, avoid, self.lang, turns) {
                 return Some((Purpose::Trip(self.trip_number), request));
             }
         }
@@ -412,22 +423,27 @@ impl Engine {
             Purpose::Trip(number) if number == self.trip_number => {
                 self.trip_answered(now_ms, response);
             }
-            Purpose::Trip(_) => {}
-            Purpose::Search => {
-                self.search.answered(now_ms, response);
-                if let Some(place) = self.search.take_destination() {
-                    self.go(now_ms, place);
-                } else if self.search.take_lost_destination() {
-                    self.link_failed(response, LinkProblem::NoPlace);
+            Purpose::Search(number) if number == self.search.number() => {
+                self.search.answered(now_ms, response, &mut self.turns);
+                match self.search.take_link() {
+                    Some(Led::To(place)) => self.go(now_ms, place),
+                    Some(Led::ToSeveral) => self.link_failed(response, LinkProblem::SeveralPlaces),
+                    Some(Led::Nowhere) => self.link_failed(response, LinkProblem::NoPlace),
+                    None => {}
                 }
+            }
+            Purpose::Link { hops, act } if act == self.last_act => {
+                self.link_answered(now_ms, hops, response);
+            }
+            Purpose::Trip(_) | Purpose::Search(_) | Purpose::Link { .. } => {
+                self.log("net: an answer to something older");
             }
             Purpose::Fuel => {
                 let here = self.fix.map(|fix| fix.position);
-                if self.fuel.answered(now_ms, response, here) {
+                if (self.fuel).answered(now_ms, response, here, &mut self.turns) {
                     self.show_list(ListKind::Fuel);
                 }
             }
-            Purpose::Link { hops } => self.link_answered(now_ms, hops, response),
             Purpose::Map(download) => {
                 self.atlas.answered(now_ms, download, response);
                 if matches!(download, Download::Block(_)) {
@@ -463,7 +479,7 @@ impl Engine {
         );
         let outlook = guidance.outlook.filter(|_| keeps_route);
         let remaining_m = outlook.map(|outlook| outlook.remaining_m as f32);
-        let news = trip.answered(now_ms, &fix, remaining_m, response);
+        let news = trip.answered(now_ms, &fix, remaining_m, response, &mut self.turns);
         if let Some(route) = &news.route {
             if news.is_same {
                 self.navigator.renew_route(now_ms, route);
@@ -633,7 +649,20 @@ impl Engine {
 
     // The rider
 
+    /// Whatever was still on its way for something the rider asked before is not wanted any more.
+    fn new_act(&mut self) {
+        self.last_act = self.last_act.wrapping_add(1);
+        self.link = None;
+        self.search.forget_link();
+    }
+
+    /// An empty text is a field that was cleared or closed, not something the rider asks for.
     pub fn search(&mut self, text: &str) {
+        if !text.trim().is_empty() {
+            self.new_act();
+        } else if self.search.is_opening_link() {
+            return;
+        }
         self.search.type_text(text);
     }
 
@@ -642,12 +671,12 @@ impl Engine {
     }
 
     pub fn go(&mut self, now_ms: u64, place: Place) {
+        self.new_act();
         self.log("trip: new destination");
         self.navigator.clear_route();
         self.effects.push_back(Effect::Remember(place.clone()));
         self.trip = Some(Trip::new(now_ms, place));
-        self.trip_number += 1;
-        self.search.forget_destination();
+        self.trip_number = self.trip_number.wrapping_add(1);
     }
 
     /// Chosen on the dash, with the phone out of sight: the voice confirms it.
@@ -669,6 +698,7 @@ impl Engine {
     pub fn go_to_link(&mut self, now_ms: u64, text: &str) -> bool {
         match shared::read(text) {
             Some(found) => {
+                self.new_act();
                 self.follow_link(now_ms, 0, found);
                 true
             }
@@ -689,7 +719,7 @@ impl Engine {
     fn follow_link(&mut self, now_ms: u64, hops: u8, found: Shared) {
         match found {
             Shared::Place(place) => self.go(now_ms, place),
-            Shared::Search { text, .. } => self.search.go_to_first(&text),
+            Shared::Search { text, near } => self.search.open_link(&text, near),
             Shared::Expand(request) if hops < MAX_HOPS => self.link = Some((request, hops)),
             Shared::Expand(_) => {
                 self.log("link: too many hops");
@@ -728,8 +758,8 @@ impl Engine {
 
     /// Finding out where a link leads.
     pub fn is_opening_link(&self) -> bool {
-        let is_link = |purpose: &Purpose| matches!(purpose, Purpose::Link { .. });
-        self.link.is_some() || self.search.has_destination() || self.calls.values().any(is_link)
+        let is_link = |purpose: &Purpose| matches!(purpose, Purpose::Link { act, .. } if *act == self.last_act);
+        self.link.is_some() || self.search.is_opening_link() || self.calls.values().any(is_link)
     }
 
     /// `routes_id` is the list the rider saw: by now there may be another one.
@@ -741,12 +771,13 @@ impl Engine {
         if let Some(route) = trip.and_then(|trip| trip.choose(index)) {
             self.navigator.set_route(&route);
             self.alerts_from = None;
+            self.new_act();
         }
     }
 
     pub fn stop(&mut self) {
+        self.new_act();
         self.trip = None;
-        self.search.forget_destination();
         self.navigator.clear_route();
         self.log("trip: stopped");
     }
@@ -831,5 +862,94 @@ impl Engine {
 
     fn pose(&mut self, now_ms: u64) -> Option<Pose> {
         self.navigator.pose(now_ms)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn place(name: &str) -> Place {
+        Place {
+            name: name.into(),
+            detail: String::new(),
+            position: LatLon::new(41.0, 2.0),
+        }
+    }
+
+    fn engine_at(position: LatLon) -> Engine {
+        let mut engine = Engine::new([7; 16], Lang::Es, None, None, None);
+        let fix = Fix {
+            time_ms: 1000,
+            position,
+            accuracy_m: 5.0,
+            speed_mps: Some(0.0),
+            course_deg: None,
+        };
+        engine.located(fix, 1_700_000_000, 0);
+        engine
+    }
+
+    fn answer(status: u16, headers: &[(&str, &str)], body: &[u8]) -> Response {
+        let own = |(name, value): &(&str, &str)| (name.to_string(), value.to_string());
+        Response {
+            status,
+            headers: headers.iter().map(own).collect(),
+            body: body.into(),
+            ..Response::default()
+        }
+    }
+
+    #[test]
+    fn a_link_that_opens_late_changes_nothing_the_rider_did_since() {
+        let place_in_link = [("location", "https://www.google.com/maps?q=48.0,5.0")];
+        let late = answer(302, &place_in_link, b"");
+        let opened = || {
+            let mut engine = engine_at(LatLon::new(41.38, 2.17));
+            assert!(engine.go_to_link(1000, "https://maps.app.goo.gl/abc"));
+            let call = engine.next_call(1000).unwrap();
+            assert!(engine.is_opening_link());
+            (engine, call.id)
+        };
+        let (mut engine, link) = opened();
+        engine.go(5000, place("Home"));
+        engine.answered(13_000, link, &late);
+        assert_eq!(engine.trip().unwrap().destination.name, "Home");
+
+        let (mut engine, link) = opened();
+        engine.stop();
+        assert!(!engine.is_opening_link());
+        engine.answered(13_000, link, &late);
+        assert!(engine.trip().is_none());
+
+        let (mut engine, link) = opened();
+        engine.search("");
+        engine.answered(13_000, link, &late);
+        assert!(engine.trip().is_some(), "closing the search is not an act");
+    }
+
+    #[test]
+    fn a_link_with_only_a_name_leaves_for_the_place_it_shows_or_asks() {
+        let found = br#"{"features":[{"properties":{"name":"Pharmacy"},
+            "geometry":{"coordinates":[6.131,49.612]}}]}"#;
+        // Photon answers after Google fails.
+        let open = |link| {
+            let mut engine = engine_at(LatLon::new(41.38, 2.17));
+            assert!(engine.go_to_link(1000, link));
+            let google = engine.next_call(1000).unwrap();
+            engine.answered(1000, google.id, &answer(403, &[], b""));
+            let photon = engine.next_call(1000).unwrap();
+            engine.answered(1000, photon.id, &answer(200, &[], found));
+            (engine, photon.request.url)
+        };
+        let (engine, url) = open("https://www.google.com/maps/place/Pharmacy/@49.6117,6.13,17z");
+        assert!(url.contains("lat=49.6117"), "{url}");
+        assert_eq!(engine.trip().unwrap().destination.name, "Pharmacy");
+
+        let (mut engine, _) = open("https://www.google.com/maps/place/Pharmacy");
+        assert!(engine.trip().is_none());
+        assert_eq!(engine.search_state().places.len(), 1);
+        let asks = Effect::LinkFailed(LinkProblem::SeveralPlaces);
+        assert!(std::iter::from_fn(|| engine.next_effect()).any(|effect| effect == asks));
     }
 }

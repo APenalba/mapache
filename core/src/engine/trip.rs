@@ -5,7 +5,7 @@ use crate::http::{Request, Response};
 use crate::lang::Lang;
 use crate::nav::RouteState;
 use crate::route::{Avoid, Place, Route};
-use crate::service::{self, Provider, Turns, departure_bearing};
+use crate::service::{self, Provider, Subject, Turns, departure_bearing};
 
 /// Between two requests after leaving the route. A rider who ignores it should not flood anyone.
 const RETRY_MS: u64 = 8_000;
@@ -33,7 +33,6 @@ pub struct Trip {
     /// Another number means another list of routes.
     pub routes_id: u32,
     pub state: TripState,
-    turns: Turns,
     provider: Option<Provider>,
     /// The provider that knows no way there, so the other one is asked.
     no_way: Option<Provider>,
@@ -64,7 +63,6 @@ impl Trip {
             chosen: 0,
             routes_id: now_ms as u32,
             state: TripState::Calculating,
-            turns: Turns::default(),
             provider: None,
             no_way: None,
             is_waiting: false,
@@ -110,6 +108,7 @@ impl Trip {
         state: Option<RouteState>,
         avoid: Avoid,
         lang: Lang,
+        turns: &Turns,
     ) -> Option<Request> {
         if state == Some(RouteState::OnRoute) && self.route().is_some() {
             // Also after finding the way back alone.
@@ -133,7 +132,7 @@ impl Trip {
         let is_refresh = !self.is_wanted && !is_lost && self.route().is_some();
         let provider = match self.no_way {
             Some(Provider::Google) => Provider::OpenStreetMap,
-            _ => self.turns.next(now_ms)?,
+            _ => turns.next(Subject::Routes, now_ms)?,
         };
         if is_refresh && provider != Provider::Google {
             return None;
@@ -161,6 +160,7 @@ impl Trip {
         fix: &Fix,
         remaining_m: Option<f32>,
         response: &Response,
+        turns: &mut Turns,
     ) -> News {
         self.is_waiting = false;
         let mut news = News {
@@ -188,20 +188,21 @@ impl Trip {
             }
             Ok(routes) => routes,
             Err(failure) => {
-                self.turns.failed(provider, &failure, now_ms);
+                turns.failed(Subject::Routes, provider, &failure, now_ms);
                 if was_no_way {
                     // Google would only say again that it knows none.
                     self.asked_ms = Some(now_ms + PAUSE_MS);
                 } else {
                     // The other provider takes over at once.
-                    self.is_wanted |= !self.is_refresh && self.turns.next(now_ms).is_some();
+                    self.is_wanted |=
+                        !self.is_refresh && turns.next(Subject::Routes, now_ms).is_some();
                 }
                 self.fail_without_route();
                 news.log = format!("trip: {provider:?} failed, {failure:?}");
                 return news;
             }
         };
-        self.turns.succeeded(provider);
+        turns.succeeded(Subject::Routes, provider);
         self.state = TripState::Ready;
         let routes: Vec<_> = routes.into_iter().map(Arc::new).collect();
         // On the route, this answer was asked for its traffic: stay on the same roads if possible.
@@ -329,26 +330,32 @@ mod tests {
             },
         );
         let (on_route, avoid) = (Some(RouteState::OnRoute), Avoid::default());
-        let ask = |trip: &mut Trip, now_ms, state| {
-            trip.poll(now_ms, &fix, state, avoid, Lang::Es).is_some()
+        let mut turns = Turns::default();
+        let ask = |trip: &mut Trip, turns: &Turns, now_ms, state| {
+            trip.poll(now_ms, &fix, state, avoid, Lang::Es, turns)
+                .is_some()
         };
-        assert!(ask(&mut trip, 0, None));
-        assert!(trip.answered(0, &fix, None, &sample).route.is_some());
+        assert!(ask(&mut trip, &turns, 0, None));
+        assert!(
+            trip.answered(0, &fix, None, &sample, &mut turns)
+                .route
+                .is_some()
+        );
         let chosen = trip.choose(slow).unwrap();
         let remaining_m = Some(chosen.length_m());
 
         let mut now_ms = TRAFFIC_EVERY_MS + 1;
-        assert!(ask(&mut trip, now_ms, on_route));
-        let news = trip.answered(now_ms, &fix, remaining_m, &Response::default());
+        assert!(ask(&mut trip, &turns, now_ms, on_route));
+        let news = trip.answered(now_ms, &fix, remaining_m, &Response::default(), &mut turns);
         assert!(news.route.is_none());
         assert!(
-            !ask(&mut trip, now_ms + 1000, on_route),
+            !ask(&mut trip, &turns, now_ms + 1000, on_route),
             "nobody else is asked"
         );
 
         now_ms += 2 * TRAFFIC_EVERY_MS;
-        assert!(ask(&mut trip, now_ms, on_route));
-        let news = trip.answered(now_ms, &fix, remaining_m, &sample);
+        assert!(ask(&mut trip, &turns, now_ms, on_route));
+        let news = trip.answered(now_ms, &fix, remaining_m, &sample, &mut turns);
         assert!(news.is_same && news.saved_minutes.is_none());
     }
 
@@ -376,9 +383,9 @@ mod tests {
             ..Response::default()
         };
         let mut trip = Trip::new(0, place);
-        let mut asked = 0;
+        let (mut asked, mut turns) = (0, Turns::default());
         for now_ms in (0..5 * 60_000).step_by(500) {
-            let request = trip.poll(now_ms, &fix, None, Avoid::default(), Lang::Es);
+            let request = trip.poll(now_ms, &fix, None, Avoid::default(), Lang::Es, &turns);
             if let Some(request) = request {
                 asked += 1;
                 let is_google = request.url.contains("google");
@@ -388,6 +395,7 @@ mod tests {
                     &fix,
                     None,
                     if is_google { &no_way } else { &silence },
+                    &mut turns,
                 );
             }
         }
