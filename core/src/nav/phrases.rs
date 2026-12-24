@@ -1,6 +1,6 @@
 //! Sentences for the rider's ears, and short distances for the eyes.
 
-use std::ops::Range;
+use std::ops::{Range, RangeInclusive};
 
 use super::plan::Step;
 use super::warnings::{Warning, is_speed_camera};
@@ -29,9 +29,11 @@ impl Utterance {
         }
     }
 
-    fn naming(lang: Lang, text: String, name: &str) -> Self {
+    /// `local` is the language of the streets around.
+    fn naming(lang: Lang, text: String, name: &str, local: Option<&'static str>) -> Self {
         let mut said = Self::new(text);
-        if let Some(language) = name_language(name)
+        let letters = language_of_letters(name, local);
+        if let Some(language) = letters.or_else(|| name_language(name))
             && !language.starts_with(lang.code())
             && let Some(start) = said.text.rfind(name)
         {
@@ -173,7 +175,7 @@ pub(super) fn ahead(
     lang: Lang,
     units: Units,
     maneuver: &Maneuver,
-    name: &str,
+    (name, local): (&str, Option<&'static str>),
     metres: f64,
 ) -> Utterance {
     let text = format!(
@@ -183,14 +185,14 @@ pub(super) fn ahead(
         action(lang, maneuver),
         towards(lang, maneuver, name)
     );
-    Utterance::naming(lang, text, name)
+    Utterance::naming(lang, text, name, local)
 }
 
 /// The manoeuvre is here. The road is only worth naming if the rider has not heard it yet.
 pub(super) fn now(
     lang: Lang,
     maneuver: &Maneuver,
-    name: &str,
+    (name, local): (&str, Option<&'static str>),
     then: Option<&Maneuver>,
     announced: bool,
 ) -> Utterance {
@@ -208,7 +210,7 @@ pub(super) fn now(
         text += lang.pick(", and then ", ", y después, ");
         text += &side(lang, then.turn).unwrap_or_else(|| action(lang, then));
     }
-    Utterance::naming(lang, text, name)
+    Utterance::naming(lang, text, name, local)
 }
 
 pub(super) fn arrived(lang: Lang) -> Utterance {
@@ -478,6 +480,31 @@ fn kind_of(name: &str) -> Option<(&'static str, Option<&'static str>)> {
         })
 }
 
+/// Whose letters they are. The voice for one language has nothing to say for those of another.
+const LETTERS: &[(RangeInclusive<char>, &str)] = &[
+    ('\u{370}'..='\u{3ff}', "el-GR"),
+    ('\u{400}'..='\u{52f}', "ru-RU"),
+    ('\u{590}'..='\u{5ff}', "he-IL"),
+    ('\u{600}'..='\u{6ff}', "ar"),
+    ('\u{900}'..='\u{97f}', "hi-IN"),
+    ('\u{e00}'..='\u{e7f}', "th-TH"),
+    ('\u{3040}'..='\u{30ff}', JAPANESE),
+    ('\u{ac00}'..='\u{d7af}', "ko-KR"),
+    ('\u{4e00}'..='\u{9fff}', CHINESE),
+];
+const JAPANESE: &str = "ja-JP";
+const CHINESE: &str = "zh-CN";
+
+fn language_of_letters(name: &str, local: Option<&str>) -> Option<&'static str> {
+    let has = |letters: &RangeInclusive<char>| name.chars().any(|c| letters.contains(&c));
+    let (_, language) = LETTERS.iter().find(|(letters, _)| has(letters))?;
+    // Many names in Japan have Chinese letters alone.
+    match (*language, local) {
+        (CHINESE, Some(JAPANESE)) => Some(JAPANESE),
+        (language, _) => Some(language),
+    }
+}
+
 /// Small words that only one of the languages with shared abbreviations has.
 const WORDS: &[(&str, &str)] = &[
     ("du", "fr-FR"),
@@ -500,7 +527,15 @@ fn language_of_words(name: &str) -> Option<&'static str> {
 /// The language that most of these streets are named in.
 pub(super) fn language_of<'a>(names: impl Iterator<Item = &'a str>) -> Option<&'static str> {
     let mut found: Vec<(&str, u32)> = vec![];
-    for language in names.filter_map(|name| name_language(name).or(language_of_words(name))) {
+    let language = |name| {
+        let letters = language_of_letters(name, None);
+        letters.or(name_language(name)).or(language_of_words(name))
+    };
+    for language in names.filter_map(language) {
+        // One name with letters of its own is enough to tell Japan from China.
+        if language == JAPANESE {
+            return Some(JAPANESE);
+        }
         match found.iter_mut().find(|(known, _)| *known == language) {
             Some((_, times)) => *times += 1,
             None => found.push((language, 1)),
@@ -527,6 +562,8 @@ const STARTS: &[(&str, &str, &str)] = &[
     ("rte", "", "Route"),
     ("chem", "", "Chemin"),
     ("mnt", "", "Montée"),
+    ("leof", "", "Leoforos"),
+    ("jl", "", "Jalan"),
     ("av", "es-ES", "Avenida"),
     ("pl", "es-ES", "Plaza"),
     ("c", "es-ES", "Calle"),
@@ -569,13 +606,17 @@ const ENDS: &[(&str, &str, &str)] = &[
     ("ln", "en-US", "Lane"),
     ("hwy", "en-US", "Highway"),
     ("pkwy", "en-US", "Parkway"),
+    ("pl", "en-US", "Place"),
+    ("cd", "", "Caddesi"),
+    ("sk", "", "Sokak"),
     ("pl", "de-DE", "Platz"),
 ];
 
 /// The name without the abbreviations of maps, which a voice would spell out. `local` is the
-/// language of the streets around.
-pub(super) fn in_full(name: &str, local: Option<&str>) -> String {
-    let local = language_of_words(name).or(local);
+/// language of the streets around, taken for the rider's own as long as nothing tells.
+pub(super) fn in_full(lang: Lang, name: &str, local: Option<&str>) -> String {
+    let own = lang.pick("en-US", "es-ES");
+    let local = language_of_words(name).or(local).or(Some(own));
     let long = |known: &[(&str, &str, &'static str)], word: &str| {
         let word = word.trim_end_matches('.').to_lowercase();
         known
@@ -600,10 +641,19 @@ pub(super) fn in_full(name: &str, local: Option<&str>) -> String {
     {
         return format!("{long} {rest}");
     }
-    if let Some((rest, last)) = name.rsplit_once(' ')
-        && let Some(long) = long(ENDS, last)
-    {
-        return format!("{rest} {long}");
+    if let Some((rest, last)) = name.rsplit_once(' ') {
+        // "US-101 S", as signs in America tell one side of a road from the other.
+        let side = match last {
+            _ if !is_road_number(rest) => None,
+            "N" => Some(lang.pick("North", "Norte")),
+            "S" => Some(lang.pick("South", "Sur")),
+            "E" => Some(lang.pick("East", "Este")),
+            "W" => Some(lang.pick("West", "Oeste")),
+            _ => None,
+        };
+        if let Some(long) = side.or_else(|| long(ENDS, last)) {
+            return format!("{rest} {long}");
+        }
     }
     // Signs list what lies ahead: "A-2/Lleida/Zaragoza".
     let places: Vec<_> = name.split('/').map(str::trim).collect();
@@ -613,9 +663,10 @@ pub(super) fn in_full(name: &str, local: Option<&str>) -> String {
 /// Spanish names roads with an article: "la A3", "el boulevard Royal". Towns have none.
 fn article(name: &str) -> &'static str {
     let first = name.split(['/', ',']).next().unwrap_or_default().trim();
+    let number = first.split(' ').next().unwrap_or_default();
     match kind_of(first) {
         Some((article, _)) => article,
-        None if is_road_number(first) => "la ",
+        None if is_road_number(first) || is_road_number(number) => "la ",
         None => "",
     }
 }
@@ -635,7 +686,10 @@ fn is_road_number(name: &str) -> bool {
 }
 
 fn name_language(name: &str) -> Option<&'static str> {
-    kind_of(name)?.1
+    // "Route 3" is on signs all over the world.
+    let number = name.strip_prefix("Route ").unwrap_or_default();
+    let is_number = number.starts_with(|c: char| c.is_ascii_digit());
+    kind_of(name)?.1.filter(|_| !is_number)
 }
 
 #[cfg(test)]
@@ -652,13 +706,14 @@ mod tests {
                 is_direction,
                 exit: None,
             };
-            towards(Lang::Es, &maneuver, &in_full(name, local))
+            towards(Lang::Es, &maneuver, &in_full(Lang::Es, name, local))
         };
         assert_eq!(said("Nancy", None, true), " hacia Nancy");
         assert_eq!(said("A31", None, true), " por la A31");
         assert_eq!(said("N-II", None, false), " por la N-II");
         assert_eq!(said("N-340a", None, false), " por la N-340a");
         assert_eq!(said("Main St", Some("en-US"), false), " por Main Street");
+        assert_eq!(said("US-101 S", None, false), " por la US-101 Sur");
         let list = said("A-2/Lleida/Zaragoza", None, false);
         assert_eq!(list, " por la A-2, Lleida, Zaragoza");
         for (local, whole) in [
@@ -670,6 +725,26 @@ mod tests {
         }
         let named_by_itself = said("Pl. du Marché", Some("de-DE"), false);
         assert_eq!(named_by_itself, " por la Place du Marché");
+    }
+
+    #[test]
+    fn names_get_a_voice_that_knows_their_letters() {
+        let streets_in_tokyo = ["首都高速中央環状線", "玉川通り"];
+        let local = language_of(streets_in_tokyo.into_iter());
+        for (name, local, language) in [
+            ("首都高速中央環状線", local, Some("ja-JP")),
+            ("长安街", None, Some("zh-CN")),
+            ("Ленинский проспект", None, Some("ru-RU")),
+            ("Rue de Metz", None, Some("fr-FR")),
+            ("Route 3", local, None),
+        ] {
+            let said = Utterance::naming(Lang::En, format!("onto {name}"), name, local);
+            assert_eq!(
+                said.foreign.map(|(_, language)| language),
+                language,
+                "{name}"
+            );
+        }
     }
 
     #[test]

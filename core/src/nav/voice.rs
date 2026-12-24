@@ -192,7 +192,8 @@ impl Voice {
                 false => self.name(next.maneuver),
             };
             let (units, metres) = (self.options.units, next.distance_m);
-            return phrases::ahead(self.lang, units, next.maneuver, &name, metres);
+            let name = (&*name, self.local);
+            return phrases::ahead(self.lang, units, next.maneuver, name, metres);
         }
         let then = outlook.then.as_ref().filter(|then| {
             let gap = then.distance_m - next.distance_m;
@@ -207,7 +208,7 @@ impl Voice {
         phrases::now(
             self.lang,
             next.maneuver,
-            &self.name(next.maneuver),
+            (&self.name(next.maneuver), self.local),
             then.map(|t| t.maneuver),
             announced,
         )
@@ -215,7 +216,7 @@ impl Voice {
 
     fn name(&self, maneuver: &Maneuver) -> String {
         match self.options.speak_streets {
-            true => phrases::in_full(&maneuver.road, self.local),
+            true => phrases::in_full(self.lang, &maneuver.road, self.local),
             false => String::new(),
         }
     }
