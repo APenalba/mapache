@@ -690,7 +690,7 @@ Code and data
 - **Barlow Semi Condensed**, © 2017 The Barlow Project Authors, SIL Open Font License 1.1: [core/fonts/BarlowSemiCondensed-OFL.txt](core/fonts/BarlowSemiCondensed-OFL.txt).
 - **tiny-skia** and **tiny-skia-path**, BSD 3-Clause, and **arrayref**, BSD 2-Clause: see below.
 - **UniFFI** (<https://github.com/mozilla/uniffi-rs>), Mozilla Public License 2.0, used unchanged.
-- The other Rust crates in `Cargo.lock` are under MIT, most of them also under Apache 2.0.
+- The other Rust crates in the app, with their licences and copyright lines, are in [app/Mapache/Licences.txt](app/Mapache/Licences.txt), which the app shows. `scripts/licences.py` writes it.
 
 ## Data
 

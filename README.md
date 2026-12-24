@@ -2,11 +2,13 @@
 
 # Mapache
 
-Navigation on the dash of a Yamaha MT-07, with the iPhone locked in your pocket. *Mapache* is Spanish for raccoon, and has a map in it.
+[![CI](https://github.com/APenalba/mapache/actions/workflows/ci.yml/badge.svg)](https://github.com/APenalba/mapache/actions/workflows/ci.yml)
+
+Navigation on the dash of a Yamaha MT-07, anywhere in the world, with the iPhone locked in your pocket. *Mapache* is Spanish for raccoon, and has a map in it.
 
 ![Nine seconds of a simulated ride](docs/images/ride.webp)
 
-The dash of this bike shows whatever picture the phone sends it, a few times a second. Mapache draws its own map for this one screen, 480×240 pixels, and sends about 20 pictures a second of 4 KB each.
+The dash of this bike shows whatever picture the phone sends it. Mapache draws its own map for this one screen, 480×240 pixels, and sends up to 20 pictures a second of some 4 KB each.
 
 | Day | Night, with a red-light camera ahead |
 |---|---|
@@ -18,16 +20,17 @@ These are the pictures themselves, byte for byte as the dash gets them. The bike
 
 ## What it does
 
-- Starts by itself when you switch the bike on. Nothing to touch.
-- Routes with live traffic, a new one three seconds after a missed turn, and a change of road when that saves more than three minutes.
-- Spoken directions in Spanish or English over your music, which goes down while it talks.
-- Fixed cameras, average-speed sections and the alerts of Waze, only those on your side of the road.
+- Starts by itself when you switch the bike on. If iOS has closed it, an automation of Shortcuts opens it again; the app shows how to make it.
+- Routes with live traffic, a new one some seconds after a missed turn, and a change of road when that saves as many minutes as you say.
+- Spoken directions in Spanish or English over your music, which goes down while it talks: all of them, only the ones at the turn, or none.
+- Fixed cameras, average-speed sections and the alerts of Waze. You choose which ones, how early and with what sound. Those of the other side of the road stay out when the map knows which side they watch.
 - Speed limits, day and night colours, zoom from the handlebar, favourites and petrol stations from the menus of the bike.
+- Kilometres or miles, and roundabouts for traffic on either side of the road.
 - A map on the phone for before you leave: the route and its alternatives, slow traffic, cameras and alerts.
 - "Take me home with Mapache": Siri, shortcuts, and links shared from Google Maps, Apple Maps or Waze.
 - The next turn also in the dash's own view with turns only, without the map.
 - In a tunnel it goes on with the speed the bike reports.
-- An offline map of Luxembourg and 80 km around it. In Spain, Portugal, Andorra, France, Belgium and the west of Germany the app downloads what is around you and along your route, or a whole region before you leave. Elsewhere there is a map while there is a connection, without speed limits or fixed cameras, and Mapache says so.
+- A map of the whole world made from OpenStreetMap. The app downloads what is around you and along your route, or a region or a country before you leave, and works without a connection there. It knows as much as volunteers have put in the map: where nobody has noted a speed limit, it shows none instead of guessing.
 
 **Status:** in use on an MT-07 of 2025.
 
@@ -42,19 +45,19 @@ You need an iPhone with iOS 18 and [SideStore](https://sidestore.io) or AltStore
 
 ## Build
 
-The core is Rust and builds anywhere. The app needs Xcode, but not a Mac of your own: [the workflow](.github/workflows/ci.yml) makes the IPA.
+The core is Rust and builds anywhere; `rustup` installs the version it needs by itself. The app needs Xcode, but not a Mac of your own: [the workflow](.github/workflows/ci.yml) makes the IPA.
 
 ```sh
-cargo test                                           # the core
-scripts/build-map.sh out europe-1                    # an area of the map, from OpenStreetMap
+cargo test                                           # the core, with a simulated ride
 scripts/build-core.sh                                # the core for iOS, with its Swift bindings
 scripts/build-ipa.sh                                 # the app, on a Mac
 ```
 
-To see a ride without a bike, give the simulator a map and a saved route:
+To see a ride without a bike, build an area of the map and give it to the simulator with a saved route. This one goes from Metz to Nancy. An area takes up to 3 GB of downloads and 6 GB of memory; the ready ones are in [the release of the map](https://github.com/APenalba/mapache/releases/tag/map-1).
 
 ```sh
-cargo run --release -p mapache-sim -- map-folder route.json out seconds=120 tunnel=40..70
+scripts/build-map.sh map europe-7
+cargo run --release -p mapache-sim -- map core/src/service/google_sample.json out seconds=120 tunnel=40..70
 ```
 
 [How it works](docs/ARCHITECTURE.md) explains the parts and why they are the way they are.
@@ -68,4 +71,4 @@ cargo run --release -p mapache-sim -- map-folder route.json out seconds=120 tunn
 
 Licences and data sources are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-Mapache is a personal project under the MIT licence. It is not made, approved or supported by Yamaha, Garmin, Google or Waze, and it uses services of the last two that may change without notice. Look at the road first.
+Mapache is a personal project under the MIT licence, and anybody is welcome to use it. It is not made, approved or supported by Yamaha, Garmin, Google or Waze, and it uses services of the last two that may change without notice. Look at the road first.
