@@ -75,6 +75,7 @@ pub struct Trip {
     is_anew: bool,
     /// Asked since it is not clear whether the bike has left the route.
     is_asked_in_doubt: bool,
+    /// Since when a recent position is waited for.
     since_ms: u64,
     asked_ms: Option<u64>,
     /// When the traffic of the routes was read.
@@ -122,6 +123,11 @@ impl Trip {
             arrived_ms: None,
             standing_ms: None,
         }
+    }
+
+    /// The GPS has been off, and the bike may not be where the phone was last.
+    pub fn wait_for_position(&mut self, now_ms: u64) {
+        self.since_ms = now_ms;
     }
 
     /// The rider wants other roads. An answer that is still to come is for the old ones.
