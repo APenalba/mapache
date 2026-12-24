@@ -8,3 +8,7 @@ license.workspace = true
 [dependencies]
 mapache-core = { path = "../../core" }
 zune-jpeg = "0.5"
+
+[dev-dependencies]
+mapache-ffi = { path = "../../ffi" }
+serde_json = "1"

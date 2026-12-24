@@ -15,22 +15,19 @@
 //! - `link=quick`, `link=busy`: the quickest or the slowest link known, always the same, instead of
 //!   one with the stalls and losses of a real ride.
 
-mod dash;
-mod ride;
-
 use std::fs;
 use std::ops::Range;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use dash::{Dash, LinkModel};
 use mapache_core::engine::{Effect, Engine, Painter};
 use mapache_core::http::{Request, Response};
 use mapache_core::lang::Lang;
 use mapache_core::map::Shelf;
 use mapache_core::route::Place;
 use mapache_core::service::Provider;
-use ride::Rider;
+use mapache_sim::dash::{Dash, LinkModel};
+use mapache_sim::ride::Rider;
 
 const STEP_MS: u64 = 5;
 /// The app waits this long before it opens a broken link again.

@@ -7,7 +7,7 @@ license.workspace = true
 
 [lib]
 name = "mapache_ffi"
-crate-type = ["cdylib", "staticlib"]
+crate-type = ["cdylib", "staticlib", "lib"]
 
 [[bin]]
 name = "uniffi-bindgen"
