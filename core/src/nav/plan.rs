@@ -23,6 +23,8 @@ pub struct Step<'a> {
     pub index: usize,
     pub maneuver: &'a Maneuver,
     pub distance_m: f64,
+    /// Metres along the route where it is over: for a roundabout, at the exit.
+    pub end_m: f64,
 }
 
 #[derive(Clone, Debug)]
@@ -65,6 +67,7 @@ impl Plan {
                 index,
                 maneuver,
                 distance_m: (f64::from(maneuver.along_m) - along_m).max(0.0),
+                end_m: *self.ends_m.get(index)?,
             })
         };
         let next = step(index);
