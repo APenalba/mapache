@@ -434,6 +434,26 @@ fn a_route_that_comes_on_the_move_starts_where_the_bike_is() {
 }
 
 #[test]
+fn the_first_turn_of_a_quicker_route_is_said_before_the_news_of_it() {
+    let points = path(&[(0.0, 0.0), (0.0, 800.0), (400.0, 800.0)]);
+    let mut route = Some(route(&points, &[(800.0, Turn::Right, "")]));
+    let mut navigator = Navigator::new(Lang::En);
+    let news = "Changing to a faster route, you save 5 minutes";
+    let ride = ride(&points, TOWN, &[]);
+    let fixes = fixes(&ride, 4.0, &mut Noise::new(3));
+    let mut said = Vec::new();
+    play(&mut navigator, &ride, &fixes, |navigator, moment, _| {
+        if let Some(route) = route.take_if(|_| moment.along_m > 700.0) {
+            navigator.set_route(&route);
+            navigator.tell_change(news.into());
+        }
+        said.extend(navigator.next_announcement(moment.time_ms));
+    });
+    let texts: Vec<_> = said.iter().map(|said| said.text.as_str()).collect();
+    assert_eq!(texts[..2], ["Turn right", news]);
+}
+
+#[test]
 fn a_rider_who_goes_the_other_way_only_hears_to_turn_round() {
     let turns = [(0.0, Turn::Depart, ""), (200.0, Turn::Left, "Rue Neuve")];
     let away = path(&[(0.0, 5.0), (0.0, 700.0)]);

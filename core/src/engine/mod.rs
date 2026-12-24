@@ -559,10 +559,10 @@ impl Engine {
                 format!("Changing to a faster route, you save {minutes} minutes"),
                 format!("Cambio a una ruta más rápida, ahorras {minutes} minutos"),
             );
-            self.confirm(now_ms, text);
+            self.navigator.tell_change(text);
         } else if news.is_other_way {
             let text = self.lang.pick("The route changes", "Cambio de ruta");
-            self.confirm(now_ms, text);
+            self.navigator.tell_change(text.into());
         }
     }
 

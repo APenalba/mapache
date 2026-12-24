@@ -12,7 +12,7 @@ use crate::alert::Alert;
 use crate::geo::{Fix, World};
 use crate::lang::Lang;
 use crate::map::SpeedLimit;
-use crate::options::{AlertSound, Options};
+use crate::options::{AlertSound, Directions, Options};
 use crate::route::{Maneuver, Route, Turn};
 
 #[derive(Default)]
@@ -60,6 +60,13 @@ impl Navigator {
     pub fn tell(&mut self, text: &str) {
         if self.voice.options.alert_sound == AlertSound::VoiceAndTone {
             self.voice.notice = Some(Utterance::from(text.to_owned()));
+        }
+    }
+
+    /// Why the route has just changed, said when no turn is near.
+    pub fn tell_change(&mut self, text: String) {
+        if self.voice.options.directions != Directions::Off {
+            self.voice.news = Some(Utterance::from(text));
         }
     }
 
