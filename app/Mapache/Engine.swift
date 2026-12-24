@@ -87,7 +87,7 @@ final class Engine {
             core = Mapache(setup: setup)
             places = Store.load("places.json", over: Places())
         #endif
-        options = Store.load("options.json", over: .initial)
+        options = Options.saved(over: .initial)
         dash = DashLink(core: core)
         voice = Voice(language: language)
         status = core.status(nowMs: Clock.nowMs)
@@ -408,7 +408,7 @@ final class Engine {
     private func readAgain() {
         guard Store.hasUnread else { return }
         places = Store.load("places.json", over: places)
-        options = Store.load("options.json", over: options)
+        options = Options.saved(over: options)
         applyUnits()
         if status.trip == nil {
             resumeTrip()
