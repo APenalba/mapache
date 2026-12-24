@@ -85,6 +85,7 @@ impl Tracker {
         {
             let speed = self.odometer.speed_at(last);
             progress.on_fix(&Seen {
+                time_ms: last,
                 position: free.position,
                 sigma_m: BEST_ACCURACY_M,
                 course: (speed > COURSE_MPS).then_some(free.heading),
@@ -140,6 +141,7 @@ impl Tracker {
         }
         let speed = self.odometer.speed_at(fix.time_ms);
         let mut seen = Seen {
+            time_ms: fix.time_ms,
             position,
             sigma_m: accuracy.max(BEST_ACCURACY_M),
             course: fix
