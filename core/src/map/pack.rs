@@ -153,10 +153,6 @@ impl Pack {
         self.decode(id, self.cell_bytes(id)?)
     }
 
-    pub fn covers(&self, id: CellId) -> bool {
-        self.cell_bytes(id).is_some()
-    }
-
     fn cell_bytes(&self, id: CellId) -> Option<&[u8]> {
         let grid = &self.grids[id.level as usize];
         let column = id.x.checked_sub(grid.x).filter(|c| *c < grid.width)?;
