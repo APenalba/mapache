@@ -1,13 +1,15 @@
 //! What other drivers report around the rider, read from Waze with an anonymous user.
 
 mod proto;
+mod server;
 mod wire;
 
 use crate::alert::Alert;
 use crate::geo::{Fix, LatLon};
 use crate::http::{Failure, Request, Response};
+use server::Server;
 use std::collections::HashSet;
-use wire::{Account, Area, News, Problem, Session};
+use wire::{Account, Area, News, Problem, Session, blur};
 
 const MINUTE_MS: u64 = 60_000;
 const ASK_EVERY_MS: u64 = 30_000;
@@ -43,6 +45,7 @@ enum Step {
 }
 
 struct Live {
+    server: Server,
     session: Session,
     started_ms: u64,
     asked: u32,
@@ -52,6 +55,8 @@ struct Live {
 
 pub struct Waze {
     account: Account,
+    /// The one for where the rider is.
+    server: Server,
     live: Option<Live>,
     in_flight: Option<Step>,
     alerts: Vec<Alert>,
@@ -74,8 +79,9 @@ impl Waze {
         Self {
             account: saved_account.and_then(Account::load).unwrap_or(Account {
                 installation: random,
-                user: None,
+                users: Default::default(),
             }),
+            server: Server::default(),
             live: None,
             in_flight: None,
             alerts: Vec::new(),
@@ -109,13 +115,18 @@ impl Waze {
         self.account.save()
     }
 
-    /// Call it about once a second. Every request must be answered through
-    /// [`Waze::on_response`], also when it fails. The server may take 11 seconds.
-    pub fn poll(&mut self, now_ms: u64, fix: &Fix) -> Option<Request> {
+    /// Drops the reports that are too old to show. Call it also while nothing is asked.
+    pub fn tick(&mut self, now_ms: u64) {
         if now_ms.saturating_sub(self.answered_ms) > FORGET_AFTER_MS && !self.alerts.is_empty() {
             self.alerts.clear();
             self.revision += 1;
         }
+    }
+
+    /// Call it about once a second. Every request must be answered through
+    /// [`Waze::on_response`], also when it fails. The server may take 11 seconds.
+    pub fn poll(&mut self, now_ms: u64, fix: &Fix) -> Option<Request> {
+        self.tick(now_ms);
         let moved_ms = match self.moved {
             Some((place, since)) if place.distance_to(fix.position) < PARKED_WITHIN_M => since,
             _ => {
@@ -131,6 +142,8 @@ impl Waze {
             return None;
         }
 
+        self.server = Server::at(fix.position);
+        self.live.take_if(|live| live.server != self.server);
         let answered_ms = self.answered_ms;
         self.live.take_if(|live| {
             now_ms.saturating_sub(answered_ms.max(live.started_ms)) > SESSION_IDLE_MS
@@ -171,12 +184,12 @@ impl Waze {
             Step::Ask => self.merge(now_ms, news),
         });
         if let Err(problem) = done {
-            self.fail(now_ms, step, problem);
+            self.fail(now_ms, step, response.status != 0, problem);
         }
     }
 
     fn keep_user(&mut self, news: News) -> Result<(), Problem> {
-        self.account.user = Some(news.user.ok_or(NOTHING_GIVEN)?);
+        self.account.users[self.server as usize] = Some(news.user.ok_or(NOTHING_GIVEN)?);
         Ok(())
     }
 
@@ -188,7 +201,8 @@ impl Waze {
     ) -> Result<(), Problem> {
         let (id, key) = news.session.ok_or(NOTHING_GIVEN)?;
         self.live = Some(Live {
-            session: Session::new(id, key, response),
+            server: self.server,
+            session: Session::new(self.server, id, key, response),
             started_ms: now_ms,
             asked: 0,
             in_view: HashSet::new(),
@@ -226,7 +240,7 @@ impl Waze {
         Ok(())
     }
 
-    fn fail(&mut self, now_ms: u64, step: Step, problem: Problem) {
+    fn fail(&mut self, now_ms: u64, step: Step, is_answered: bool, problem: Problem) {
         // The server believes we got the lost answer. Only a new session repeats it.
         self.live = None;
         let reason = match problem {
@@ -238,13 +252,15 @@ impl Waze {
                 Failure::Refused
             }
             Problem::UnknownUser => {
-                self.account.user = None;
+                self.account.users[self.server as usize] = None;
                 Failure::Refused
             }
             Problem::Other(reason) => reason,
         };
-        // Whatever goes wrong with registering, trying again soon would pile up users.
-        let wait_ms = if reason == Failure::Refused || matches!(step, Step::Register) {
+        // A failed registration may still have made a user: trying again soon would pile them up. With no
+        // answer at all, most likely the request never got there.
+        let is_registering = matches!(step, Step::Register) && is_answered;
+        let wait_ms = if reason == Failure::Refused || is_registering {
             self.refused += 1;
             5 * MINUTE_MS * 3u64.pow(self.refused.min(5) - 1)
         } else {
@@ -277,7 +293,10 @@ fn area(fix: &Fix, far: bool) -> Area {
     let centre = fix
         .position
         .to_world()
-        .moved_by(east * shift, -north * shift);
+        .moved_by(east * shift, -north * shift)
+        .to_lat_lon();
+    // Standing still, the middle of the view is the rider.
+    let centre = LatLon::new(blur(centre.lat), blur(centre.lon)).to_world();
     let north_west = centre.moved_by(-half, -half).to_lat_lon();
     let south_east = centre.moved_by(half, half).to_lat_lon();
     Area([
