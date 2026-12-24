@@ -83,11 +83,14 @@ pub fn road(tags: &Tags) -> Option<RoadTags> {
         _ => roundabout || kind == "motorway",
     };
     let limit = |key: &str| tags.get(key).and_then(|value| parse_limit(value));
+    let motorcycles = limit("maxspeed:motorcycle");
     let both = limit("maxspeed");
     let of_lanes = |key: &str| tags.get(key).and_then(|value| limit_of_lanes(value));
     let all_lanes = of_lanes("maxspeed:lanes");
     let mut limits = ["forward", "backward"].map(|way| {
-        limit(&format!("maxspeed:{way}"))
+        limit(&format!("maxspeed:motorcycle:{way}"))
+            .or(motorcycles)
+            .or_else(|| limit(&format!("maxspeed:{way}")))
             .or(both)
             .or_else(|| of_lanes(&format!("maxspeed:lanes:{way}")))
             .or(all_lanes)
@@ -322,6 +325,23 @@ mod tests {
         assert_eq!(limits(&both), [kmh(90); 2]);
         let forward = [("maxspeed:lanes:forward", "70|70")];
         assert_eq!(limits(&forward), [kmh(70), None]);
+    }
+
+    #[test]
+    fn a_limit_for_motorcycles_comes_first() {
+        let limits = |tags: &[(&'static str, &'static str)]| {
+            let road = [("highway", "primary"), ("maxspeed", "100")];
+            super::road(&tags.iter().copied().chain(road).collect())
+                .unwrap()
+                .limits
+        };
+        let kmh = |kmh| Some(Limit::Kmh(kmh));
+        assert_eq!(limits(&[("maxspeed:motorcycle", "70")]), [kmh(70); 2]);
+        let forward = [("maxspeed:motorcycle:forward", "70")];
+        assert_eq!(limits(&forward), [kmh(70), kmh(100)]);
+        for value in ["45;50", "implicit", "no"] {
+            assert_eq!(limits(&[("maxspeed:motorcycle", value)]), [kmh(100); 2]);
+        }
     }
 
     #[test]
