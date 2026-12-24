@@ -42,19 +42,19 @@ enum Store {
         return url
     }()
 
-    static func load<Value: Decodable>(_ name: String) -> Value? {
-        guard let data = try? Data(contentsOf: folder.appending(path: name)) else { return nil }
+    @MainActor static func load<Value: Decodable>(_ name: String) -> Value? {
+        guard let data = read(name) else { return nil }
         do {
             return try JSONDecoder().decode(Value.self, from: data)
         } catch {
-            LogFile.shared.add("store", "\(name) cannot be read: \(error)")
+            setAside(name, because: error)
             return nil
         }
     }
 
     /// Fills in what an older version did not know yet.
-    static func load<Value: Codable>(_ name: String, over initial: Value) -> Value {
-        guard let data = try? Data(contentsOf: folder.appending(path: name)) else { return initial }
+    @MainActor static func load<Value: Codable>(_ name: String, over initial: Value) -> Value {
+        guard let data = read(name) else { return initial }
         do {
             let known = try JSONSerialization.jsonObject(with: JSONEncoder().encode(initial))
             let saved = try JSONSerialization.jsonObject(with: data)
@@ -64,16 +64,45 @@ enum Store {
             let whole = try JSONSerialization.data(withJSONObject: known.merging(saved) { $1 })
             return try JSONDecoder().decode(Value.self, from: whole)
         } catch {
-            LogFile.shared.add("store", "\(name) cannot be read: \(error)")
+            setAside(name, because: error)
             return initial
         }
     }
 
-    static func remove(_ name: String) {
+    /// There are files that could not be opened, as happens before the first unlock of the phone.
+    /// They are not written until a read has worked, or what they hold would be lost.
+    @MainActor static var hasUnread: Bool { !unread.isEmpty }
+    @MainActor private static var unread: Set<String> = []
+
+    @MainActor private static func read(_ name: String) -> Data? {
+        do {
+            let data = try Data(contentsOf: folder.appending(path: name))
+            unread.remove(name)
+            return data
+        } catch CocoaError.fileReadNoSuchFile {
+            unread.remove(name)
+        } catch {
+            unread.insert(name)
+            LogFile.shared.add("store", "\(name) cannot be opened: \(error)")
+        }
+        return nil
+    }
+
+    /// Keeps a damaged file under another name, because this one will be written again.
+    private static func setAside(_ name: String, because error: any Error) {
+        LogFile.shared.add("store", "\(name) is damaged: \(error)")
+        let damaged = folder.appending(path: "damaged-\(name)")
+        try? FileManager.default.removeItem(at: damaged)
+        try? FileManager.default.moveItem(at: folder.appending(path: name), to: damaged)
+    }
+
+    @MainActor static func remove(_ name: String) {
+        unread.remove(name)
         try? FileManager.default.removeItem(at: folder.appending(path: name))
     }
 
-    static func save(_ value: some Encodable, as name: String) {
+    @MainActor static func save(_ value: some Encodable, as name: String) {
+        guard !unread.contains(name) else { return }
         do {
             try JSONEncoder().encode(value).write(
                 to: folder.appending(path: name),
