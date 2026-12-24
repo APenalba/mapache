@@ -102,6 +102,7 @@ impl View {
             self.tunnel_change_ms = None;
         } else if now_ms >= *self.tunnel_change_ms.get_or_insert(now_ms) + TUNNEL_AFTER_MS {
             self.in_tunnel = in_tunnel;
+            self.tunnel_change_ms = None;
         }
     }
 
