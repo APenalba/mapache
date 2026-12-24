@@ -20,10 +20,15 @@ impl Shelf for Folder {
     fn write(&self, name: &str, bytes: &[u8]) -> bool {
         // iOS may stop the app halfway, and half a file must not pass for a block.
         let unfinished = self.0.join("unfinished");
-        fs::create_dir_all(&self.0)
+        let is_written = fs::create_dir_all(&self.0)
             .and_then(|()| fs::write(&unfinished, bytes))
             .and_then(|()| fs::rename(&unfinished, self.0.join(name)))
-            .is_ok()
+            .is_ok();
+        if !is_written {
+            // It takes the little room that is left.
+            let _ = fs::remove_file(&unfinished);
+        }
+        is_written
     }
 
     fn remove(&self, name: &str) {

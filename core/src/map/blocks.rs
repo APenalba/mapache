@@ -66,6 +66,14 @@ pub struct Blocks {
     /// The regions the rider asked for, and their blocks that are not here yet.
     chosen: Vec<String>,
     pending: Vec<BlockId>,
+    /// All the blocks of those regions, and when those on the shelf were built, as far as known.
+    chosen_blocks: Vec<BlockId>,
+    dates: HashMap<BlockId, u32>,
+    /// Downloads cost nothing, so what is old is renewed also far from the rider.
+    is_free: bool,
+    /// The shelf had no room the last time. Until then only what is near is worth fetching.
+    is_full: bool,
+    full_until_ms: u64,
     turns: HashMap<Download, Turn>,
     /// How many times in a row something was refused.
     refusals: HashMap<Download, u32>,
@@ -100,10 +108,11 @@ impl Blocks {
         self.shelf.as_ref()?.read(name)
     }
 
-    fn write(&self, name: &str, bytes: &[u8]) -> bool {
-        self.shelf
-            .as_ref()
-            .is_some_and(|shelf| shelf.write(name, bytes))
+    fn write(&mut self, name: &str, bytes: &[u8]) -> bool {
+        let shelf = self.shelf.as_ref();
+        let is_written = shelf.is_some_and(|shelf| shelf.write(name, bytes));
+        self.is_full |= !is_written;
+        is_written
     }
 
     /// Opens what is near the rider and closes the rest. Returns the blocks that were opened.
@@ -253,18 +262,22 @@ impl Blocks {
         near.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
         let ahead = self.ahead.iter().filter(|id| !self.near.contains_key(id));
         let ahead = ahead.filter(|id| !self.kept.contains(id));
-        let mut wanted: Vec<BlockId> = near
-            .iter()
-            .map(|(_, _, id)| *id)
-            .chain(ahead.copied())
-            .collect();
-        wanted.extend(&self.pending);
+        let mut wanted: Vec<BlockId> = near.iter().map(|(_, _, id)| *id).collect();
+        if now_ms >= self.full_until_ms {
+            wanted.extend(ahead);
+            wanted.extend(&self.pending);
+            if self.is_free {
+                self.read_date();
+                wanted.extend(self.old_blocks());
+            }
+        }
 
         let is_due = |blocks: &Self, what| {
             let turn = blocks.turns.get(&what).copied().unwrap_or_default();
             turn.is_due(now_ms)
         };
-        let is_index_wanted = !self.near.is_empty() || !wanted.is_empty();
+        let is_renewing = self.is_free && !self.chosen_blocks.is_empty();
+        let is_index_wanted = !self.near.is_empty() || !wanted.is_empty() || is_renewing;
         let mut next = None;
         if self.is_list_wanted && is_due(self, Download::Regions) {
             next = Some(Download::Regions);
@@ -288,6 +301,29 @@ impl Blocks {
         let request = self.request(what)?;
         self.turns.insert(what, Turn::ask(now_ms, PATIENCE_MS));
         Some((what, request))
+    }
+
+    /// Looks at when one more block of the chosen regions was built. One at a time, because the
+    /// whole block is read.
+    fn read_date(&mut self) {
+        let mut blocks = self.chosen_blocks.iter().copied();
+        let next = blocks.find(|id| self.kept.contains(id) && !self.dates.contains_key(id));
+        if let Some(id) = next {
+            let pack = self.read(&id.file_name()).and_then(Pack::open);
+            // A broken one is as old as can be.
+            self.dates
+                .insert(id, pack.map_or(0, |pack| pack.build_date()));
+        }
+    }
+
+    /// Those of the chosen regions the server has a newer one of.
+    fn old_blocks(&self) -> impl Iterator<Item = BlockId> {
+        let blocks = self.chosen_blocks.iter().copied();
+        blocks.filter(|id| {
+            let date = self.dates.get(id).filter(|_| self.kept.contains(id));
+            date.zip(self.area(*id))
+                .is_some_and(|(date, area)| *date < area.date)
+        })
     }
 
     fn request(&self, what: Download) -> Option<Request> {
@@ -356,6 +392,9 @@ impl Blocks {
             }
         };
         self.turns.insert(what, turn);
+        if self.is_full {
+            self.full_until_ms = now_ms + LONG_PAUSE_MS;
+        }
         if response.status == 404 && what != Download::Index {
             // The file has given way to a newer one, which the index knows.
             let index = self.turns.entry(Download::Index).or_default();
@@ -400,7 +439,9 @@ impl Blocks {
         let bytes = part(response, range.end - range.start)?;
         let pack = Pack::open(bytes.to_vec()).ok_or(wrong)?;
         if self.write(&id.file_name(), bytes) {
+            self.is_full = false;
             self.kept.insert(id);
+            self.dates.insert(id, pack.build_date());
             self.pending.retain(|other| *other != id);
         }
         Ok(pack)
@@ -448,9 +489,30 @@ impl Blocks {
             .iter()
             .filter(|region| self.chosen.contains(&region.id));
         let blocks = chosen.flat_map(|region| &region.blocks).copied();
-        self.pending = blocks
-            .filter(|id| !self.kept.contains(id) && seen.insert(*id))
-            .collect();
+        self.chosen_blocks = blocks.filter(|id| seen.insert(*id)).collect();
+        let missing = self.chosen_blocks.iter().copied();
+        self.pending = missing.filter(|id| !self.kept.contains(id)).collect();
+    }
+
+    pub fn set_free(&mut self, is_free: bool) {
+        self.is_free = is_free;
+    }
+
+    /// Whether the phone has no room for what is downloaded.
+    pub fn is_full(&self) -> bool {
+        self.is_full
+    }
+
+    /// The rider may have made room.
+    fn try_to_keep_again(&mut self) {
+        self.is_full = false;
+        self.full_until_ms = 0;
+        for id in &self.pending {
+            let what = Download::Block(*id);
+            if self.turns.get(&what).is_some_and(|turn| !turn.in_flight(0)) {
+                self.turns.remove(&what);
+            }
+        }
     }
 
     pub fn regions(&self) -> Vec<RegionState> {
@@ -481,6 +543,7 @@ impl Blocks {
         for (what, _) in self.refusals.drain() {
             self.turns.remove(&what);
         }
+        self.try_to_keep_again();
     }
 
     /// Fetches no more of it. What is here stays.
@@ -505,6 +568,7 @@ impl Blocks {
                 }
             }
         }
+        self.try_to_keep_again();
     }
 
     fn set_chosen(&mut self, id: &str, is_chosen: bool) {
@@ -537,10 +601,13 @@ impl Blocks {
 mod tests {
     use super::*;
     use crate::map::pack;
-    use std::sync::{Arc, Mutex};
+    use std::sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    };
 
     #[derive(Clone, Default)]
-    struct Drawer(Arc<Mutex<HashMap<String, Vec<u8>>>>);
+    struct Drawer(Arc<Mutex<HashMap<String, Vec<u8>>>>, Arc<AtomicBool>);
 
     impl Shelf for Drawer {
         fn names(&self) -> Vec<String> {
@@ -552,8 +619,11 @@ mod tests {
         }
 
         fn write(&self, name: &str, bytes: &[u8]) -> bool {
-            self.0.lock().unwrap().insert(name.into(), bytes.into());
-            true
+            let is_full = self.1.load(Ordering::Relaxed);
+            if !is_full {
+                self.0.lock().unwrap().insert(name.into(), bytes.into());
+            }
+            !is_full
         }
 
         fn remove(&self, name: &str) {
@@ -698,6 +768,49 @@ mod tests {
         let mut blocks = Blocks::new(Box::new(drawer));
         assert_eq!(blocks.rider_at(place).len(), 1);
         assert_eq!(new.serve(&mut blocks, 0), [Download::Index]);
+    }
+
+    #[test]
+    fn a_region_is_renewed_when_it_costs_nothing() {
+        let mut blocks = Blocks::new(Box::new(Drawer::default()));
+        let [old, new] = [20_261_201, 20_270_101].map(Server::new);
+        blocks.show_regions();
+        blocks.download_region("a");
+        assert_eq!(old.serve(&mut blocks, 0).len(), 6);
+        assert!(
+            new.serve(&mut blocks, DAY_MS)
+                .iter()
+                .all(|what| *what == Download::Regions)
+        );
+        blocks.set_free(true);
+        let downloads = new.serve(&mut blocks, 2 * DAY_MS);
+        let is_block = |what: &&Download| matches!(what, Download::Block(_));
+        assert_eq!(downloads.iter().filter(is_block).count(), 3);
+        assert!(new.serve(&mut blocks, 2 * DAY_MS + 1).is_empty());
+    }
+
+    #[test]
+    fn a_full_phone_is_said_and_not_filled_again_and_again() {
+        let drawer = Drawer::default();
+        let server = Server::new(20_261_201);
+        let mut blocks = Blocks::new(Box::new(drawer.clone()));
+        blocks.show_regions();
+        blocks.download_region("a");
+        server.serve(&mut blocks, 0);
+        blocks.remove_region("a");
+        assert!(!blocks.is_full());
+
+        drawer.1.store(true, Ordering::Relaxed);
+        blocks.download_region("a");
+        assert_eq!(server.serve(&mut blocks, 1).len(), 1);
+        assert!(blocks.is_full());
+        assert!(server.serve(&mut blocks, LONG_PAUSE_MS).is_empty());
+
+        drawer.1.store(false, Ordering::Relaxed);
+        blocks.download_region("a");
+        assert_eq!(server.serve(&mut blocks, LONG_PAUSE_MS).len(), 3);
+        assert!(!blocks.is_full());
+        assert_eq!(kept(&blocks), [3, 1]);
     }
 
     #[test]

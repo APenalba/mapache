@@ -124,6 +124,16 @@ impl Atlas {
         self.blocks.is_stuck(now_ms)
     }
 
+    /// Whether the phone has no room for what is downloaded.
+    pub fn is_full(&self) -> bool {
+        self.blocks.is_full()
+    }
+
+    /// Whether downloads cost the rider nothing.
+    pub fn set_free(&mut self, is_free: bool) {
+        self.blocks.set_free(is_free);
+    }
+
     /// Where the rider will be later on.
     pub fn route_along(&mut self, points: impl Iterator<Item = World>) {
         self.blocks.route_along(points);
