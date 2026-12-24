@@ -308,7 +308,7 @@ impl Engine {
         };
         let entries = places.iter().map(|place| {
             let distance = here.map_or(0.0, |here| here.distance_to(place.position));
-            (place.name.as_str(), (distance / 1000.0) as f32)
+            (place.name.as_str(), distance)
         });
         session.show_list(list, entries);
     }

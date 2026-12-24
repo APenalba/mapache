@@ -1,6 +1,7 @@
 //! Turn directions in the dash's own words, for its view without a map.
 
 use crate::route::Turn;
+use crate::units::Units;
 
 /// The most turns the dash takes at once, and the longest texts.
 const LIST_LENGTH: usize = 50;
@@ -30,10 +31,10 @@ pub struct ListedTurn {
 }
 
 impl Guidance {
-    pub(super) fn encode(&self) -> Vec<u8> {
+    pub(super) fn encode(&self, units: Units) -> Vec<u8> {
         let road = super::cut(&self.road, MAX_ROAD);
-        let (near, near_unit) = crate::units::Units::Metric.distance(self.distance_m);
-        let (far, far_unit) = crate::units::Units::Metric.distance(self.remaining_m);
+        let (near, near_unit) = units.distance(self.distance_m);
+        let (far, far_unit) = units.distance(self.remaining_m);
         const LANES: u8 = 0;
         [
             &[self.icon][..],
@@ -52,14 +53,18 @@ impl Guidance {
 }
 
 /// The payloads of the list's header and of its turns from `from` on.
-pub(super) fn encode_list(turns: &[ListedTurn], from: usize) -> (Vec<u8>, Vec<Vec<u8>>) {
+pub(super) fn encode_list(
+    turns: &[ListedTurn],
+    from: usize,
+    units: Units,
+) -> (Vec<u8>, Vec<Vec<u8>>) {
     let left = &turns[from.min(turns.len())..];
     let count = left.len().min(LIST_LENGTH);
     let has_more = left.len() > count;
     let header = [&(count as u16).to_le_bytes()[..], &[has_more.into()]].concat();
     let item = |(index, turn): (usize, &ListedTurn)| {
         let text = super::cut(&turn.text, MAX_INSTRUCTION);
-        let (leg, unit) = crate::units::Units::Metric.distance(turn.leg_m);
+        let (leg, unit) = units.distance(turn.leg_m);
         [
             &(index as u16).to_le_bytes()[..],
             &[turn.icon, text.len() as u8, unit.len() as u8],
@@ -123,7 +128,7 @@ mod tests {
             index: 0,
         };
         let expected = b"\x22\0\0\x48\x43\x01\x0B\0\0\x40\x41\x02\x0E\0\0\0\0mCalle Mayorkm";
-        assert_eq!(guidance.encode(), expected);
+        assert_eq!(guidance.encode(Units::Metric), expected);
     }
 
     #[test]
@@ -133,7 +138,7 @@ mod tests {
             text: "Avenida".into(),
             leg_m: 1210.0,
         };
-        let (header, items) = encode_list(&vec![turn; 60], 5);
+        let (header, items) = encode_list(&vec![turn; 60], 5, Units::Metric);
         assert_eq!(header, [50, 0, 1]);
         assert_eq!(items.len(), 50);
         assert_eq!(items[0], b"\x05\0\x12\x07\x02\x9A\x99\x99\x3FkmAvenida");

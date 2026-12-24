@@ -185,6 +185,7 @@ impl Engine {
         let Some(session) = &mut self.session else {
             return;
         };
+        session.set_units(self.options.units);
         session.set_night(night);
         session.set_saved_places(self.places.home.is_some(), self.places.work.is_some());
         session.set_street(guidance.road.map_or("", |road| road.name()));
