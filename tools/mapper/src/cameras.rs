@@ -248,8 +248,6 @@ fn merge_sections(official: Vec<Alert>, volunteers: Vec<Alert>) -> Vec<Alert> {
 
 fn merge_cameras(official: Vec<Alert>, volunteers: Vec<Alert>) -> Vec<Alert> {
     const SAME_M: f64 = 150.0;
-    const REPEATED_M: f64 = 60.0;
-    const REPEATED_AHEAD_M: f64 = 150.0;
     let mut pairs = Vec::new();
     for (i, a) in official.iter().enumerate() {
         for (j, b) in volunteers.iter().enumerate() {
@@ -278,26 +276,58 @@ fn merge_cameras(official: Vec<Alert>, volunteers: Vec<Alert>) -> Vec<Alert> {
     }
     let rest = volunteers.into_iter().enumerate();
     for (_, camera) in rest.filter(|(j, _)| !used.contains(j)) {
-        let repeated = merged.iter().any(|other| {
-            if other.kind != camera.kind || !are_close(other, &camera) {
-                return false;
-            }
-            let apart = other.position.distance_to(camera.position);
-            match other.heading_deg.zip(camera.heading_deg) {
-                Some(headings) if opposite(headings) => false,
-                Some((a, b)) if bearing_difference(a.into(), b.into()) < 30.0 => {
-                    let limits = other.limit_kmh.zip(camera.limit_kmh);
-                    apart < REPEATED_M
-                        || (apart < REPEATED_AHEAD_M && limits.is_none_or(|(a, b)| a == b))
-                }
-                _ => apart < REPEATED_M,
-            }
-        });
+        let repeated = merged.iter().any(|other| is_repeated(other, &camera));
         if !repeated {
             merged.push(camera);
         }
     }
     merged
+}
+
+fn is_repeated(other: &Alert, camera: &Alert) -> bool {
+    const REPEATED_M: f64 = 60.0;
+    const REPEATED_AHEAD_M: f64 = 150.0;
+    if other.kind != camera.kind || !are_close(other, camera) {
+        return false;
+    }
+    let apart = other.position.distance_to(camera.position);
+    match other.heading_deg.zip(camera.heading_deg) {
+        Some(headings) if opposite(headings) => false,
+        Some((a, b)) if bearing_difference(a.into(), b.into()) < 30.0 => {
+            let limits = other.limit_kmh.zip(camera.limit_kmh);
+            apart < REPEATED_M || (apart < REPEATED_AHEAD_M && limits.is_none_or(|(a, b)| a == b))
+        }
+        _ => apart < REPEATED_M,
+    }
+}
+
+/// Once the roads have told where each camera looks, more of them turn out to be the same one: those
+/// one behind the other on a road. Official lists know what they say.
+pub fn drop_repeated(cameras: &mut Vec<Alert>) {
+    const ASIDE_M: f64 = 30.0;
+    let is_volunteer = |camera: &Alert| {
+        [Source::Node, Source::Relation]
+            .map(|source| source as u64)
+            .contains(&(camera.id >> 56))
+    };
+    let is_end = |kind| matches!(kind, AlertKind::SectionStart | AlertKind::SectionEnd);
+    let is_behind = |other: &Alert, camera: &Alert| {
+        let Some(heading) = other.heading_deg.filter(|_| camera.heading_deg.is_some()) else {
+            return false;
+        };
+        let (east, south) = camera.position.offset_from(other.position);
+        let (sin, cos) = f64::from(heading).to_radians().sin_cos();
+        (east * cos + south * sin).abs() < ASIDE_M
+    };
+    let mut kept: Vec<Alert> = Vec::with_capacity(cameras.len());
+    for camera in cameras.drain(..) {
+        let is_same = |other: &Alert| is_repeated(other, &camera) && is_behind(other, &camera);
+        let can_go = is_volunteer(&camera) && !is_end(camera.kind);
+        if !can_go || !kept.iter().any(is_same) {
+            kept.push(camera);
+        }
+    }
+    *cameras = kept;
 }
 
 /// A quick look at the grid saves most of the trigonometry.
@@ -435,6 +465,22 @@ mod tests {
         assert_eq!(merged[0].position, volunteer(1, 80.0, None).position);
         assert_eq!(merged[0].heading_deg, Some(10.0));
         assert_eq!(merged[0].limit_kmh, Some(90));
+
+        // The roads have said that two look the same way: on one road, and on two side by side.
+        let mut found = [
+            (1, 0.0, 0.0),
+            (2, 0.0, 100.0),
+            (3, 100.0, 0.0),
+            (4, 0.0, 200.0),
+        ]
+        .map(|(id, east, south)| Alert {
+            position: centre.moved_by(east, south),
+            ..volunteer(id, 0.0, Some(3.0))
+        })
+        .to_vec();
+        drop_repeated(&mut found);
+        let ids: Vec<u64> = found.iter().map(|camera| camera.id & 0xff).collect();
+        assert_eq!(ids, [1, 3, 4]);
     }
 
     #[test]
