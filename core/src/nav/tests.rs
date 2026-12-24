@@ -422,3 +422,24 @@ fn a_rider_who_goes_the_other_way_only_hears_to_turn_round() {
     let texts: Vec<_> = said.iter().map(|said| said.text.as_str()).collect();
     assert_eq!(texts, ["Da la vuelta cuando puedas"]);
 }
+
+#[test]
+fn parking_a_little_before_the_end_is_arriving() {
+    let ride = ride(&path(&[(0.0, 0.0), (0.0, 400.0)]), TOWN, &[]);
+    let mut navigator = Navigator::default();
+    let points = path(&[(0.0, 0.0), (0.0, 520.0)]);
+    navigator.set_route(&route(&points, &[]));
+    let fixes = fixes(&ride, 4.0, &mut Noise::new(3));
+    let (_, mut parked) = *fixes.last().unwrap();
+    play(&mut navigator, &ride, &fixes, |_, _, _| {});
+    let mut state_after = |seconds| {
+        for _ in 0..seconds {
+            parked.time_ms += 1000;
+            parked.speed_mps = Some(0.0);
+            navigator.on_fix(&parked, &[]);
+        }
+        navigator.guidance(parked.time_ms).route
+    };
+    assert_eq!(state_after(40), Some(RouteState::OnRoute), "a red light");
+    assert_eq!(state_after(25), Some(RouteState::Arrived));
+}

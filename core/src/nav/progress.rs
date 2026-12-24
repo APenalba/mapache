@@ -20,6 +20,7 @@ pub enum RouteState {
 
 /// A fix as the matching needs it.
 pub(super) struct Seen {
+    pub time_ms: u64,
     pub position: World,
     pub sigma_m: f64,
     /// `None` when standing or too slow for the course to mean anything.
@@ -44,6 +45,10 @@ const DOUBTFUL: f64 = 0.45;
 const ARRIVED_M: f64 = 20.0;
 /// Who leaves the route this close to the end is looking for a place to park.
 const PARKING_M: f64 = 80.0;
+const PARKING_MPS: f64 = 8.0;
+/// Who stands this long this near has parked, whatever the last metres of the route say.
+const PARKED_MS: u64 = 60_000;
+const PARKED_M: f64 = 150.0;
 
 pub(super) struct Progress {
     line: Arc<Line>,
@@ -54,6 +59,8 @@ pub(super) struct Progress {
     doubt: f64,
     /// Another part of the route that fits, and how many fixes in a row it has.
     elsewhere: Option<(f64, u32)>,
+    /// Since when the bike stands near the end.
+    parked_ms: Option<u64>,
     joining: Joining,
 }
 
@@ -73,6 +80,7 @@ impl Progress {
             variance: 0.0,
             doubt: 0.0,
             elsewhere: None,
+            parked_ms: None,
             joining: Joining::default(),
         }
     }
@@ -92,6 +100,23 @@ impl Progress {
             }
             RouteState::Arrived => {}
         }
+        if self.has_parked(seen) {
+            self.state = RouteState::Arrived;
+        }
+    }
+
+    fn has_parked(&mut self, seen: &Seen) -> bool {
+        let end_m = self.line.length_m();
+        let left = match self.state {
+            RouteState::OffRoute => seen.position.distance_to(self.line.at(end_m)),
+            _ => end_m - self.along_m,
+        };
+        if seen.speed > 0.0 || left > PARKED_M {
+            self.parked_ms = None;
+            return false;
+        }
+        let since_ms = *self.parked_ms.get_or_insert(seen.time_ms);
+        seen.time_ms.saturating_sub(since_ms) >= PARKED_MS
     }
 
     fn join(&mut self, seen: &Seen) {
@@ -205,7 +230,7 @@ impl Progress {
         let standing = seen.speed == 0.0;
         if left < ARRIVED_M
             || (standing && left < 2.0 * ARRIVED_M)
-            || (self.doubt >= 1.0 && left < PARKING_M)
+            || (self.doubt >= 1.0 && left < PARKING_M && seen.speed < PARKING_MPS)
         {
             self.state = RouteState::Arrived;
             return;
