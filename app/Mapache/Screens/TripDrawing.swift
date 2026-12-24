@@ -53,7 +53,10 @@ struct TripDrawing {
             roads.append(Stroke(line: polyline(route.points), colour: .routeEdge, width: 11))
             roads.append(Stroke(line: polyline(route.points), colour: .route))
             marks += route.slow.map {
-                Stroke(line: polyline($0.points), colour: $0.isJam ? .red : .orange)
+                // Red and orange look alike in the sun: the jam is also wider.
+                Stroke(
+                    line: polyline($0.points), colour: $0.isJam ? .ending : .orange,
+                    width: $0.isJam ? 11 : 7)
             }
         }
         marks += overview.sections.map {
@@ -81,7 +84,7 @@ struct TripDrawing {
     }
 }
 
-/// The routes, the destination and the signs, the same on the small map and on the big one.
+/// The routes, the destination and the signs.
 struct TripMapContent: MapContent {
     let drawing: TripDrawing
     let destination: PlaceInfo?
@@ -111,7 +114,7 @@ struct TripMapContent: MapContent {
         }
         ForEach(drawing.alerts, id: \.id) { sign in
             Annotation(sign.name, coordinate: CLLocationCoordinate2D(sign.position)) {
-                SignView(sign: sign, isDot: detail == .far)
+                SignView(sign: sign, isSmall: detail == .far)
             }
             .annotationTitles(detail == .close ? .visible : .hidden)
         }
@@ -154,23 +157,52 @@ private struct TimeLabel: View {
     }
 }
 
-/// A camera or a report of Waze.
+/// A camera or a report of Waze. A tap says its name.
 private struct SignView: View {
+    @State private var isNamed = false
     let sign: AlertSign
-    let isDot: Bool
+    let isSmall: Bool
 
     var body: some View {
-        ZStack {
-            Circle().fill(look.colour)
-            Circle().strokeBorder(.white, lineWidth: isDot ? 1 : 2)
-            if !isDot {
-                Image(systemName: look.symbol)
-                    .font(.system(size: 13, weight: .bold))
+        Button {
+            isNamed.toggle()
+        } label: {
+            ZStack {
+                shape.fill(look.colour)
+                shape.stroke(.white, lineWidth: isSmall ? 1.5 : 2)
+                if !isSmall {
+                    Image(systemName: look.symbol)
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(.white)
+                }
+            }
+            .frame(width: isSmall ? 13 : 28, height: isSmall ? 13 : 28)
+            .padding(8)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .overlay(alignment: .top) {
+            if isNamed {
+                Text(sign.name)
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(.white)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Color.ink, in: .capsule)
+                    .fixedSize()
+                    .offset(y: -22)
             }
         }
-        .frame(width: isDot ? 10 : 28, height: isDot ? 10 : 28)
         .accessibilityLabel(sign.name)
+    }
+
+    /// Cameras are round, police square and trouble on the road a diamond, also without colours.
+    private var shape: AnyShape {
+        switch sign.kind {
+        case .camera, .averageSpeed: AnyShape(.circle)
+        case .police: AnyShape(.rect(cornerRadius: isSmall ? 3 : 8))
+        default: AnyShape(RoundedRectangle(cornerRadius: isSmall ? 2 : 5).rotation(.degrees(45)))
+        }
     }
 
     private var look: (symbol: String, colour: Color) {

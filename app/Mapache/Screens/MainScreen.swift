@@ -1,287 +1,278 @@
+import MapKit
 import SwiftUI
 
+/// The map with the dash above it and everything to tap within reach of the thumb.
 struct MainScreen: View {
     @Environment(Engine.self) private var engine
+    @Environment(\.accessibilityReduceMotion) private var isStill
+    @AppStorage("welcomed") private var isWelcomed = false
     @State private var sheet: Sheet?
+    /// Until a sheet is gone for good: a message that comes up meanwhile would get lost.
+    @State private var isCovered = false
+    @State private var drawing = TripDrawing()
+    @State private var position = MapCameraPosition.userLocation(fallback: .automatic)
+    @State private var focus = Focus.rider
+    @State private var detail = TripMapContent.Detail.far
+    /// Where the rider held a finger.
+    @State private var picked: PlaceInfo?
+    /// The panel has just changed under the finger.
+    @State private var isSettling = false
 
     enum Sheet: Identifiable {
-        case search(SearchScreen.Purpose), map, settings, maps
+        case search(SearchScreen.Purpose), settings(SettingsPage?)
 
         var id: String { "\(self)" }
     }
 
-    var body: some View {
-        @Bindable var engine = engine
-        NavigationStack {
-            List {
-                Section {
-                    DashPicture()
-                        .listRowInsets(EdgeInsets())
-                    LinkState(status: engine.status)
-                    if engine.status.openingLink {
-                        HStack(spacing: 12) {
-                            ProgressView()
-                            Text("Looking for the place in the link")
-                        }
-                        .frame(minHeight: 60)
-                    }
-                    if engine.permission != .authorizedAlways || !engine.seesWholePosition {
-                        PermissionWarning()
-                    }
-                }
-                if let trip = engine.status.trip {
-                    TripSections(trip: trip) { sheet = .map }
-                    Section { searchButton("Change destination") }
-                } else {
-                    Section {
-                        searchButton("Where to?")
-                        HStack(spacing: 12) {
-                            homeButton
-                            workButton
-                        }
-                        .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
-                        bigButton("Look at the map", symbol: "map") { sheet = .map }
-                    }
-                    PlaceSection(title: "Favourites", places: engine.places.favourites) { go($0) }
-                    PlaceSection(title: "Recent", places: engine.places.otherRecents) { go($0) }
-                }
-            }
-            .contentMargins(.top, 8, for: .scrollContent)
-            .navigationTitle(Text(verbatim: "Mapache"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) { ShareLogButton() }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Settings", systemImage: "gearshape") { sheet = .settings }
-                }
-            }
-        }
-        .fullScreenCover(item: $sheet) { sheet in
-            switch sheet {
-            case .search(let purpose): SearchScreen(purpose: purpose)
-            case .map: MapScreen()
-            case .settings: SettingsScreen()
-            case .maps: NavigationStack { MapsScreen() }
-            }
-        }
-        .fullScreenCover(isPresented: .constant(engine.permission == .notDetermined)) {
-            WelcomeScreen()
-        }
-        .alert("Save that place in Mapache first.", isPresented: $engine.isPlaceMissing) {}
-        .alert(
-            "That link has no place Mapache understands",
-            isPresented: Binding { engine.linkProblem != nil } set: { _ in engine.linkProblem = nil }
-        ) {
-        } message: {
-            Text("Copy the link of a place in Google Maps, Apple Maps or Waze and try again.")
-        }
-        #if DEBUG
-            .onAppear {
-                switch Demo.screen {
-                case "search": sheet = .search(.go)
-                case "map", "around": sheet = .map
-                case "settings": sheet = .settings
-                case "maps": sheet = .maps
-                default: break
-                }
-            }
-        #endif
-    }
-
-    private func searchButton(_ title: LocalizedStringKey) -> some View {
-        bigButton(title, symbol: "magnifyingglass") { sheet = .search(.go) }
-    }
-
-    private func bigButton(
-        _ title: LocalizedStringKey, symbol: String, action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: symbol)
-                .font(.title2.weight(.semibold))
-                .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
-                .contentShape(.rect)
-        }
-    }
-
-    private var homeButton: some View {
-        BigPlaceButton(
-            title: "Home", symbol: "house.fill", place: engine.places.home,
-            go: go, choose: { sheet = .search(.home) }, remove: { engine.places.home = nil })
-    }
-
-    private var workButton: some View {
-        BigPlaceButton(
-            title: "Work", symbol: "briefcase.fill", place: engine.places.work,
-            go: go, choose: { sheet = .search(.work) }, remove: { engine.places.work = nil })
-    }
-
-    private func go(_ place: PlaceInfo) {
-        engine.go(to: place)
-    }
-}
-
-/// Exactly what the dash shows.
-private struct DashPicture: View {
-    @Environment(Engine.self) private var engine
-    @State private var picture: UIImage?
+    private enum Focus { case trip, rider }
 
     var body: some View {
-        ZStack {
-            Color.black
-            if let picture {
-                Image(uiImage: picture).resizable()
-            } else {
-                Image(systemName: "map")
-                    .font(.largeTitle)
-                    .foregroundStyle(.gray)
+        map
+            .overlay(alignment: .top) {
+                Notices { show(.settings($0)) }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
             }
-        }
-        .aspectRatio(2, contentMode: .fit)
-        .accessibilityElement()
-        .accessibilityLabel("Picture on the dash")
-        .task(id: engine.isVisible) {
-            while engine.isVisible, !Task.isCancelled {
-                picture = await engine.preview()
-                try? await Task.sleep(for: .milliseconds(100))
+            .overlay(alignment: .bottom) { overPanel.padding(12) }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                DashCard { show(.settings(.connection)) }.padding(.horizontal, 12)
             }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                PanelFrame { panel }
+                    .allowsHitTesting(!isSettling)
+                    .padding(.horizontal, 12)
+            }
+            .sheet(item: $sheet) {
+                isCovered = false
+            } content: { sheet in
+                switch sheet {
+                case .search(let purpose): SearchScreen(purpose: purpose)
+                case .settings(let page): SettingsScreen(page: page)
+                }
+            }
+            .fullScreenCover(isPresented: isWelcoming) { WelcomeScreen { isWelcomed = true } }
+            .alert(linkTitle, isPresented: hasLinkProblem) {
+            } message: {
+                Text(linkHint)
+            }
+            .alert("Save that place in Mapache first.", isPresented: isPlaceMissing) {}
+            .sensoryFeedback(.impact, trigger: engine.status.trip == nil)
+            .sensoryFeedback(trigger: picked?.latitude) { _, held in held == nil ? nil : .selection }
+            .onChange(of: engine.status.trip?.destination) { _, destination in
+                settle()
+                picked = nil
+                if destination != nil { sheet = nil }
+                move(to: destination == nil ? .rider : .trip)
+            }
+            .onChange(of: engine.linkProblem) { _, problem in
+                if problem == .severalPlaces {
+                    engine.linkProblem = nil
+                    show(.search(.several))
+                } else if problem != nil {
+                    sheet = nil
+                }
+            }
+            .onChange(of: engine.isPlaceMissing) { _, isMissing in if isMissing { sheet = nil } }
+            .task(id: engine.overviewNews) {
+                guard engine.overviewNews != nil else { return }
+                drawing.show(await engine.overview())
+                if focus == .trip, !position.positionedByUser { look(at: .trip) }
+            }
+            #if DEBUG
+                .onAppear {
+                    if Demo.screen?.hasPrefix("search") == true { show(.search(.go)) }
+                    if Demo.screen == "settings" { show(.settings(nil)) }
+                    if let page = Demo.screen.flatMap(SettingsPage.init) { show(.settings(page)) }
+                }
+            #endif
+    }
+
+    private var trip: Trip? { engine.status.trip }
+
+    // MARK: The map
+
+    private var map: some View {
+        MapReader { map in
+            Map(position: $position) {
+                UserAnnotation()
+                TripMapContent(
+                    drawing: drawing, destination: trip?.destination, detail: detail, choose: choose)
+                if let picked {
+                    Marker(picked.name, coordinate: CLLocationCoordinate2D(picked)).tint(.orange)
+                }
+            }
+            .mapStyle(.standard(emphasis: .muted))
+            .mapControlVisibility(.hidden)
+            .onMapCameraChange(frequency: .onEnd) { detail = .init(distance: $0.camera.distance) }
+            .onTapGesture(coordinateSpace: .global) { choose(at: $0, on: map) }
+            .gesture(HoldGesture { pick(at: $0, on: map) })
         }
     }
-}
 
-/// How the link is doing and what to do next.
-private struct LinkState: View {
-    let status: Status
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label {
-                Text(title).font(.title3.weight(.semibold))
-            } icon: {
-                Image(systemName: symbol).foregroundStyle(colour)
-            }
-            Text(hint).foregroundStyle(.secondary)
-            if let alert = status.alert {
-                Label(alert, systemImage: "exclamationmark.triangle.fill")
+    private var overPanel: some View {
+        HStack(alignment: .bottom) {
+            if let ended = engine.endedTrip, trip == nil {
+                Button { engine.undoStop() } label: {
+                    HStack(spacing: 12) {
+                        Text("Route ended")
+                        Text("Undo").foregroundStyle(Color.accentColor)
+                    }
                     .font(.headline)
-                    .foregroundStyle(.orange)
+                    .padding(.horizontal, 18)
+                    .frame(minHeight: 56)
+                    .floating(in: .capsule)
+                }
+                .buttonStyle(.press)
+                .foregroundStyle(.primary)
+                .accessibilityHint(ended.name)
+                .allowsHitTesting(!isSettling)
+                .transition(.opacity)
             }
-            if let map = mapHint {
-                Label(map, systemImage: "map").foregroundStyle(.secondary)
-            }
-            if status.traffic == .failing {
-                Label("No traffic information right now", systemImage: "wifi.exclamationmark")
-                    .foregroundStyle(.secondary)
-            }
-            if status.waze == .failing {
-                Label("No Waze alerts right now", systemImage: "wifi.exclamationmark")
-                    .foregroundStyle(.secondary)
+            Spacer(minLength: 8)
+            if trip != nil, focus == .rider || position.positionedByUser {
+                RoundButton(
+                    "The whole route", symbol: "point.topleft.down.to.point.bottomright.curvepath"
+                ) { move(to: .trip) }
+            } else {
+                RoundButton("My position", symbol: "location.fill") { move(to: .rider) }
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
-        .accessibilityElement(children: .combine)
+        .animation(.default, value: engine.endedTrip)
     }
 
-    private var mapHint: LocalizedStringKey? {
-        switch status.map {
-        case .complete, nil: nil
-        case .coming: "Downloading the map of this area"
-        case .roadsOnly: "The map has no speed limits or fixed cameras here"
-        case .unknown: "There is no map of this area yet. It needs a connection."
+    private func move(to focus: Focus) {
+        withAnimation(isStill ? nil : .default) { look(at: focus) }
+    }
+
+    private func look(at focus: Focus) {
+        self.focus = focus
+        position =
+            switch focus {
+            case .trip:
+                drawing.frame.map(MapCameraPosition.rect) ?? .userLocation(fallback: .automatic)
+            case .rider: .userLocation(fallback: .automatic)
+            }
+    }
+
+    private func choose(_ index: Int) {
+        guard let trip, trip.routes.indices.contains(index), !trip.routes[index].chosen else {
+            return
+        }
+        engine.choose(route: index, of: trip.routesId)
+    }
+
+    private func choose(at point: CGPoint, on map: MapProxy) {
+        // As wide as a finger, however far away the ground is.
+        let side = CGPoint(x: point.x + 24, y: point.y)
+        guard let place = map.convert(point, from: .global).map(MKMapPoint.init),
+            let edge = map.convert(side, from: .global).map(MKMapPoint.init)
+        else { return }
+        let reach = hypot(edge.x - place.x, edge.y - place.y)
+        if let route = drawing.alternative(at: place, within: reach) { choose(route) }
+    }
+
+    private func pick(at point: CGPoint, on map: MapProxy) {
+        guard let place = map.convert(point, from: .global) else { return }
+        // Two points without a name must not look the same in the lists.
+        let numbers = String(format: "%.4f, %.4f", place.latitude, place.longitude)
+        let spot = PlaceInfo(
+            name: String(localized: "Point on the map"), detail: numbers,
+            latitude: place.latitude, longitude: place.longitude)
+        picked = spot
+        Task {
+            let location = CLLocation(latitude: place.latitude, longitude: place.longitude)
+            let found = try? await CLGeocoder().reverseGeocodeLocation(location).first
+            guard let name = found?.name else { return }
+            var named = spot
+            (named.name, named.detail) = (name, found?.locality ?? "")
+            // The rider may have left for it, or saved it, before its name came.
+            if picked == spot { picked = named }
+            engine.places.replace(spot, with: named)
         }
     }
 
-    private var title: LocalizedStringKey {
-        switch status.dash {
-        case .absent: "Switch the motorcycle on"
-        case .connecting: "Connecting to the dash"
-        case .waiting: "Press HOME on the motorcycle"
-        case .showing: "The map is on the dash"
-        case .contested: "Another app is using the dash"
+    // MARK: The panel
+
+    @ViewBuilder private var panel: some View {
+        if let picked {
+            PickedPlace(place: picked) {
+                engine.go(to: picked)
+            } cancel: {
+                settle()
+                self.picked = nil
+            }
+        } else if let trip {
+            TripPanel(trip: trip) { show(.search(.go)) }
+        } else {
+            HomePanel(
+                search: { show(.search($0)) }, settings: { show(.settings(nil)) })
         }
     }
 
-    private var hint: LocalizedStringKey {
-        switch status.dash {
-        case .absent: "The map appears by itself, also with the phone locked."
-        case .connecting: "It takes a couple of seconds."
-        case .waiting: "The dash is ready and waits for you to open its map page."
-        case .showing: "You can lock the phone and put it away."
-        case .contested: "Close StreetCross, Pillion and Y-Connect. If it stays like this, switch the motorcycle off and on."
+    private func show(_ sheet: Sheet) {
+        isCovered = true
+        self.sheet = sheet
+    }
+
+    /// The second half of a double tap must not hit what has just appeared there.
+    private func settle() {
+        isSettling = true
+        Task {
+            try? await Task.sleep(for: .milliseconds(600))
+            isSettling = false
         }
     }
 
-    private var symbol: String {
-        switch status.dash {
-        case .absent: "power"
-        case .connecting: "ellipsis.circle"
-        case .waiting: "hand.tap.fill"
-        case .showing: "checkmark.circle.fill"
-        case .contested: "exclamationmark.octagon.fill"
+    // MARK: Messages
+
+    private var isWelcoming: Binding<Bool> {
+        #if DEBUG
+            let isWanted = Demo.screen == nil ? !isWelcomed : Demo.screen == "welcome"
+        #else
+            let isWanted = !isWelcomed
+        #endif
+        return Binding { isWanted } set: { _ in }
+    }
+
+    private var hasLinkProblem: Binding<Bool> {
+        Binding {
+            engine.linkProblem != nil && !isCovered
+        } set: { isShown in
+            if !isShown { engine.linkProblem = nil }
         }
     }
 
-    private var colour: Color {
-        switch status.dash {
-        case .absent, .connecting: .secondary
-        case .waiting: .orange
-        case .showing: .green
-        case .contested: .red
+    private var isPlaceMissing: Binding<Bool> {
+        Binding {
+            engine.isPlaceMissing && !isCovered
+        } set: { isShown in
+            if !isShown { engine.isPlaceMissing = false }
         }
+    }
+
+    private var linkTitle: LocalizedStringKey {
+        engine.linkProblem == .noConnection
+            ? "No signal to open the link" : "Mapache cannot find a place in that link"
+    }
+
+    private var linkHint: LocalizedStringKey {
+        engine.linkProblem == .noConnection
+            ? "The link is fine. Try again when there is signal."
+            : "Copy the link of a place in Google Maps, Apple Maps or Waze and try again."
     }
 }
 
-private struct PermissionWarning: View {
-    @Environment(Engine.self) private var engine
-    @Environment(\.openURL) private var openURL
+/// SwiftUI's own long press does not say where it was, and gets in the way of moving the map.
+private struct HoldGesture: UIGestureRecognizerRepresentable {
+    let held: (CGPoint) -> Void
 
-    var body: some View {
-        Button {
-            if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-        } label: {
-            Label {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Set the location to Always and precise").font(.headline)
-                    Text("Without it the map cannot start with the phone locked. Tap to open Settings.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-            } icon: {
-                Image(systemName: "location.slash.fill").foregroundStyle(.orange)
-            }
-            .frame(minHeight: 60)
-        }
-        .foregroundStyle(.primary)
+    func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
+        UILongPressGestureRecognizer()
     }
-}
 
-private struct BigPlaceButton: View {
-    let title: LocalizedStringKey
-    let symbol: String
-    let place: PlaceInfo?
-    let go: (PlaceInfo) -> Void
-    let choose: () -> Void
-    let remove: () -> Void
-
-    var body: some View {
-        Button {
-            if let place { go(place) } else { choose() }
-        } label: {
-            VStack(spacing: 6) {
-                Image(systemName: symbol).font(.title)
-                Text(title).font(.title3.weight(.semibold))
-                if place == nil {
-                    Text("Tap to set").font(.subheadline).foregroundStyle(Color.secondary)
-                }
-            }
-            .frame(maxWidth: .infinity, minHeight: 88)
-        }
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.roundedRectangle(radius: 20))
-        .contextMenu {
-            Button("Change", systemImage: "pencil", action: choose)
-            if place != nil {
-                Button("Remove", systemImage: "trash", role: .destructive, action: remove)
-            }
-        }
+    func handleUIGestureRecognizerAction(
+        _ recognizer: UILongPressGestureRecognizer, context: Context
+    ) {
+        if recognizer.state == .began { held(context.converter.location(in: .global)) }
     }
 }

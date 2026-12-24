@@ -31,32 +31,41 @@ shoot() {
   sim launch "$phone" "$app" -AppleLanguages "($2)" -AppleLocale "$locale" -screen "$1" || true
   sleep 5
   # The ground of Apple's map comes from the network.
-  case $1 in trip | map | around) sleep 10 ;; esac
+  case $1 in home | showing | trip | offline) sleep 8 ;; esac
   sim io "$phone" screenshot "build/screenshots/$1-$2-$3.png" || true
 }
 
 mkdir -p build/screenshots
-sim location "$phone" start --speed=8 49.6000,6.1335 49.6117,6.1319 49.6186,6.1418 || true
+sim location "$phone" start --speed=8 38.7105,-9.1372 38.7139,-9.1395 38.7220,-9.1455 || true
 shoot welcome es light
 sim privacy "$phone" grant location-always "$app"
 # MapKit takes its time the first time.
-sim launch "$phone" "$app" -screen map || true
+sim launch "$phone" "$app" -screen home || true
 sleep 45
-for screen in main search trip map around settings maps; do shoot "$screen" es light; done
-shoot main en light
+for screen in home trip offline search search-found search-failing \
+  settings route voice alerts dash maps connection log about; do
+  shoot "$screen" es light
+done
+shoot home en light
+shoot settings en light
 
-# A real trip, with real services and beyond the offline map: left unfinished as if iOS had closed the app at a petrol station.
+sim ui "$phone" content_size accessibility-extra-extra-extra-large
+for screen in home trip settings; do shoot "$screen" es largest; done
+sim ui "$phone" content_size large
+
+sim ui "$phone" appearance dark
+for screen in home showing trip settings; do shoot "$screen" es dark; done
+sim ui "$phone" appearance light
+
+# A real trip, with real services: left unfinished as if iOS had closed the app at a petrol station.
 sim terminate "$phone" "$app" || true
-sim location "$phone" start --speed=12 41.3705,2.1440 41.3751,2.1490 41.3826,2.1590 || true
+sim location "$phone" start --speed=12 38.7105,-9.1372 38.7139,-9.1395 38.7220,-9.1455 || true
 data="$(xcrun simctl get_app_container "$phone" "$app" data)/Library/Application Support"
 since_2001=$(($(date +%s) - 978307200))
-echo "{\"date\":$since_2001,\"destination\":{\"name\":\"Montserrat\",\"detail\":\"\",\"latitude\":41.5933,\"longitude\":1.8376}}" \
+echo "{\"date\":$since_2001,\"destination\":{\"name\":\"Cabo da Roca\",\"detail\":\"\",\"latitude\":38.7804,\"longitude\":-9.4989}}" \
   >"$data/trip.json"
-sim launch "$phone" "$app" -AppleLanguages "(es)" -AppleLocale es_ES || true
+sim launch "$phone" "$app" -welcomed YES -AppleLanguages "(es)" -AppleLocale es_ES || true
 sleep 25
 sim io "$phone" screenshot build/screenshots/ride-es-light.png || true
 cp "$data"/log*.txt build/screenshots/ || true
-
-sim ui "$phone" appearance dark
-for screen in main trip map; do shoot "$screen" es dark; done
 cp ~/Library/Logs/DiagnosticReports/Mapache* build/screenshots/ 2>/dev/null || true
