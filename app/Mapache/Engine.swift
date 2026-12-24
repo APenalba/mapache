@@ -414,7 +414,7 @@ final class Engine {
             return Store.remove(UnfinishedTrip.file)
         }
         unfinished = trip
-        core.go(nowMs: Clock.nowMs, place: trip.destination)
+        core.resume(nowMs: Clock.nowMs, place: trip.destination)
         log("app", "goes on with the trip of before")
     }
 
