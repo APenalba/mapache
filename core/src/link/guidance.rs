@@ -32,8 +32,8 @@ pub struct ListedTurn {
 impl Guidance {
     pub(super) fn encode(&self) -> Vec<u8> {
         let road = super::cut(&self.road, MAX_ROAD);
-        let (near, near_unit) = rounded(self.distance_m);
-        let (far, far_unit) = rounded(self.remaining_m);
+        let (near, near_unit) = crate::units::Units::Metric.distance(self.distance_m);
+        let (far, far_unit) = crate::units::Units::Metric.distance(self.remaining_m);
         const LANES: u8 = 0;
         [
             &[self.icon][..],
@@ -59,7 +59,7 @@ pub(super) fn encode_list(turns: &[ListedTurn], from: usize) -> (Vec<u8>, Vec<Ve
     let header = [&(count as u16).to_le_bytes()[..], &[has_more.into()]].concat();
     let item = |(index, turn): (usize, &ListedTurn)| {
         let text = super::cut(&turn.text, MAX_INSTRUCTION);
-        let (leg, unit) = rounded(turn.leg_m);
+        let (leg, unit) = crate::units::Units::Metric.distance(turn.leg_m);
         [
             &(index as u16).to_le_bytes()[..],
             &[turn.icon, text.len() as u8, unit.len() as u8],
@@ -76,18 +76,6 @@ pub(super) fn encode_list(turns: &[ListedTurn], from: usize) -> (Vec<u8>, Vec<Ve
 /// Whether the turns sent from `from` on still reach far enough beyond `index`.
 pub(super) fn list_covers(from: usize, index: usize) -> bool {
     (from..from + LIST_LENGTH - 10).contains(&index)
-}
-
-/// Coarser with the distance, so that the message changes only as often as somebody can read it.
-fn rounded(metres: f64) -> (f32, &'static str) {
-    let to = |step: f64| ((metres / step).round() * step) as f32;
-    match metres {
-        ..15.5 => (to(1.0), "m"),
-        ..155.0 => (to(10.0), "m"),
-        ..950.0 => (to(50.0), "m"),
-        ..9500.0 => ((metres / 100.0).round() as f32 / 10.0, "km"),
-        _ => ((metres / 1000.0).round() as f32, "km"),
-    }
 }
 
 /// The dash's own numbers for its turn pictures.

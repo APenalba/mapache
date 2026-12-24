@@ -30,6 +30,8 @@ pub struct Trip {
     pub destination: Place,
     pub routes: Vec<Arc<Route>>,
     pub chosen: usize,
+    /// Another number means another list of routes.
+    pub routes_id: u32,
     pub state: TripState,
     turns: Turns,
     provider: Option<Provider>,
@@ -55,11 +57,12 @@ pub struct News {
 }
 
 impl Trip {
-    pub fn new(_now_ms: u64, destination: Place) -> Self {
+    pub fn new(now_ms: u64, destination: Place) -> Self {
         Self {
             destination,
             routes: vec![],
             chosen: 0,
+            routes_id: now_ms as u32,
             state: TripState::Calculating,
             turns: Turns::default(),
             provider: None,
@@ -235,6 +238,7 @@ impl Trip {
             }
         };
         self.routes = routes;
+        self.routes_id = self.routes_id.wrapping_add(1);
         let route = &self.routes[self.chosen];
         news.log = format!(
             "trip: {provider:?} gave {} routes, {:.1} km, {} min, {} slow stretches",

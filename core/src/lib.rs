@@ -10,8 +10,10 @@ pub mod lang;
 pub mod link;
 pub mod map;
 pub mod nav;
+pub mod options;
 pub mod route;
 pub mod service;
+pub mod units;
 pub mod waze;
 
 pub fn version() -> &'static str {

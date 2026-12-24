@@ -3,11 +3,13 @@
 use mapache_core::alert::{Alert, AlertKind};
 use mapache_core::engine::{self, Engine, SearchState, TripState};
 use mapache_core::geo::{Fix, LatLon, World};
-use mapache_core::http::Response;
+use mapache_core::http::{self, Response};
 use mapache_core::link;
 use mapache_core::map::{Ground, RegionState};
 use mapache_core::nav::{self, RouteState};
+use mapache_core::options;
 use mapache_core::route::{Avoid, Place, Route, Traffic};
+use mapache_core::units;
 use mapache_core::waze;
 
 use crate::*;
@@ -15,23 +17,60 @@ use crate::*;
 impl From<Options> for engine::Options {
     fn from(options: Options) -> Self {
         Self {
-            speak: options.speak,
-            appearance: match options.appearance {
-                Appearance::Automatic => engine::Appearance::Automatic,
-                Appearance::Day => engine::Appearance::Day,
-                Appearance::Night => engine::Appearance::Night,
-            },
             avoid: Avoid {
                 tolls: options.avoid_tolls,
                 motorways: options.avoid_motorways,
                 ferries: options.avoid_ferries,
             },
-            waze: options.waze,
+            change_route_from_min: options.change_route_from_min,
+            units: match options.units {
+                Units::Metric => units::Units::Metric,
+                Units::Feet => units::Units::Feet,
+                Units::Yards => units::Units::Yards,
+            },
+            directions: match options.directions {
+                Directions::All => options::Directions::All,
+                Directions::Brief => options::Directions::Brief,
+                Directions::Off => options::Directions::Off,
+            },
+            speak_streets: options.speak_streets,
+            alert_cameras: options.alert_cameras,
+            alert_police: options.alert_police,
+            alert_hazards: options.alert_hazards,
+            alert_jams: options.alert_jams,
+            alert_sound: match options.alert_sound {
+                AlertSound::VoiceAndTone => options::AlertSound::VoiceAndTone,
+                AlertSound::Tone => options::AlertSound::Tone,
+                AlertSound::Silent => options::AlertSound::Silent,
+            },
+            alert_timing: match options.alert_timing {
+                AlertTiming::Early => options::AlertTiming::Early,
+                AlertTiming::Normal => options::AlertTiming::Normal,
+                AlertTiming::Late => options::AlertTiming::Late,
+            },
+            beep_over_kmh: options.beep_over_kmh,
             quality: match options.quality {
                 Quality::Smooth => link::Quality::Smooth,
                 Quality::Balanced => link::Quality::Balanced,
                 Quality::Sharp => link::Quality::Sharp,
             },
+            appearance: match options.appearance {
+                Appearance::Automatic => options::Appearance::Automatic,
+                Appearance::Day => options::Appearance::Day,
+                Appearance::Night => options::Appearance::Night,
+            },
+            zoom: options.zoom,
+            unconfirmed_limits: options.unconfirmed_limits,
+        }
+    }
+}
+
+impl From<Connection> for http::Connection {
+    fn from(connection: Connection) -> Self {
+        match connection {
+            Connection::Offline => Self::Offline,
+            Connection::Metered => Self::Metered,
+            Connection::Free => Self::Free,
         }
     }
 }
@@ -125,7 +164,13 @@ impl From<engine::Effect> for Effect {
             engine::Effect::Remember(place) => Self::Remember {
                 place: place.into(),
             },
-            engine::Effect::LinkFailed => Self::LinkFailed,
+            engine::Effect::LinkFailed(problem) => Self::LinkFailed {
+                reason: match problem {
+                    engine::LinkProblem::NotUnderstood => LinkProblem::NotUnderstood,
+                    engine::LinkProblem::NoConnection => LinkProblem::NoConnection,
+                    engine::LinkProblem::NoPlace => LinkProblem::NoPlace,
+                },
+            },
             engine::Effect::Log(line) => Self::Log { line },
         }
     }
@@ -168,9 +213,7 @@ pub fn status(engine: &Engine, now_ms: u64) -> Status {
             engine::DashState::Contested => DashState::Contested,
         },
         has_position: engine.has_position(now_ms),
-        street: guidance.road.map_or("", |road| road.name()).into(),
-        speed_kmh: engine.bike_kmh().map(|kmh| kmh.round() as u16),
-        limit_kmh: guidance.limit_kmh.map(Into::into),
+        wants_position: engine.wants_position(),
         alert: guidance.alert.map(|alert| nav::describe_alert(lang, alert)),
         traffic: match engine.trip() {
             None => ServiceState::Off,
@@ -189,33 +232,36 @@ pub fn status(engine: &Engine, now_ms: u64) -> Status {
             Ground::RoadsOnly => MapState::RoadsOnly,
             Ground::Unknown => MapState::Unknown,
         }),
-        pictures_per_second: engine.pictures_per_second(now_ms),
-        picture_bytes: engine.picture_bytes() as u32,
         opening_link: engine.is_opening_link(),
         trip: engine.trip().map(|trip| {
-            let outlook = guidance.outlook.as_ref();
-            let remaining_s = outlook.map_or(0, |outlook| outlook.remaining_s as u32);
+            let route = trip.route();
+            let outlook = guidance.outlook.as_ref().filter(|_| route.is_some());
+            let remaining_s = outlook.map(|outlook| outlook.remaining_s as u32);
+            let has_arrived = guidance.route == Some(RouteState::Arrived);
+            let next = outlook.and_then(|outlook| outlook.next.as_ref());
             Trip {
                 destination: trip.destination.clone().into(),
-                calculating: trip.state == TripState::Calculating,
-                failed: trip.state == TripState::Failed,
-                remaining_m: outlook.map_or(0, |outlook| outlook.remaining_m as u32),
-                remaining_s,
-                arrival_unix_s: engine.unix_s(now_ms).unwrap_or(0) + i64::from(remaining_s),
-                next: match guidance.route {
-                    Some(RouteState::Arrived) => {
-                        lang.pick("You have arrived", "Has llegado").into()
+                phase: match trip.state {
+                    _ if has_arrived => TripPhase::Arrived,
+                    TripState::Failed => TripPhase::Failed,
+                    _ if !engine.has_position(now_ms) && route.is_none() => {
+                        TripPhase::WaitingForPosition
                     }
-                    _ => outlook
-                        .and_then(|outlook| outlook.next.as_ref())
-                        .map_or(String::new(), |step| nav::describe_step(lang, step)),
+                    TripState::Calculating => TripPhase::Calculating,
+                    TripState::Ready => TripPhase::OnTheWay,
                 },
-                routes: trip
-                    .routes
-                    .iter()
-                    .enumerate()
-                    .map(choice(trip.chosen))
-                    .collect(),
+                remaining_m: outlook.map(|outlook| outlook.remaining_m as u32),
+                remaining_s,
+                arrival_unix_s: (engine.unix_s(now_ms).zip(remaining_s))
+                    .map(|(now_s, remaining_s)| now_s + i64::from(remaining_s)),
+                next: if has_arrived {
+                    Some(lang.pick("You have arrived", "Has llegado").into())
+                } else {
+                    next.map(|step| nav::describe_step(lang, step))
+                },
+                has_traffic: trip.has_traffic(),
+                routes_id: trip.routes_id,
+                routes: trip.routes.iter().enumerate().map(choice(trip)).collect(),
             }
         }),
         overview_revision: engine.overview_revision(),
@@ -284,11 +330,16 @@ fn coordinates(line: &[World]) -> Vec<Coordinate> {
     line.iter().copied().map(Into::into).collect()
 }
 
-fn choice(chosen: usize) -> impl Fn((usize, &Arc<Route>)) -> RouteChoice {
+fn choice(trip: &engine::Trip) -> impl Fn((usize, &Arc<Route>)) -> RouteChoice {
+    let (chosen, chosen_s) = (
+        trip.chosen,
+        trip.route().map_or(0, |route| route.duration_s),
+    );
     move |(index, route)| RouteChoice {
         summary: route.summary.clone(),
         length_m: route.length_m() as u32,
         duration_s: route.duration_s,
+        extra_s: route.duration_s as i32 - chosen_s as i32,
         chosen: index == chosen,
     }
 }

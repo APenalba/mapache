@@ -34,13 +34,62 @@ pub struct Setup {
 
 #[derive(uniffi::Record, Clone)]
 pub struct Options {
-    pub speak: bool,
-    pub appearance: Appearance,
     pub avoid_tolls: bool,
     pub avoid_motorways: bool,
     pub avoid_ferries: bool,
-    pub waze: bool,
+    /// Minutes a quicker way must save for the route to change by itself. `None`: it never does.
+    pub change_route_from_min: Option<u8>,
+    pub units: Units,
+    pub directions: Directions,
+    /// Names of streets and roads in the spoken directions.
+    pub speak_streets: bool,
+    pub alert_cameras: bool,
+    /// Police, hazards and jams come from Waze. With the three off it is not asked.
+    pub alert_police: bool,
+    pub alert_hazards: bool,
+    pub alert_jams: bool,
+    pub alert_sound: AlertSound,
+    pub alert_timing: AlertTiming,
+    /// Close to a camera and this much over its limit, it beeps. `None`: it never does.
+    pub beep_over_kmh: Option<u8>,
     pub quality: Quality,
+    pub appearance: Appearance,
+    /// Steps of zoom the map on the dash starts with, in (positive) or out.
+    pub zoom: i8,
+    /// Also show limits that come from the law and not from a sign.
+    pub unconfirmed_limits: bool,
+}
+
+#[derive(uniffi::Enum, Clone, Copy)]
+pub enum Units {
+    Metric,
+    /// Miles and feet.
+    Feet,
+    /// Miles and yards.
+    Yards,
+}
+
+#[derive(uniffi::Enum, Clone, Copy)]
+pub enum Directions {
+    All,
+    /// One warning near the turn and one at it.
+    Brief,
+    Off,
+}
+
+#[derive(uniffi::Enum, Clone, Copy)]
+pub enum AlertSound {
+    VoiceAndTone,
+    Tone,
+    /// Only on the dash.
+    Silent,
+}
+
+#[derive(uniffi::Enum, Clone, Copy)]
+pub enum AlertTiming {
+    Early,
+    Normal,
+    Late,
 }
 
 #[derive(uniffi::Enum, Clone, Copy)]
@@ -129,11 +178,29 @@ pub enum Effect {
     Remember {
         place: PlaceInfo,
     },
-    /// A link was understood but led to no place.
-    LinkFailed,
+    LinkFailed {
+        reason: LinkProblem,
+    },
     Log {
         line: String,
     },
+}
+
+#[derive(uniffi::Enum)]
+pub enum LinkProblem {
+    NotUnderstood,
+    NoConnection,
+    /// It was understood but led to no place.
+    NoPlace,
+}
+
+/// What the phone has to reach others with.
+#[derive(uniffi::Enum, Clone, Copy)]
+pub enum Connection {
+    Offline,
+    /// The rider pays for what is downloaded.
+    Metered,
+    Free,
 }
 
 #[derive(uniffi::Record, Clone)]
@@ -179,9 +246,8 @@ pub enum DashState {
 pub struct Status {
     pub dash: DashState,
     pub has_position: bool,
-    pub street: String,
-    pub speed_kmh: Option<u16>,
-    pub limit_kmh: Option<u16>,
+    /// Somebody needs the position: keep the GPS on.
+    pub wants_position: bool,
     pub trip: Option<Trip>,
     /// Finding out where a shared link leads.
     pub opening_link: bool,
@@ -191,8 +257,6 @@ pub struct Status {
     pub waze: ServiceState,
     /// `None` without a position.
     pub map: Option<MapState>,
-    pub pictures_per_second: f32,
-    pub picture_bytes: u32,
     /// When it changes, [`Mapache::overview`] has news.
     pub overview_revision: u64,
 }
@@ -236,16 +300,32 @@ pub struct Region {
 #[derive(uniffi::Record)]
 pub struct Trip {
     pub destination: PlaceInfo,
-    /// Searching for a route, the first one or a new one.
-    pub calculating: bool,
-    pub failed: bool,
-    pub remaining_m: u32,
-    pub remaining_s: u32,
+    pub phase: TripPhase,
+    /// What is left of the chosen route. `None` while nobody knows.
+    pub remaining_m: Option<u32>,
+    pub remaining_s: Option<u32>,
     /// Seconds since 1970.
-    pub arrival_unix_s: i64,
+    pub arrival_unix_s: Option<i64>,
     /// "In 300 m, right onto Rue de Hollerich."
-    pub next: String,
+    pub next: Option<String>,
+    /// The times count the traffic of now.
+    pub has_traffic: bool,
+    /// Changes with the list of routes. [`Mapache::choose_route`] wants to know which one was seen.
+    pub routes_id: u32,
     pub routes: Vec<RouteChoice>,
+}
+
+#[derive(uniffi::Enum)]
+pub enum TripPhase {
+    /// Nothing can be asked before the first position.
+    WaitingForPosition,
+    Calculating,
+    /// Nobody answers or knows a way. It goes on trying.
+    Failed,
+    OnTheWay,
+    /// Riding away from where the route goes.
+    WrongWay,
+    Arrived,
 }
 
 /// Another way to the same place, for the phone's screen.
@@ -254,6 +334,8 @@ pub struct RouteChoice {
     pub summary: String,
     pub length_m: u32,
     pub duration_s: u32,
+    /// Against the chosen one.
+    pub extra_s: i32,
     pub chosen: bool,
 }
 
@@ -400,6 +482,15 @@ impl Mapache {
         guarded(|| self.engine().answered(now_ms, id, &Response::from(answer)));
     }
 
+    pub fn set_connection(&self, connection: Connection) {
+        guarded(|| self.engine().set_connection(connection.into()));
+    }
+
+    /// Somebody looks at the app, or stopped looking.
+    pub fn app_visible(&self, visible: bool) {
+        guarded(|| self.engine().app_visible(visible));
+    }
+
     pub fn next_effect(&self) -> Option<Effect> {
         if let Some(line) = faults::next() {
             return Some(Effect::Log { line });
@@ -427,8 +518,9 @@ impl Mapache {
         guarded(|| self.engine().go_to_link(now_ms, &text))
     }
 
-    pub fn choose_route(&self, index: u8) {
-        guarded(|| self.engine().choose_route(index.into()));
+    /// Does nothing if the list is not `routes_id` any more.
+    pub fn choose_route(&self, routes_id: u32, index: u8) {
+        guarded(|| self.engine().choose_route(routes_id, index.into()));
     }
 
     pub fn stop(&self) {

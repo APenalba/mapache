@@ -117,6 +117,19 @@ extension PlaceInfo: Identifiable {
 
 extension Options {
     static let initial = Options(
-        speak: true, appearance: .automatic, avoidTolls: false, avoidMotorways: false,
-        avoidFerries: false, waze: true, quality: .balanced)
+        avoidTolls: false, avoidMotorways: false, avoidFerries: false, changeRouteFromMin: 3,
+        units: .metric, directions: .all, speakStreets: true, alertCameras: true,
+        alertPolice: true, alertHazards: true, alertJams: true, alertSound: .voiceAndTone,
+        alertTiming: .normal, beepOverKmh: 5, quality: .balanced, appearance: .automatic,
+        zoom: 0, unconfirmedLimits: false)
+
+    var speaks: Bool {
+        get { directions != .off }
+        set { directions = newValue ? .all : .off }
+    }
+
+    var asksWaze: Bool {
+        get { alertPolice || alertHazards || alertJams }
+        set { (alertPolice, alertHazards, alertJams) = (newValue, newValue, newValue) }
+    }
 }

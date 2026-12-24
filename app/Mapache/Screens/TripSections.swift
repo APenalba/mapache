@@ -11,8 +11,8 @@ struct TripSections: View {
         Section {
             TripPreview(destination: trip.destination, open: openMap)
                 .listRowInsets(EdgeInsets())
-            if trip.hasOutlook {
-                Text(trip.next).font(.title2.weight(.semibold))
+            if let next = trip.next {
+                Text(next).font(.title2.weight(.semibold))
             }
             TripOutlook(trip: trip)
             Button(role: .destructive) {
@@ -93,15 +93,15 @@ struct TripOutlook: View {
     let trip: Trip
 
     var body: some View {
-        if trip.failed {
+        if case .failed = trip.phase {
             Label("No route found. Trying again.", systemImage: "exclamationmark.triangle.fill")
                 .foregroundStyle(.orange)
                 .frame(minHeight: 60)
-        } else if trip.hasOutlook {
+        } else if let remainingS = trip.remainingS, let remainingM = trip.remainingM {
             HStack(alignment: .top) {
-                figure("Arrival", TripFormat.time(trip.arrivalUnixS))
-                figure("Time left", TripFormat.duration(trip.remainingS))
-                figure("Distance", TripFormat.distance(trip.remainingM))
+                if let arrival = trip.arrivalUnixS { figure("Arrival", TripFormat.time(arrival)) }
+                figure("Time left", TripFormat.duration(remainingS))
+                figure("Distance", TripFormat.distance(remainingM))
             }
         } else {
             HStack(spacing: 12) {
@@ -154,11 +154,6 @@ struct RouteCards: View {
             }
         }
     }
-}
-
-extension Trip {
-    /// There is a route, and with it what comes next and when it ends.
-    fileprivate var hasOutlook: Bool { !failed && !(calculating && routes.isEmpty) }
 }
 
 enum TripFormat {

@@ -30,6 +30,7 @@ final class Engine {
     var isVisible = false {
         didSet {
             guard isVisible != oldValue else { return }
+            core.appVisible(visible: isVisible)
             log("app", isVisible ? "on screen" : "off screen")
             if isVisible { stayAwake(seconds: 5) }
             tick()
@@ -40,6 +41,7 @@ final class Engine {
     @ObservationIgnored private let dash: DashLink
     @ObservationIgnored private let position = RiderPosition()
     @ObservationIgnored private let network = Network()
+    @ObservationIgnored private let connection = ConnectionWatch()
     @ObservationIgnored private let voice: Voice
     @ObservationIgnored private let conditions = PhoneConditions()
     @ObservationIgnored private var timer: Timer?
@@ -91,6 +93,7 @@ final class Engine {
             self?.permission = $0
             self?.seesWholePosition = self?.position.isPrecise ?? true
         }
+        connection.start { [weak self] in self?.core.setConnection(connection: $0) }
         dash.start()
     }
 
@@ -162,7 +165,8 @@ final class Engine {
     }
 
     func choose(route index: Int) {
-        core.chooseRoute(index: UInt8(clamping: index))
+        guard let trip = status.trip else { return }
+        core.chooseRoute(routesId: trip.routesId, index: UInt8(clamping: index))
         tick()
     }
 
@@ -291,7 +295,8 @@ final class Engine {
                 Store.save(data, as: "core.json")
             case .remember(let place):
                 places.remember(place)
-            case .linkFailed:
+            case .linkFailed(let reason):
+                log("link in", "failed: \(reason)")
                 linkFailed = true
             case .log(let line):
                 log("core", line)

@@ -80,14 +80,17 @@
                 status.dash = .showing
                 status.alert = "Radar de 50 a 400 m"
                 status.trip = Trip(
-                    destination: Demo.hall, calculating: false, failed: false, remainingM: 4700,
-                    remainingS: 660, arrivalUnixS: Int64(Date.now.timeIntervalSince1970) + 660,
-                    next: "En 300 m, a la derecha por Rue de Hollerich.",
+                    destination: Demo.hall, phase: .onTheWay, remainingM: 4700, remainingS: 660,
+                    arrivalUnixS: Int64(Date.now.timeIntervalSince1970) + 660,
+                    next: "En 300 m, a la derecha por Rue de Hollerich.", hasTraffic: true,
+                    routesId: 1,
                     routes: [
                         RouteChoice(
-                            summary: "Route d'Esch", lengthM: 4700, durationS: 660, chosen: true),
+                            summary: "Route d'Esch", lengthM: 4700, durationS: 660, extraS: 0,
+                            chosen: true),
                         RouteChoice(
-                            summary: "Pont Viaduc", lengthM: 5000, durationS: 720, chosen: false),
+                            summary: "Pont Viaduc", lengthM: 5000, durationS: 720, extraS: 60,
+                            chosen: false),
                     ])
             default:
                 break
