@@ -207,7 +207,7 @@ impl From<RegionState> for Region {
 
 pub fn status(engine: &Engine, now_ms: u64) -> Status {
     let guidance = engine.navigator().guidance(now_ms);
-    let lang = engine.lang();
+    let (lang, units) = (engine.lang(), engine.options().units);
     Status {
         dash: match engine.dash_state(now_ms) {
             engine::DashState::Absent => DashState::Absent,
@@ -218,7 +218,9 @@ pub fn status(engine: &Engine, now_ms: u64) -> Status {
         },
         has_position: engine.has_position(now_ms),
         wants_position: engine.wants_position(now_ms),
-        alert: guidance.alert.map(|alert| nav::describe_alert(lang, alert)),
+        alert: guidance
+            .alert
+            .map(|alert| nav::describe_alert(lang, units, alert)),
         traffic: match engine.trip() {
             None => ServiceState::Off,
             Some(trip) if trip.route().is_none() && trip.state != TripState::Failed => {
@@ -270,7 +272,7 @@ pub fn status(engine: &Engine, now_ms: u64) -> Status {
                 next: if has_arrived {
                     Some(lang.pick("You have arrived", "Has llegado").into())
                 } else {
-                    next.map(|step| nav::describe_step(lang, step))
+                    next.map(|step| nav::describe_step(lang, units, step))
                 },
                 has_traffic: trip.has_traffic(now_ms),
                 routes_id: trip.routes_id,
@@ -286,7 +288,7 @@ pub fn status(engine: &Engine, now_ms: u64) -> Status {
     }
 }
 
-pub fn overview(overview: &engine::Overview, lang: Lang) -> Overview {
+pub fn overview(overview: &engine::Overview, lang: Lang, units: units::Units) -> Overview {
     let signs = overview.signs();
     let lines = overview.lines().into_iter().zip(&overview.routes);
     let route = |(index, (line, route)): (usize, (engine::RouteLine, &Arc<Route>))| RouteLine {
@@ -306,11 +308,15 @@ pub fn overview(overview: &engine::Overview, lang: Lang) -> Overview {
     Overview {
         routes: lines.enumerate().map(route).collect(),
         sections: signs.sections.iter().map(|s| coordinates(s)).collect(),
-        alerts: signs.alerts.iter().map(|alert| sign(alert, lang)).collect(),
+        alerts: signs
+            .alerts
+            .iter()
+            .map(|alert| sign(alert, lang, units))
+            .collect(),
     }
 }
 
-fn sign(alert: &Alert, lang: Lang) -> AlertSign {
+fn sign(alert: &Alert, lang: Lang, units: units::Units) -> AlertSign {
     AlertSign {
         id: alert.id,
         kind: match alert.kind {
@@ -329,7 +335,7 @@ fn sign(alert: &Alert, lang: Lang) -> AlertSign {
             | AlertKind::Weather
             | AlertKind::Hazard => SignKind::Hazard,
         },
-        name: nav::name_alert(lang, alert),
+        name: nav::name_alert(lang, units, alert),
         position: alert.position.into(),
     }
 }

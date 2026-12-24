@@ -17,6 +17,6 @@ impl Speeding {
     }
 }
 
-pub(super) fn tolerance(limit_kmh: u8) -> f64 {
+fn tolerance(limit_kmh: u8) -> f64 {
     (f64::from(limit_kmh) * 0.05).max(3.0)
 }

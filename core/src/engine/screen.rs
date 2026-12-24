@@ -221,15 +221,15 @@ impl Engine {
         let alert = match (&guidance.section, guidance.alert) {
             (Some(section), _) => Some(AlertCard {
                 kind: AlertKind::SectionEnd,
-                distance: section
-                    .remaining_m
-                    .map_or(String::new(), |metres| short_distance(lang, metres)),
+                distance: section.remaining_m.map_or(String::new(), |metres| {
+                    short_distance(lang, self.options.units, metres)
+                }),
                 limit_kmh: section.limit_kmh,
                 average_kmh: Some(section.average_kmh.round() as u16),
             }),
             (None, Some(warning)) => Some(AlertCard {
                 kind: warning.kind,
-                distance: short_distance(lang, warning.distance_m),
+                distance: short_distance(lang, self.options.units, warning.distance_m),
                 limit_kmh: warning.limit_kmh,
                 average_kmh: None,
             }),

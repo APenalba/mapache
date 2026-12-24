@@ -5,7 +5,9 @@ use super::plan::{Outlook, Step};
 use super::progress::RouteState;
 use super::warnings::{Warnings, is_speed_camera};
 use crate::lang::Lang;
-use crate::route::Turn;
+use crate::options::{AlertSound, Directions, Options};
+use crate::route::{Maneuver, Turn};
+use crate::units::{METRES_IN_MILE, Units};
 
 /// Silence between two sentences.
 const PAUSE_S: f64 = 0.7;
@@ -15,8 +17,11 @@ const TURN_ROUND_EVERY_MS: u64 = 60_000;
 #[derive(Default)]
 pub struct Voice {
     pub lang: Lang,
-    /// Streets are named in Spanish here.
-    pub in_spain: bool,
+    pub options: Options,
+    /// The language of the street names around.
+    pub local: Option<&'static str>,
+    /// Something that can wait until the road leaves time for it.
+    pub notice: Option<Utterance>,
     busy_until_ms: u64,
     /// The last manoeuvre spoken of, by index, and how close it was then.
     spoken: Option<(usize, Stage)>,
@@ -78,6 +83,7 @@ impl Voice {
         route: Option<(RouteState, &Outlook)>,
         warnings: &mut Warnings,
     ) -> Option<Utterance> {
+        let route = route.filter(|_| self.options.directions != Directions::Off);
         let mut direction = None;
         // Seconds until a direction that cannot wait.
         let mut free_s = f64::INFINITY;
@@ -110,10 +116,19 @@ impl Voice {
             _ => {}
         }
 
-        let alert = warnings.unsaid(speed).cloned().and_then(|warning| {
-            let said = phrases::alert(self.lang, &warning);
-            (said.seconds() + PAUSE_S < free_s).then_some((warning, said))
-        });
+        let has_time = |said: &Utterance| said.seconds() + PAUSE_S < free_s;
+        let alert = match self.options.alert_sound {
+            AlertSound::VoiceAndTone => warnings.unsaid(speed).cloned().and_then(|warning| {
+                let said = phrases::alert(self.lang, self.options.units, &warning);
+                has_time(&said).then_some((warning, said))
+            }),
+            // A tone gets in nobody's way.
+            AlertSound::Tone => {
+                warnings.sound_unsaid(speed);
+                None
+            }
+            AlertSound::Silent => None,
+        };
         match (direction, alert) {
             (Some(stage), alert)
                 if alert.as_ref().is_none_or(|(w, _)| !is_speed_camera(w.kind)) =>
@@ -126,7 +141,7 @@ impl Voice {
                 warnings.said(&warning);
                 Some(said)
             }
-            _ => None,
+            _ => self.notice.take_if(|notice| has_time(notice)),
         }
     }
 
@@ -138,16 +153,23 @@ impl Voice {
     fn due(&self, next: &Step, speed: f64) -> Option<Stage> {
         let distance = next.distance_m;
         let now = now_distance(speed);
-        let (far, near) = match speed {
-            25.0.. => (2000.0, 800.0),
-            17.0.. => (0.0, 600.0),
+        // Where the distances that people say in their units are.
+        let (far, near) = match (speed, self.options.units) {
+            (25.0.., Units::Metric) => (2000.0, 800.0),
+            (17.0.., Units::Metric) => (0.0, 600.0),
+            (25.0.., _) => (METRES_IN_MILE, 0.5 * METRES_IN_MILE),
+            (17.0.., _) => (0.0, 0.25 * METRES_IN_MILE),
             _ => (0.0, 300.0),
+        };
+        let far = match self.options.directions {
+            Directions::All => far,
+            Directions::Brief | Directions::Off => 0.0,
         };
         let stage = if distance <= now {
             Stage::Now
         } else if distance <= near {
             // Too short a time before the turn itself, two sentences would only follow each other.
-            if distance < now + speed * 5.0 {
+            if !is_setting_off(speed, distance) && distance < now + speed * 5.0 {
                 return None;
             }
             Stage::Near
@@ -164,7 +186,13 @@ impl Voice {
         let announced = self.is_said(next.index, Stage::Far);
         self.spoken = Some((next.index, stage));
         if stage != Stage::Now {
-            return phrases::ahead(self.lang, self.in_spain, next.maneuver, next.distance_m);
+            // A long sentence would last until the turn, because the bike is faster by then.
+            let name = match is_setting_off(speed, next.distance_m) {
+                true => String::new(),
+                false => self.name(next.maneuver),
+            };
+            let (units, metres) = (self.options.units, next.distance_m);
+            return phrases::ahead(self.lang, units, next.maneuver, &name, metres);
         }
         let then = outlook.then.as_ref().filter(|then| {
             let gap = then.distance_m - next.distance_m;
@@ -178,12 +206,23 @@ impl Voice {
         }
         phrases::now(
             self.lang,
-            self.in_spain,
             next.maneuver,
+            &self.name(next.maneuver),
             then.map(|t| t.maneuver),
             announced,
         )
     }
+
+    fn name(&self, maneuver: &Maneuver) -> String {
+        match self.options.speak_streets {
+            true => phrases::in_full(&maneuver.road, self.local),
+            false => String::new(),
+        }
+    }
+}
+
+fn is_setting_off(speed: f64, distance_m: f64) -> bool {
+    speed < 5.5 && distance_m < 100.0
 }
 
 /// Where "now" has to be said to be heard in time to brake and turn.

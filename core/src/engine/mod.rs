@@ -206,6 +206,7 @@ impl Engine {
             self.trip_number = self.trip_number.wrapping_add(1);
         }
         self.options = options;
+        self.navigator.set_options(options);
         if let Some(session) = &mut self.session {
             session.pace.set_quality(self.options.quality);
         }
@@ -590,9 +591,6 @@ impl Engine {
         self.follow_ride(now_ms, pose.map_or(0.0, |pose| pose.speed_mps));
         if let Some(pose) = pose {
             self.log_warning(now_ms, pose.speed_mps);
-            if self.navigator.take_chime() && !self.presence.is_parked() {
-                self.effects.push_back(Effect::Chime);
-            }
             if now_ms >= self.speaking_until_ms && !self.presence.is_parked() {
                 if self.speaking_until_ms > 0 {
                     self.navigator.announcement_finished(self.speaking_until_ms);
@@ -601,6 +599,9 @@ impl Engine {
                 if let Some(said) = self.navigator.next_announcement(now_ms) {
                     self.say(now_ms, &said);
                 }
+            }
+            if self.navigator.take_chime() && !self.presence.is_parked() {
+                self.effects.push_back(Effect::Chime);
             }
         }
         if let Some(line) = self.stats.report(now_ms) {
@@ -622,20 +623,15 @@ impl Engine {
     }
 
     fn say(&mut self, now_ms: u64, said: &Utterance) {
-        let own = |(text, language): (&str, Option<&'static str>)| (text.into(), language);
-        self.speak(now_ms, said.parts().into_iter().map(own).collect());
-    }
-
-    fn speak(&mut self, now_ms: u64, parts: Vec<(String, Option<&'static str>)>) {
         if self.presence.is_parked() {
             return;
         }
+        let own = |(text, language): (&str, Option<&'static str>)| (text.into(), language);
+        let parts: Vec<(String, _)> = said.parts().into_iter().map(own).collect();
         // Close enough for spacing announcements: some 14 characters a second.
         let letters: usize = parts.iter().map(|(text, _)| text.chars().count()).sum();
         self.speaking_until_ms = now_ms + 600 + letters as u64 * 70;
-        if self.options.directions != Directions::Off {
-            self.effects.push_back(Effect::Speak(parts));
-        }
+        self.effects.push_back(Effect::Speak(parts));
     }
 
     pub fn ground(&self, now_ms: u64) -> Option<Ground> {
@@ -672,14 +668,13 @@ impl Engine {
             Some(Ground::RoadsOnly | Ground::Unknown) if is_riding => {
                 let since_ms = *self.bare_since_ms.get_or_insert(now_ms);
                 let is_new = since_ms + BARE_FOR_MS > self.told_bare_ms;
-                if now_ms >= since_ms + BARE_FOR_MS && is_new && now_ms >= self.speaking_until_ms {
+                if now_ms >= since_ms + BARE_FOR_MS && is_new {
                     self.told_bare_ms = now_ms;
                     self.log("map: no limits or cameras here");
-                    let text = self.lang.pick(
+                    self.navigator.tell(self.lang.pick(
                         "From here on I know no speed limits or fixed cameras",
                         "A partir de aquí no conozco los límites ni los radares fijos",
-                    );
-                    self.speak(now_ms, vec![(text.into(), None)]);
+                    ));
                 }
             }
             Some(Ground::Coming) => {}
@@ -691,8 +686,7 @@ impl Engine {
         let is_wanted = self.options.asks_waze() && self.is_riding();
         if !is_wanted {
             self.reports.pause();
-        } else if now_ms >= self.speaking_until_ms
-            && !self.presence.is_parked()
+        } else if !self.presence.is_parked()
             && let Some(news) = self.reports.news(now_ms)
         {
             let text = match news {
@@ -706,7 +700,7 @@ impl Engine {
                 ),
             };
             self.log(format!("waze: {news:?}"));
-            self.speak(now_ms, vec![(text.into(), None)]);
+            self.navigator.tell(text);
         }
     }
 
@@ -797,7 +791,9 @@ impl Engine {
     }
 
     fn confirm(&mut self, now_ms: u64, text: impl Into<String>) {
-        self.say(now_ms, &Utterance::from(text.into()));
+        if self.options.directions != Directions::Off {
+            self.say(now_ms, &Utterance::from(text.into()));
+        }
     }
 
     /// Whether the text has a place in it. It may take a moment to find out where.
@@ -969,6 +965,10 @@ impl Engine {
     pub fn has_position(&self, now_ms: u64) -> bool {
         self.fix
             .is_some_and(|fix| now_ms.saturating_sub(fix.time_ms) < FIX_LOST_MS)
+    }
+
+    pub fn options(&self) -> &Options {
+        &self.options
     }
 
     pub fn lang(&self) -> Lang {

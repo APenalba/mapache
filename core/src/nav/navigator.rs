@@ -1,6 +1,6 @@
 //! Everything in this module behind one door.
 
-use super::phrases::Utterance;
+use super::phrases::{Utterance, language_of};
 use super::plan::{Outlook, Plan};
 use super::progress::RouteState;
 use super::roads::{MatchedRoad, RoadSegment};
@@ -9,9 +9,10 @@ use super::tracker::{Pose, Tracker};
 use super::voice::Voice;
 use super::warnings::{Section, Warning, Warnings};
 use crate::alert::Alert;
-use crate::geo::{Fix, LatLon, World};
+use crate::geo::{Fix, World};
 use crate::lang::Lang;
 use crate::map::SpeedLimit;
+use crate::options::{AlertSound, Options};
 use crate::route::{Maneuver, Route, Turn};
 
 #[derive(Default)]
@@ -50,12 +51,26 @@ impl Navigator {
         self.voice.lang = lang;
     }
 
+    pub fn set_options(&mut self, options: Options) {
+        self.voice.options = options;
+        self.warnings.options = options;
+    }
+
+    /// Something about limits or alerts that is said when no turn is near.
+    pub fn tell(&mut self, text: &str) {
+        if self.voice.options.alert_sound == AlertSound::VoiceAndTone {
+            self.voice.notice = Some(Utterance::from(text.to_owned()));
+        }
+    }
+
     /// Also for a new route after leaving the last one.
     pub fn set_route(&mut self, route: &Route) {
         self.tracker.follow(Some(route));
         self.plan = Some(Plan::new(route));
         self.route_number += 1;
         self.voice.new_route();
+        let named = language_of(route.maneuvers.iter().map(|m| m.road.as_str()));
+        self.voice.local = self.voice.local.or(named);
     }
 
     /// The same roads with the traffic of now. The place on the route and what was said stay.
@@ -101,7 +116,8 @@ impl Navigator {
     /// bends of the road without a route.
     pub fn on_fix(&mut self, fix: &Fix, roads: &[RoadSegment]) {
         self.tracker.on_fix(fix, roads);
-        self.voice.in_spain = is_in_spain(fix.position);
+        let names = roads.iter().filter_map(|s| s.road.name.as_deref());
+        self.voice.local = language_of(names).or(self.voice.local);
     }
 
     /// Where the bike should be by now, when the GPS does not say it. Give the roads there to
@@ -164,7 +180,8 @@ impl Navigator {
         self.voice.finished(now_ms);
     }
 
-    /// True once when a short sound should warn of a camera close ahead, above its limit.
+    /// True once when a short sound should warn of what comes. Ask after
+    /// [`Navigator::next_announcement`].
     pub fn take_chime(&mut self) -> bool {
         self.warnings.take_chime()
     }
@@ -185,13 +202,4 @@ impl Navigator {
         let speed = self.tracker.speed_mps(now_ms);
         Some(self.plan.as_ref()?.outlook(along, speed))
     }
-}
-
-/// Roughly, and with Portugal, which shortens its street names like Spain.
-fn is_in_spain(position: LatLon) -> bool {
-    let LatLon { lat, lon } = position;
-    let pyrenees = 43.5 - 0.2 * (lon + 1.8).max(0.0);
-    let mainland = (35.0..pyrenees).contains(&lat) && (-10.0..4.5).contains(&lon);
-    let canaries = (27.0..30.0).contains(&lat) && (-19.0..-13.0).contains(&lon);
-    mainland || canaries
 }

@@ -542,8 +542,9 @@ impl Mapache {
         guarded(|| {
             let mut engine = self.engine();
             let (overview, lang) = (engine.overview(), engine.lang());
+            let units = engine.options().units;
             drop(engine);
-            convert::overview(&overview, lang)
+            convert::overview(&overview, lang, units)
         })
     }
 
