@@ -539,6 +539,8 @@ impl Engine {
                 self.navigator.set_route(route);
             }
             self.alerts_from = None;
+            // Before the first instruction.
+            self.rename_roads(now_ms);
         }
         self.log(news.log);
         if let Some(minutes) = news.saved_minutes {
