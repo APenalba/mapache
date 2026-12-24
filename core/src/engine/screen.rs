@@ -1,10 +1,10 @@
 //! Decides what the dash shows at this moment.
 
 use super::{Appearance, Engine, sun};
-use crate::alert::AlertKind;
+use crate::alert::{Alert, AlertKind};
 use crate::draw::hud::{AlertCard, Hud};
-use crate::draw::map::{Camera, MapView, Marker};
-use crate::geo::bearing_difference;
+use crate::draw::map::{Camera, MapView, Marker, NextTurn, RouteView};
+use crate::geo::{World, bearing_difference};
 use crate::lang::Lang;
 use crate::link::{self, ListedTurn, turn_icon};
 use crate::nav::{Guidance, RouteState, describe_maneuver, short_distance};
@@ -17,7 +17,14 @@ const NEAR_TURN_M: f64 = 250.0;
 const THEN_WITHIN_M: f64 = 500.0;
 const BARE_NOTICE_MS: u64 = 8_000;
 const ZOOM_NOTICE_MS: u64 = 1_500;
-const MARKERS_WITHIN_M: f64 = 2500.0;
+const MOST_MARKERS: usize = 12;
+/// The way after the next turn matters this far, or a little past the turn that follows it.
+const FAR_AFTER_M: f32 = 300.0;
+const PAST_FOLLOWING_M: f32 = 30.0;
+/// Room for the arrow to stand clear of the corner.
+const ARROW_AFTER_PX: f64 = 10.0;
+/// With a route to follow, small streets go beyond the second scale and come back at the first.
+const SMALL_STREETS: (f64, f64) = (2.2, 2.5);
 const STOPPED_MPS: f64 = 0.5;
 
 /// Everything a picture needs, so that drawing it holds up nothing else.
@@ -37,6 +44,7 @@ pub struct View {
     /// Since when the rider has been asking for more than there is.
     stuck_ms: Option<u64>,
     last_camera: Option<Camera>,
+    hides_streets: bool,
 }
 
 impl Default for View {
@@ -47,6 +55,7 @@ impl Default for View {
             last_ms: 0,
             stuck_ms: None,
             last_camera: None,
+            hides_streets: false,
         }
     }
 }
@@ -82,6 +91,12 @@ impl View {
         self.metres_per_pixel
     }
 
+    fn shows_small_streets(&mut self, metres_per_pixel: f64) -> bool {
+        let (back, gone) = SMALL_STREETS;
+        self.hides_streets = metres_per_pixel > if self.hides_streets { back } else { gone };
+        !self.hides_streets
+    }
+
     fn camera(&mut self, camera: Camera, stopped: bool) -> Camera {
         let stable = self.last_camera.is_some_and(|last| {
             stopped
@@ -106,10 +121,20 @@ impl Engine {
         let pose = self.pose(now_ms);
         let guidance = self.navigator.guidance(now_ms);
         let hud = self.hud(now_ms, &guidance, pose.is_some_and(|pose| pose.estimated));
-        let turn_m = guidance
+        let next = guidance
             .outlook
             .as_ref()
-            .and_then(|outlook| Some(outlook.next.as_ref()?.distance_m));
+            .and_then(|outlook| outlook.next.as_ref());
+        let turn_m = next.map(|next| next.distance_m);
+        let turn = next.filter(|next| next.maneuver.turn != Turn::Arrive);
+        let turn = turn.map(|next| {
+            let start_m = next.maneuver.along_m;
+            let end_m = next.end_m as f32;
+            let following = self.navigator.maneuvers().get(next.index + 1);
+            let following_m = following.map_or(f32::INFINITY, |turn| turn.along_m);
+            (start_m, end_m, following_m)
+        });
+        let card = guidance.alert.map(|alert| (alert.kind, alert.position));
         let map = pose.map(|pose| {
             let metres_per_pixel = self.view.scale(now_ms, pose.speed_mps, turn_m);
             let camera = self.view.camera(
@@ -129,8 +154,16 @@ impl Engine {
             MapView {
                 camera,
                 cells: self.atlas.cells(&camera.cells()),
-                route: route.map(|route| (route.clone(), from_m as f32)),
-                markers: self.markers(&camera),
+                small_streets: self.view.shows_small_streets(metres_per_pixel) || route.is_none(),
+                route: route.map(|route| RouteView {
+                    route: route.clone(),
+                    passed_m: from_m as f32,
+                    turn: turn.map(|(start_m, end_m, following_m)| NextTurn {
+                        made_m: end_m.max(start_m + (ARROW_AFTER_PX * metres_per_pixel) as f32),
+                        far_from_m: (end_m + FAR_AFTER_M).min(following_m + PAST_FOLLOWING_M),
+                    }),
+                }),
+                markers: self.markers(&camera, card),
                 estimated: pose.estimated,
             }
         });
@@ -153,17 +186,28 @@ impl Engine {
         }
     }
 
-    fn markers(&self, camera: &Camera) -> Vec<Marker> {
-        let within = MARKERS_WITHIN_M.min(camera.metres_per_pixel * 400.0);
-        let near = self.alerts.iter().filter(|alert| {
-            alert.kind != AlertKind::RoadClosed
-                && alert.position.distance_to(camera.position) < within
-        });
-        let marker = |alert: &crate::alert::Alert| Marker {
+    /// What can be seen of the alerts: the one of the card first, then the nearest.
+    fn markers(&self, camera: &Camera, card: Option<(AlertKind, World)>) -> Vec<Marker> {
+        let is_card = |alert: &Alert| {
+            card.is_some_and(|(kind, position)| alert.kind == kind && alert.position == position)
+        };
+        let mut seen: Vec<_> = self
+            .alerts
+            .iter()
+            // Most closed roads are beside the way. The one on it has a card.
+            .filter(|alert| alert.kind != AlertKind::RoadClosed || is_card(alert))
+            .filter(|alert| camera.shows(alert.position))
+            .map(|alert| {
+                let distance_m = alert.position.distance_to(camera.position);
+                (if is_card(alert) { 0.0 } else { distance_m }, alert)
+            })
+            .collect();
+        seen.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let marker = |(_, alert): (f64, &Alert)| Marker {
             position: alert.position,
             kind: alert.kind,
         };
-        near.take(12).map(marker).collect()
+        seen.into_iter().take(MOST_MARKERS).map(marker).collect()
     }
 
     /// Keeps what the dash writes by itself up to date.
