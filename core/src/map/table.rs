@@ -2,7 +2,7 @@
 //! after another. With it the phone asks the server for the bytes of one block.
 //!
 //! ```text
-//! "MAPBLK", u16 version, u32 build date as yyyymmdd, u32 number of blocks
+//! "MAPBLK", u16 version, u32 build date as in the index, u32 number of blocks
 //! blocks   8 bytes each: u16 x, u16 y, u32 length; in the order of their packs, row by row
 //! packs
 //! ```
@@ -15,7 +15,7 @@ const VERSION: u16 = 1;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Table {
-    /// As yyyymmdd.
+    /// As in the index.
     pub build_date: u32,
     blocks: HashMap<BlockId, Range<u64>>,
 }

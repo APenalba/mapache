@@ -1,7 +1,7 @@
 //! The offline map: one file, built by `tools/mapper`, read in place.
 //!
 //! ```text
-//! header   "TRZMAP", u16 version, u32 build date as yyyymmdd,
+//! header   "TRZMAP", u16 version, u32 build date as in the index,
 //!          4 × u32 bounds (west, north, east, south in World units), 6 × u32 section lengths
 //! sections attribution (UTF-8), road styles, labels, cameras, detail grid, overview grid
 //! styles   u32 each: bits 0-3 class, 4 link, 5 one-way, 6 tunnel, 7 bridge, 8 roundabout,
@@ -127,7 +127,7 @@ impl Pack {
         })
     }
 
-    /// The day it was made, as yyyymmdd.
+    /// When it was made, as in the index.
     pub fn build_date(&self) -> u32 {
         self.build_date
     }

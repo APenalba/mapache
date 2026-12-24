@@ -127,7 +127,9 @@ fn area(areas: &str, name: &str) -> Result<plan::Area, Failure> {
 
 /// Writes the file of an area and, beside it, its entry for the index.
 fn build(area: &plan::Area, time: &str, inputs: &Path, output: &Path) -> Result<(), Failure> {
-    let date: u32 = time.get(..8).ok_or("a strange date")?.parse()?;
+    // Without the century it fits in 32 bits.
+    let date = time.get(2..).filter(|date| date.len() == 10);
+    let date: u32 = date.ok_or("a strange date")?.parse()?;
     let start = Instant::now();
     let step = |what: &str| eprintln!("{:5.1} s  {what}", start.elapsed().as_secs_f32());
 

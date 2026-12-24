@@ -786,7 +786,7 @@ mod tests {
     #[test]
     fn a_new_file_is_read_at_once() {
         let mut blocks = Blocks::new(Box::new(Drawer::default()));
-        let [old, new] = [20_261_201, 20_270_101].map(Server::new);
+        let [old, new] = [20_261_224, 2_612_242_105].map(Server::new);
         blocks.rider_at(BlockId { x: 258, y: 190 }.middle());
         assert_eq!(old.serve(&mut blocks, 0).len(), 3);
         // The old file is gone within the day, when the rider needs another block of the area.

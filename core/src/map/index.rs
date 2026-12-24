@@ -13,7 +13,7 @@ pub struct Area {
     /// The first block and the one past the last.
     bounds: [u32; 4],
     pub file: String,
-    /// As yyyymmdd.
+    /// When it was made, as yymmddhhmm. Before it was yyyymmdd, which is always less.
     pub date: u32,
     /// Bytes at the start of the file that say where each block is.
     pub table: u64,
