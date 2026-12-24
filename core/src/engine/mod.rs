@@ -4,6 +4,7 @@
 mod fuel;
 mod overview;
 mod painter;
+mod presence;
 mod screen;
 mod search;
 mod stats;
@@ -29,10 +30,12 @@ use crate::waze::Waze;
 use fuel::Fuel;
 pub use overview::{Overview, RouteLine, Signs};
 pub use painter::Painter;
+use presence::Presence;
 pub use screen::Scene;
 pub use search::SearchState;
 use search::{Led, Search};
 use stats::Stats;
+use trip::Ride;
 pub use trip::{Trip, TripState};
 
 /// Alerts farther than this do not matter yet.
@@ -107,6 +110,7 @@ pub struct Engine {
     connection: Connection,
     /// Somebody looks at the phone.
     is_visible: bool,
+    presence: Presence,
     places: SavedPlaces,
     session: Option<Session>,
     stats: Stats,
@@ -137,6 +141,7 @@ pub struct Engine {
     told_bare_ms: u64,
     /// The warning on the dash, to log each one once.
     logged_warning: Option<(AlertKind, World)>,
+    logged_route: Option<RouteState>,
     view: screen::View,
     speaking_until_ms: u64,
     effects: VecDeque<Effect>,
@@ -155,6 +160,7 @@ impl Engine {
             options: Options::default(),
             connection: Connection::default(),
             is_visible: false,
+            presence: Presence::default(),
             places: SavedPlaces::default(),
             session: None,
             stats: Stats::default(),
@@ -179,6 +185,7 @@ impl Engine {
             bare_since_ms: None,
             told_bare_ms: 0,
             logged_warning: None,
+            logged_route: None,
             view: screen::View::default(),
             speaking_until_ms: 0,
             effects: VecDeque::new(),
@@ -190,6 +197,7 @@ impl Engine {
             && let Some(trip) = &mut self.trip
         {
             trip.ask_again();
+            self.trip_number = self.trip_number.wrapping_add(1);
         }
         self.options = options;
         if let Some(session) = &mut self.session {
@@ -214,6 +222,8 @@ impl Engine {
     // The dash
 
     pub fn dash_opened(&mut self, now_ms: u64) {
+        // Before the first picture shows the way to where the bike was left yesterday.
+        self.end_old_trip(now_ms);
         self.session = Some(Session::new(now_ms, self.options.quality));
         self.stats.opened(now_ms);
         self.log("dash: link opened");
@@ -226,6 +236,9 @@ impl Engine {
             .take()
             .is_some_and(|session| session.is_ready());
         self.stats.closed(now_ms, was_ready);
+        if was_ready {
+            self.presence.dash_gone();
+        }
         self.log(format!("dash: link closed, greeted: {was_ready}"));
     }
 
@@ -390,23 +403,19 @@ impl Engine {
         if let Some(request) = self.fuel.poll(now_ms, near, self.lang, &self.turns) {
             return Some((Purpose::Fuel, request));
         }
-        let fix = self.fix;
-        if let Some(fix) = fix
+        if let Some(ride) = self.ride(now_ms)
             && let Some(trip) = &mut self.trip
+            && let Some(request) = trip.poll(&ride, self.options.avoid, self.lang, &self.turns)
         {
-            let state = self.navigator.guidance(now_ms).route;
-            let (avoid, turns) = (self.options.avoid, &self.turns);
-            if let Some(request) = trip.poll(now_ms, &fix, state, avoid, self.lang, turns) {
-                return Some((Purpose::Trip(self.trip_number), request));
-            }
+            self.log(format!("trip: asking for routes, {:?}", ride.state));
+            return Some((Purpose::Trip(self.trip_number), request));
         }
         if let Some((download, request)) = self.atlas.poll(now_ms) {
             return Some((Purpose::Map(download), request));
         }
-        let fix = fix?;
-        let is_riding = self.session.is_some() || self.trip.is_some();
+        let fix = self.fix?;
         if self.options.asks_waze()
-            && is_riding
+            && (self.is_riding() || self.is_visible)
             && let Some(request) = self.waze.poll(now_ms, &fix)
         {
             return Some((Purpose::Waze, request));
@@ -464,21 +473,30 @@ impl Engine {
         }
     }
 
+    fn is_riding(&self) -> bool {
+        self.session.is_some() || self.trip.is_some()
+    }
+
+    fn ride(&self, now_ms: u64) -> Option<Ride> {
+        let guidance = self.navigator.guidance(now_ms);
+        Some(Ride {
+            now_ms,
+            fix: self.fix?,
+            state: guidance.route,
+            remaining_m: guidance.outlook.map(|outlook| outlook.remaining_m as f32),
+            is_parked: self.presence.is_parked(),
+        })
+    }
+
     fn trip_answered(&mut self, now_ms: u64, response: &Response) {
-        let (Some(trip), Some(fix)) = (&mut self.trip, self.fix) else {
+        let (Some(ride), Some(trip)) = (self.ride(now_ms), &mut self.trip) else {
             return;
         };
-        let guidance = self.navigator.guidance(now_ms);
-        if guidance.route == Some(RouteState::Arrived) {
+        if ride.state == Some(RouteState::Arrived) {
             return;
         }
-        let keeps_route = matches!(
-            guidance.route,
-            Some(RouteState::Joining | RouteState::OnRoute)
-        );
-        let outlook = guidance.outlook.filter(|_| keeps_route);
-        let remaining_m = outlook.map(|outlook| outlook.remaining_m as f32);
-        let news = trip.answered(now_ms, &fix, remaining_m, response, &mut self.turns);
+        let change_from_min = self.options.change_route_from_min;
+        let news = trip.answered(&ride, change_from_min, response, &mut self.turns);
         if let Some(route) = &news.route {
             if news.is_same {
                 self.navigator.renew_route(now_ms, route);
@@ -500,17 +518,63 @@ impl Engine {
         }
     }
 
+    fn end_old_trip(&mut self, now_ms: u64) {
+        if self.trip.is_some() && self.presence.is_trip_over(now_ms) {
+            self.log("trip: nobody has ridden for hours");
+            self.stop();
+        }
+    }
+
+    /// Ends the trip, or part of it, when the ride says so.
+    fn follow_ride(&mut self, now_ms: u64, speed_mps: f64) {
+        let (has_dash, has_trip) = (self.session.is_some(), self.trip.is_some());
+        (self.presence).update(now_ms, has_dash, has_trip, speed_mps);
+        if self.is_visible {
+            self.presence.looked_at(now_ms);
+        }
+        let guidance = self.navigator.guidance(now_ms);
+        let state = guidance.route;
+        let remaining_m = guidance.outlook.map(|outlook| outlook.remaining_m as f32);
+        if self.logged_route != state {
+            self.logged_route = state;
+            let left = remaining_m.map_or(String::new(), |left| format!(", {left:.0} m left"));
+            self.log(format!("route: {state:?}{left}"));
+        }
+        let (Some(trip), Some(fix)) = (&mut self.trip, self.fix) else {
+            return;
+        };
+        if state == Some(RouteState::Arrived) {
+            if trip.arrived(now_ms) {
+                self.stop();
+            }
+            return;
+        }
+        // Walking away from the bike is as good as standing still.
+        let is_standing = speed_mps < if has_dash { 0.5 } else { 2.5 };
+        if trip.is_parked_at_end(now_ms, fix.position, is_standing) {
+            self.confirm(now_ms, self.lang.pick("You have arrived", "Has llegado"));
+            self.stop();
+        } else if state == Some(RouteState::OnRoute)
+            && remaining_m.is_some_and(|left_m| trip.drop_passed(left_m))
+        {
+            self.overview_revision += 1;
+        }
+    }
+
     fn tick(&mut self, now_ms: u64) {
         self.waze.tick(now_ms);
+        self.end_old_trip(now_ms);
         self.collect_alerts(now_ms);
         self.watch_ground(now_ms);
         self.tell_dash(now_ms);
-        if let Some(pose) = self.navigator.pose(now_ms) {
+        let pose = self.navigator.pose(now_ms);
+        self.follow_ride(now_ms, pose.map_or(0.0, |pose| pose.speed_mps));
+        if let Some(pose) = pose {
             self.log_warning(now_ms, pose.speed_mps);
-            if self.navigator.take_chime() {
+            if self.navigator.take_chime() && !self.presence.is_parked() {
                 self.effects.push_back(Effect::Chime);
             }
-            if now_ms >= self.speaking_until_ms {
+            if now_ms >= self.speaking_until_ms && !self.presence.is_parked() {
                 if self.speaking_until_ms > 0 {
                     self.navigator.announcement_finished(self.speaking_until_ms);
                     self.speaking_until_ms = 0;
@@ -519,11 +583,6 @@ impl Engine {
                     self.say(now_ms, &said);
                 }
             }
-        }
-        if self.navigator.guidance(now_ms).route == Some(RouteState::Arrived)
-            && self.trip.as_mut().is_some_and(|trip| trip.arrived(now_ms))
-        {
-            self.stop();
         }
         if let Some(line) = self.stats.report(now_ms) {
             let session = self.session.as_ref();
@@ -549,6 +608,9 @@ impl Engine {
     }
 
     fn speak(&mut self, now_ms: u64, parts: Vec<(String, Option<&'static str>)>) {
+        if self.presence.is_parked() {
+            return;
+        }
         // Close enough for spacing announcements: some 14 characters a second.
         let letters: usize = parts.iter().map(|(text, _)| text.chars().count()).sum();
         self.speaking_until_ms = now_ms + 600 + letters as u64 * 70;
@@ -586,7 +648,7 @@ impl Engine {
 
     /// Says it once when the limits and cameras end, because silence would mean a free road.
     fn watch_ground(&mut self, now_ms: u64) {
-        let is_riding = self.session.is_some() || self.trip.is_some();
+        let is_riding = self.is_riding();
         match self.ground(now_ms) {
             Some(Ground::RoadsOnly | Ground::Unknown) if is_riding => {
                 let since_ms = *self.bare_since_ms.get_or_insert(now_ms);
@@ -681,6 +743,7 @@ impl Engine {
         self.effects.push_back(Effect::Remember(place.clone()));
         self.trip = Some(Trip::new(now_ms, place));
         self.trip_number = self.trip_number.wrapping_add(1);
+        self.presence.trip_started(now_ms);
     }
 
     /// Chosen on the dash, with the phone out of sight: the voice confirms it.
@@ -808,8 +871,8 @@ impl Engine {
     }
 
     /// Somebody needs to know where the rider is.
-    pub fn wants_position(&self) -> bool {
-        self.session.is_some() || self.is_visible || self.trip.is_some()
+    pub fn wants_position(&self, now_ms: u64) -> bool {
+        self.session.is_some() || self.is_visible || self.presence.needs_position(now_ms)
     }
 
     pub fn trip(&self) -> Option<&Trip> {
@@ -930,6 +993,36 @@ mod tests {
         engine.search("");
         engine.answered(13_000, link, &late);
         assert!(engine.trip().is_some(), "closing the search is not an act");
+    }
+
+    #[test]
+    fn a_bike_left_for_the_night_ends_its_trip_and_keeps_quiet() {
+        let mut engine = engine_at(LatLon::new(41.38, 2.17));
+        engine.go(1000, place("Far away"));
+        engine.next_call(1000);
+        assert!(engine.wants_position(60_000));
+        engine.presence.dash_gone();
+        engine.confirm(2000, "Nobody hears this");
+        let is_speech = |effect| matches!(effect, Effect::Speak(_));
+        assert!(!std::iter::from_fn(|| engine.next_effect()).any(is_speech));
+
+        let hour_ms = 3_600_000;
+        engine.next_call(2 * hour_ms);
+        assert!(engine.trip().is_some() && !engine.wants_position(2 * hour_ms));
+        engine.dash_opened(14 * hour_ms);
+        assert!(engine.trip().is_none() && engine.wants_position(14 * hour_ms));
+    }
+
+    #[test]
+    fn standing_next_to_the_destination_is_having_arrived() {
+        let home = place("Home");
+        let mut engine = engine_at(LatLon::new(41.001, 2.0));
+        engine.go(1000, home);
+        engine.next_call(2000);
+        engine.next_call(50_000);
+        assert!(engine.trip().is_some());
+        engine.next_call(63_000);
+        assert!(engine.trip().is_none());
     }
 
     #[test]

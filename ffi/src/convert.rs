@@ -217,12 +217,12 @@ pub fn status(engine: &Engine, now_ms: u64) -> Status {
             engine::DashState::Contested => DashState::Contested,
         },
         has_position: engine.has_position(now_ms),
-        wants_position: engine.wants_position(),
+        wants_position: engine.wants_position(now_ms),
         alert: guidance.alert.map(|alert| nav::describe_alert(lang, alert)),
         traffic: match engine.trip() {
             None => ServiceState::Off,
             Some(trip) if trip.state == TripState::Failed => ServiceState::Failing,
-            Some(trip) if trip.has_traffic() => ServiceState::Working,
+            Some(trip) if trip.has_traffic(now_ms) => ServiceState::Working,
             Some(_) => ServiceState::Limited,
         },
         waze: match engine.waze_status() {
@@ -263,7 +263,7 @@ pub fn status(engine: &Engine, now_ms: u64) -> Status {
                 } else {
                     next.map(|step| nav::describe_step(lang, step))
                 },
-                has_traffic: trip.has_traffic(),
+                has_traffic: trip.has_traffic(now_ms),
                 routes_id: trip.routes_id,
                 routes: trip.routes.iter().enumerate().map(choice(trip)).collect(),
             }
