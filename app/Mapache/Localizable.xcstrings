@@ -1,13 +1,13 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "A link from Google Maps, Apple Maps or Waze" : {
+    "\"Take me home with Mapache\"" : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Un enlace de Google Maps, Mapas de Apple o Waze"
+            "value" : "«Llévame a casa con Mapache»"
           }
         }
       }
@@ -23,13 +23,101 @@
         }
       }
     },
-    "Address or place" : {
+    "Accidents and hazards" : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dirección o lugar"
+            "value" : "Accidentes y peligros"
+          }
+        }
+      }
+    },
+    "Add the action \"Connect to the dash\" of Mapache." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añade la acción «Conectar con la moto» de Mapache."
+          }
+        }
+      }
+    },
+    "Address, place or link" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dirección, lugar o enlace"
+          }
+        }
+      }
+    },
+    "Alerts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avisos"
+          }
+        }
+      }
+    },
+    "All" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todas"
+          }
+        }
+      }
+    },
+    "All directions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todas las indicaciones"
+          }
+        }
+      }
+    },
+    "Allow it in the settings of the phone. Tap for help." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dale permiso en los ajustes del móvil. Toca para ver cómo."
+          }
+        }
+      }
+    },
+    "Also shows the usual limit for that kind of road where nobody has noted the sign. It may be wrong." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enseña también el límite habitual de ese tipo de vía donde nadie ha apuntado la señal. Puede estar mal."
+          }
+        }
+      }
+    },
+    "Always is still missing. Without it the map cannot start with the phone locked." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Falta «Siempre». Sin eso, el mapa no puede arrancar con el móvil bloqueado."
           }
         }
       }
@@ -40,18 +128,29 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Otra app está usando la pantalla"
+            "value" : "Otra app está usando la pantalla de la moto"
           }
         }
       }
     },
-    "Arrival" : {
+    "Any road" : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Llegada"
+            "value" : "Cualquier carretera"
+          }
+        }
+      }
+    },
+    "Apple's free signature lasts seven days. SideStore renews it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La firma gratuita de Apple dura siete días. SideStore la renueva."
           }
         }
       }
@@ -67,6 +166,28 @@
         }
       }
     },
+    "Automatic colours" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colores automáticos"
+          }
+        }
+      }
+    },
+    "Automation of Shortcuts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatización de Atajos"
+          }
+        }
+      }
+    },
     "Avoid" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -78,6 +199,17 @@
         }
       }
     },
+    "Background App Refresh is off" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualización en segundo plano desactivada"
+          }
+        }
+      }
+    },
     "Balanced" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -85,6 +217,61 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Equilibrada"
+          }
+        }
+      }
+    },
+    "Beep when I ride too fast" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pitar si voy rápido"
+          }
+        }
+      }
+    },
+    "Bluetooth is off" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El Bluetooth está apagado"
+          }
+        }
+      }
+    },
+    "Bluetooth on" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bluetooth activado"
+          }
+        }
+      }
+    },
+    "Bluetooth, your motorcycle, Run Immediately, and the action \"Connect to the dash\"." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bluetooth, tu moto, Ejecutar inmediatamente y la acción «Conectar con la moto»."
+          }
+        }
+      }
+    },
+    "Calculating the route" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calculando la ruta"
           }
         }
       }
@@ -111,24 +298,46 @@
         }
       }
     },
-    "Change destination" : {
+    "Change the place of Home?" : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cambiar de destino"
+            "value" : "¿Cambiar el lugar de Casa?"
           }
         }
       }
     },
-    "Check the signal and try again." : {
+    "Change the place of Work?" : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Comprueba la cobertura y prueba otra vez."
+            "value" : "¿Cambiar el lugar de Trabajo?"
+          }
+        }
+      }
+    },
+    "Change to a quicker route" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambiar a una ruta más rápida"
+          }
+        }
+      }
+    },
+    "Choose the motorcycle, Is Connected and Run Immediately." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige la moto, Está conectado y Ejecutar inmediatamente."
           }
         }
       }
@@ -188,6 +397,17 @@
         }
       }
     },
+    "Closer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Más cerca"
+          }
+        }
+      }
+    },
     "Connect to the dash" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -195,6 +415,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Conectar con la moto"
+          }
+        }
+      }
+    },
+    "Connected" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conectada"
           }
         }
       }
@@ -210,6 +441,17 @@
         }
       }
     },
+    "Connection with the motorcycle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conexión con la moto"
+          }
+        }
+      }
+    },
     "Continue" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -217,6 +459,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Continuar"
+          }
+        }
+      }
+    },
+    "Copy one from Google Maps, Apple Maps or Waze and Mapache offers to go there" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copia uno de Google Maps, Mapas de Apple o Waze y Mapache te ofrece ir allí"
           }
         }
       }
@@ -232,6 +485,39 @@
         }
       }
     },
+    "Countries" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Países"
+          }
+        }
+      }
+    },
+    "Country or region" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "País o región"
+          }
+        }
+      }
+    },
+    "Dash of the motorcycle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pantalla de la moto"
+          }
+        }
+      }
+    },
     "Day" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -243,24 +529,46 @@
         }
       }
     },
-    "Distance" : {
+    "Day colours" : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Distancia"
+            "value" : "Colores de día"
           }
         }
       }
     },
-    "Do it parked and with the ignition on." : {
+    "Directions" : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hazla con la moto parada y el contacto dado."
+            "value" : "Indicaciones"
+          }
+        }
+      }
+    },
+    "Do not close the app" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No cierres la app"
+          }
+        }
+      }
+    },
+    "Do not swipe Mapache away in the list of open apps: iOS would not start it again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No cierres Mapache deslizándola hacia arriba: iOS no la volvería a arrancar."
           }
         }
       }
@@ -287,13 +595,13 @@
         }
       }
     },
-    "Downloaded" : {
+    "Downloading" : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Descargada"
+            "value" : "Descargando"
           }
         }
       }
@@ -309,6 +617,28 @@
         }
       }
     },
+    "Early" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pronto"
+          }
+        }
+      }
+    },
+    "End route" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminar ruta"
+          }
+        }
+      }
+    },
     "Ends the route. The map stays on the dash." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -316,6 +646,61 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Termina la ruta. El mapa sigue en la moto."
+          }
+        }
+      }
+    },
+    "Essential" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lo justo"
+          }
+        }
+      }
+    },
+    "Essential: one warning near each turn and another one at it. With None the alerts still speak: that is chosen in Alerts." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lo justo: un aviso cerca de cada giro y otro al llegar a él. Con Ninguna, los avisos siguen hablando: eso se elige en Avisos."
+          }
+        }
+      }
+    },
+    "Expires %@: renew it in SideStore" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Caduca %@: renuévala en SideStore"
+          }
+        }
+      }
+    },
+    "Farther" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Más lejos"
+          }
+        }
+      }
+    },
+    "Fast" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rápida"
           }
         }
       }
@@ -353,6 +738,17 @@
         }
       }
     },
+    "Fetching the list of maps" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscando la lista de mapas"
+          }
+        }
+      }
+    },
     "First, tap Allow While Using App" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -360,6 +756,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Primero, pulsa Permitir al usarse la app"
+          }
+        }
+      }
+    },
+    "Fixed, at traffic lights and average speed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fijos, de semáforo y de tramo"
+          }
+        }
+      }
+    },
+    "Follow the road" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sigue por esta carretera"
           }
         }
       }
@@ -375,6 +793,61 @@
         }
       }
     },
+    "From 10 min" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desde 10 min"
+          }
+        }
+      }
+    },
+    "From 3 min" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desde 3 min"
+          }
+        }
+      }
+    },
+    "From other drivers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De otros conductores"
+          }
+        }
+      }
+    },
+    "From the limit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desde el límite"
+          }
+        }
+      }
+    },
+    "From then on: in Google Maps, Share, choose the shortcut, and the route starts." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desde entonces: en Google Maps, Compartir, eliges el atajo y empieza la ruta."
+          }
+        }
+      }
+    },
     "Go here" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -386,13 +859,24 @@
         }
       }
     },
-    "Hold a finger on a place to go there" : {
+    "Go out under the open sky." : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mantén el dedo en un lugar para ir allí"
+            "value" : "Sal a cielo abierto."
+          }
+        }
+      }
+    },
+    "Go to the copied link" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ir al enlace copiado"
           }
         }
       }
@@ -408,6 +892,72 @@
         }
       }
     },
+    "Home, Work and your favourites are in them" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ahí están Casa, Trabajo y tus favoritos"
+          }
+        }
+      }
+    },
+    "How" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cómo"
+          }
+        }
+      }
+    },
+    "How early" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Con cuánto tiempo"
+          }
+        }
+      }
+    },
+    "If something goes wrong on the road, this file says what the app was doing. It stays on the phone until you share it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si algo falla en la carretera, este archivo dice qué hacía la app. No sale del móvil hasta que lo compartes."
+          }
+        }
+      }
+    },
+    "If there is no other way, the route uses them all the same." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si no hay otro camino, la ruta los usa igualmente."
+          }
+        }
+      }
+    },
+    "If you swipe Mapache up in the list of open apps, iOS does not start it again when the motorcycle connects. Leave it there: it uses no battery while the motorcycle is off." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si deslizas Mapache hacia arriba en la lista de apps abiertas, iOS ya no la arranca cuando se conecta la moto. Déjala ahí: con la moto apagada no gasta batería."
+          }
+        }
+      }
+    },
     "In 200 metres, turn right" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -419,7 +969,62 @@
         }
       }
     },
-    "It draws the map around you while the phone is locked in your pocket. The GPS goes off ten minutes after the motorcycle." : {
+    "In Shortcuts, Automation, create one of the kind Bluetooth." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En Atajos, Automatización, crea una de tipo Bluetooth."
+          }
+        }
+      }
+    },
+    "In Shortcuts, create a new shortcut and add the action \"Open link in Mapache\"." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En Atajos, crea un atajo nuevo y añade la acción «Abrir enlace en Mapache»."
+          }
+        }
+      }
+    },
+    "In its details, turn on Show in Share Sheet." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En sus detalles, activa Mostrar en la hoja para compartir."
+          }
+        }
+      }
+    },
+    "In the field of the link, choose Shortcut Input." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En el campo del enlace, elige Entrada del atajo."
+          }
+        }
+      }
+    },
+    "It changes by itself when the traffic makes another way this much quicker. A route you chose by hand stays." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambia sola cuando, por el tráfico, otra ahorra ese tiempo. La que eliges a mano se queda."
+          }
+        }
+      }
+    },
+    "It draws the map around you while the phone is locked in your pocket. The GPS turns off ten minutes after the motorcycle." : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
@@ -430,35 +1035,35 @@
         }
       }
     },
-    "It says what the app did, and it may say where you have been: street names, destinations and times. Send it only to someone you trust." : {
+    "It has not run yet. Below are the steps to create it." : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dice lo que ha hecho la app y puede decir dónde has estado: calles, destinos y horas. Envíalo solo a alguien de confianza."
+            "value" : "Aún no se ha ejecutado. Abajo tienes los pasos para crearla."
           }
         }
       }
     },
-    "It says what the app did. There are no places in it yet." : {
+    "It last ran %@." : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dice lo que ha hecho la app. Todavía no contiene lugares."
+            "value" : "Se ejecutó por última vez %@."
           }
         }
       }
     },
-    "It shows what your dash covers of the picture and whether its own view with turns only works." : {
+    "It names streets where you have been. Send it only to someone you trust." : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Enseña qué parte de la imagen tapa la moto y si funciona su propia vista de solo giros."
+            "value" : "Nombra calles por las que has pasado. Envíalo solo a alguien de confianza."
           }
         }
       }
@@ -474,17 +1079,6 @@
         }
       }
     },
-    "It takes about four minutes with the phone in your hand. It asks for a photo and a video of the dash: send them with the log." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dura unos cuatro minutos, con el móvil en la mano. Te pide una foto y un vídeo de la pantalla de la moto: mándalos con el registro."
-          }
-        }
-      }
-    },
     "Its signature ends. Renew it where you installed it from." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -492,6 +1086,83 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Se acaba su firma. Renuévala desde donde la instalaste."
+          }
+        }
+      }
+    },
+    "Jams and closed roads" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atascos y cortes"
+          }
+        }
+      }
+    },
+    "Kilometres" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kilómetros"
+          }
+        }
+      }
+    },
+    "Last seen %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vista por última vez %@."
+          }
+        }
+      }
+    },
+    "Late" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tarde"
+          }
+        }
+      }
+    },
+    "Licences" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Licencias"
+          }
+        }
+      }
+    },
+    "Licences, sources and code" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Licencias, fuentes y código"
+          }
+        }
+      }
+    },
+    "Limits without confirmation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Límites sin confirmar"
           }
         }
       }
@@ -507,24 +1178,35 @@
         }
       }
     },
-    "Look at the map" : {
+    "Links" : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ver el mapa"
+            "value" : "Enlaces"
           }
         }
       }
     },
-    "Looking for the best route" : {
+    "Location always and precise" : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Buscando la mejor ruta"
+            "value" : "Ubicación siempre y exacta"
+          }
+        }
+      }
+    },
+    "Log" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Registro"
           }
         }
       }
@@ -573,6 +1255,39 @@
         }
       }
     },
+    "Low Power Mode turns it off. iOS may not start Mapache by itself." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La apaga el modo de bajo consumo. Puede que iOS no arranque Mapache solo."
+          }
+        }
+      }
+    },
+    "Make sure that it starts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asegura el arranque"
+          }
+        }
+      }
+    },
+    "Make sure that it starts, with an automation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asegura el arranque con una automatización"
+          }
+        }
+      }
+    },
     "Map colours" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -584,24 +1299,46 @@
         }
       }
     },
-    "Map data © OpenStreetMap contributors" : {
+    "Map of the areas not downloaded. © OpenMapTiles" : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Datos del mapa: © colaboradores de OpenStreetMap"
+            "value" : "Mapa de las zonas sin descargar. © OpenMapTiles"
           }
         }
       }
     },
-    "Map of the route" : {
+    "Mapache cannot check it now." : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mapa de la ruta"
+            "value" : "Mapache no puede comprobarlo ahora."
+          }
+        }
+      }
+    },
+    "Mapache cannot find a place in that link" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mapache no encuentra ningún lugar en ese enlace"
+          }
+        }
+      }
+    },
+    "Mapache has not seen it yet. With the ignition on, pair it in Settings, Bluetooth. If it is paired with another phone, turn that one's Bluetooth off." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mapache aún no la ha visto. Con el contacto dado, enlázala en Ajustes, Bluetooth. Si está enlazada con otro móvil, apaga el Bluetooth de ese."
           }
         }
       }
@@ -617,6 +1354,39 @@
         }
       }
     },
+    "Mapache keeps trying." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lo sigo intentando."
+          }
+        }
+      }
+    },
+    "Mapache may not see where you are" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mapache no puede ver dónde estás"
+          }
+        }
+      }
+    },
+    "Mapache may not use Bluetooth" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mapache no puede usar el Bluetooth"
+          }
+        }
+      }
+    },
     "Mapache needs your location" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -624,6 +1394,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mapache necesita tu ubicación"
+          }
+        }
+      }
+    },
+    "Mapache searches again as soon as it is back." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mapache busca otra vez en cuanto vuelva."
+          }
+        }
+      }
+    },
+    "Mapache stops opening %@. Renew it in SideStore." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mapache deja de abrirse %@. Renuévala en SideStore."
           }
         }
       }
@@ -639,13 +1431,46 @@
         }
       }
     },
-    "Maps" : {
+    "Maps bring roads, speed limits and fixed cameras. Mapache downloads by itself what is around you and along your route, and renews it. Download a region to have all of it without signal." : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mapas"
+            "value" : "Los mapas traen carreteras, límites de velocidad y radares fijos. Mapache descarga por su cuenta lo que hay a tu alrededor y en tu ruta, y lo renueva. Descarga una región para tenerla entera sin cobertura."
+          }
+        }
+      }
+    },
+    "Miles" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Millas"
+          }
+        }
+      }
+    },
+    "Motorcycle connected" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moto conectada"
+          }
+        }
+      }
+    },
+    "Motorcycle paired" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moto enlazada"
           }
         }
       }
@@ -661,6 +1486,39 @@
         }
       }
     },
+    "Much closer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mucho más cerca"
+          }
+        }
+      }
+    },
+    "Much farther" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mucho más lejos"
+          }
+        }
+      }
+    },
+    "Music goes down while it speaks and comes back afterwards." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La música baja mientras habla y vuelve después."
+          }
+        }
+      }
+    },
     "My position" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -668,6 +1526,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mi posición"
+          }
+        }
+      }
+    },
+    "Name" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nombre"
+          }
+        }
+      }
+    },
+    "Name of the favourite" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nombre del favorito"
+          }
+        }
+      }
+    },
+    "Never" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nunca"
           }
         }
       }
@@ -683,24 +1574,24 @@
         }
       }
     },
-    "No" : {
+    "Night colours" : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No"
+            "value" : "Colores de noche"
           }
         }
       }
     },
-    "No Waze alerts right now" : {
+    "No alerts" : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ahora mismo no hay avisos de Waze"
+            "value" : "Sin avisos"
           }
         }
       }
@@ -716,13 +1607,68 @@
         }
       }
     },
-    "No connection. It goes on when there is one." : {
+    "No connection. The download resumes when you are back online." : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sin conexión. Sigue cuando la haya."
+            "value" : "Sin conexión. La descarga sigue cuando la haya."
+          }
+        }
+      }
+    },
+    "No connection. The map on the phone goes on, without traffic." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin conexión. Sigue el mapa del móvil, sin tráfico."
+          }
+        }
+      }
+    },
+    "No directions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin indicaciones"
+          }
+        }
+      }
+    },
+    "No other app on the dash" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ninguna otra app en la pantalla"
+          }
+        }
+      }
+    },
+    "No region yet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ninguna región todavía"
+          }
+        }
+      }
+    },
+    "No route found" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No encuentro ninguna ruta"
           }
         }
       }
@@ -738,6 +1684,39 @@
         }
       }
     },
+    "No signal" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin cobertura"
+          }
+        }
+      }
+    },
+    "No signal to open the link" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin cobertura para abrir el enlace"
+          }
+        }
+      }
+    },
+    "No signal to open the link. It goes on when it is back." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin cobertura para abrir el enlace. Lo intento otra vez en cuanto vuelva."
+          }
+        }
+      }
+    },
     "No traffic information right now" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -749,6 +1728,17 @@
         }
       }
     },
+    "None" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ninguna"
+          }
+        }
+      }
+    },
     "Normal" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -756,6 +1746,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Normal"
+          }
+        }
+      }
+    },
+    "Not checked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin comprobar"
+          }
+        }
+      }
+    },
+    "Not now" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ahora no"
+          }
+        }
+      }
+    },
+    "Now it is %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ahora es %@"
+          }
+        }
+      }
+    },
+    "Offline maps" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mapas sin conexión"
           }
         }
       }
@@ -788,7 +1822,84 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "En la moto"
+            "value" : "En pantalla"
+          }
+        }
+      }
+    },
+    "On the dash, on the phone and in the voice." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En la moto, en el móvil y en la voz."
+          }
+        }
+      }
+    },
+    "On the phone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En el móvil"
+          }
+        }
+      }
+    },
+    "Once you ride, everything is done by voice or with the buttons of the motorcycle." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En marcha, todo se hace con la voz o con los botones de la moto."
+          }
+        }
+      }
+    },
+    "Only beep" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo pitido"
+          }
+        }
+      }
+    },
+    "Only close to a camera with a known limit." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo cerca de un radar con límite conocido."
+          }
+        }
+      }
+    },
+    "Only the essential" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lo justo"
+          }
+        }
+      }
+    },
+    "Open Settings" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir Ajustes"
           }
         }
       }
@@ -811,6 +1922,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Abrir enlace en Mapache"
+          }
+        }
+      }
+    },
+    "Opens the help for the connection" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abre la ayuda de la conexión"
+          }
+        }
+      }
+    },
+    "Pair the motorcycle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enlazar la moto"
+          }
+        }
+      }
+    },
+    "Paste a link from Google Maps, Apple Maps or Waze" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pega un enlace de Google Maps, Mapas de Apple o Waze"
           }
         }
       }
@@ -848,6 +1992,17 @@
         }
       }
     },
+    "Police" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Policía"
+          }
+        }
+      }
+    },
     "Press HOME on the motorcycle" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -859,6 +2014,50 @@
         }
       }
     },
+    "Press HOME on the motorcycle to open it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pulsa HOME en la moto para abrirla."
+          }
+        }
+      }
+    },
+    "Press HOME on the motorcycle to open the map page." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pulsa HOME en la moto para abrir la página del mapa."
+          }
+        }
+      }
+    },
+    "Preview of the dash" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vista previa de la pantalla de la moto"
+          }
+        }
+      }
+    },
+    "Preview. The motorcycle adds the street, the limit and the next turn." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vista previa. La moto añade la calle, el límite y el próximo giro."
+          }
+        }
+      }
+    },
     "Recent" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -866,6 +2065,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recientes"
+          }
+        }
+      }
+    },
+    "Regions: %lld · %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Regiones: %1$lld · %2$@"
           }
         }
       }
@@ -892,6 +2102,83 @@
         }
       }
     },
+    "Remove this map?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Quitar este mapa?"
+          }
+        }
+      }
+    },
+    "Remove this place?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Quitar este lugar?"
+          }
+        }
+      }
+    },
+    "Rename" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambiar el nombre"
+          }
+        }
+      }
+    },
+    "Right" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bien"
+          }
+        }
+      }
+    },
+    "Roads, limits and cameras. © OpenStreetMap contributors, ODbL" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Carreteras, límites y radares. © colaboradores de OpenStreetMap, ODbL"
+          }
+        }
+      }
+    },
+    "Route" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ruta"
+          }
+        }
+      }
+    },
+    "Route ended" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ruta terminada"
+          }
+        }
+      }
+    },
     "Route stopped" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -899,6 +2186,83 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ruta terminada"
+          }
+        }
+      }
+    },
+    "Routes and search when Google does not answer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rutas y búsqueda cuando Google no contesta"
+          }
+        }
+      }
+    },
+    "Same time" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Igual"
+          }
+        }
+      }
+    },
+    "Save" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardar"
+          }
+        }
+      }
+    },
+    "Save as Home" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardar como casa"
+          }
+        }
+      }
+    },
+    "Save as Work" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardar como trabajo"
+          }
+        }
+      }
+    },
+    "Save as favourite" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardar como favorito"
+          }
+        }
+      }
+    },
+    "Save or change" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardar o cambiar"
           }
         }
       }
@@ -914,13 +2278,35 @@
         }
       }
     },
-    "Set the location to Always and precise" : {
+    "Say the names of the streets" : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pon la ubicación en Siempre y exacta"
+            "value" : "Decir los nombres de las calles"
+          }
+        }
+      }
+    },
+    "Search, routes and traffic" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Búsqueda, rutas y tráfico"
+          }
+        }
+      }
+    },
+    "Set Location to Always and turn on Precise Location" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pon la ubicación en «Siempre» y activa «Ubicación exacta»"
           }
         }
       }
@@ -936,13 +2322,13 @@
         }
       }
     },
-    "Share" : {
+    "Share from Google Maps" : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Compartir"
+            "value" : "Compartir desde Google Maps"
           }
         }
       }
@@ -958,6 +2344,17 @@
         }
       }
     },
+    "Share straight from Google Maps" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartir directamente desde Google Maps"
+          }
+        }
+      }
+    },
     "Sharp" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -965,6 +2362,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nítida"
+          }
+        }
+      }
+    },
+    "Siri" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siri"
+          }
+        }
+      }
+    },
+    "Slow" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lenta"
           }
         }
       }
@@ -980,13 +2399,24 @@
         }
       }
     },
-    "Smooth moves the map up to 24 times a second. Sharp makes texts and lines crisper, at about 15 a second. Standing still, the picture is always sharp." : {
+    "Smooth moves better. Sharp reads better. Standing still it is always sharp." : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fluida mueve el mapa hasta 24 veces por segundo. Nítida define mejor los textos y las líneas, a unas 15 por segundo. Con la moto parada, la imagen siempre es nítida."
+            "value" : "Fluida se mueve mejor. Nítida se lee mejor. Parado, siempre es nítida."
+          }
+        }
+      }
+    },
+    "Sound" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sonido"
           }
         }
       }
@@ -1002,13 +2432,35 @@
         }
       }
     },
-    "Spoken directions and alerts" : {
+    "Speed" : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Indicaciones y avisos por voz"
+            "value" : "Velocidad"
+          }
+        }
+      }
+    },
+    "Speed cameras" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Radares"
+          }
+        }
+      }
+    },
+    "Speed limits and fixed cameras are not known here" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aquí no conozco los límites de velocidad ni los radares fijos"
           }
         }
       }
@@ -1024,13 +2476,13 @@
         }
       }
     },
-    "Start with the motorcycle" : {
+    "Start by itself, and help" : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Arrancar con la moto"
+            "value" : "Arranque solo y ayuda"
           }
         }
       }
@@ -1079,35 +2531,24 @@
         }
       }
     },
-    "Step %lld of %lld" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Paso %1$lld de %2$lld"
-          }
-        }
-      }
-    },
-    "Stop" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Parar"
-          }
-        }
-      }
-    },
     "Stop the route" : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Detener la ruta"
+            "value" : "Terminar ruta"
+          }
+        }
+      }
+    },
+    "Stops opening" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deja de abrirse"
           }
         }
       }
@@ -1156,6 +2597,17 @@
         }
       }
     },
+    "Tap to see how to fix it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toca para ver cómo arreglarlo."
+          }
+        }
+      }
+    },
     "Tap to set" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1178,6 +2630,17 @@
         }
       }
     },
+    "The best one" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La mejor"
+          }
+        }
+      }
+    },
     "The dash is ready and waits for you to open its map page." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1185,6 +2648,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "La pantalla está lista. Solo falta que abras en ella la página del mapa."
+          }
+        }
+      }
+    },
+    "The link is fine. Try again when there is signal." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El enlace está bien. Prueba otra vez cuando haya cobertura."
+          }
+        }
+      }
+    },
+    "The map appears by itself when you switch it on, also with the phone locked." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El mapa aparece solo al encenderla, también con el móvil bloqueado."
           }
         }
       }
@@ -1200,13 +2685,13 @@
         }
       }
     },
-    "The map has no speed limits or fixed cameras here" : {
+    "The map can start with the phone locked." : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aquí el mapa no tiene límites ni radares fijos"
+            "value" : "El mapa puede arrancar con el móvil bloqueado."
           }
         }
       }
@@ -1218,6 +2703,72 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "El mapa está en la moto"
+          }
+        }
+      }
+    },
+    "The map of your motorcycle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El mapa de tu moto"
+          }
+        }
+      }
+    },
+    "The map page is open" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La página del mapa, abierta"
+          }
+        }
+      }
+    },
+    "The menus of the dash" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los menús de la moto"
+          }
+        }
+      }
+    },
+    "The search service does not answer right now." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El buscador no contesta ahora mismo."
+          }
+        }
+      }
+    },
+    "The sentences with names of streets are left out." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se quitan las frases con nombres de calles."
+          }
+        }
+      }
+    },
+    "The whole country" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El país entero"
           }
         }
       }
@@ -1244,6 +2795,17 @@
         }
       }
     },
+    "There are better voices to download in the settings of the phone: Accessibility, Read & Speak, Voices." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hay voces mejores para descargar en los ajustes del móvil: Accesibilidad, Leer y hablar, Voces."
+          }
+        }
+      }
+    },
     "There is no connection to open that link" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1266,13 +2828,68 @@
         }
       }
     },
-    "Time left" : {
+    "They download by themselves" : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Queda"
+            "value" : "Se descargan solos"
+          }
+        }
+      }
+    },
+    "This is on the motorcycle now." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esto se ve ahora en la moto."
+          }
+        }
+      }
+    },
+    "Those of the phone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las del móvil"
+          }
+        }
+      }
+    },
+    "Times, connection with the motorcycle and errors" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Horas, conexión con la moto y errores"
+          }
+        }
+      }
+    },
+    "To fix" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Por arreglar"
+          }
+        }
+      }
+    },
+    "To report a problem" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para contar un problema"
           }
         }
       }
@@ -1288,6 +2905,17 @@
         }
       }
     },
+    "Try again" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reintentar"
+          }
+        }
+      }
+    },
     "Try the sound" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1295,6 +2923,72 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Probar el sonido"
+          }
+        }
+      }
+    },
+    "Turn Bluetooth on" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activa el Bluetooth"
+          }
+        }
+      }
+    },
+    "Turn it on in Control Centre." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actívalo en el Centro de control."
+          }
+        }
+      }
+    },
+    "Turn on Bluetooth for Mapache in the settings." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activa Bluetooth para Mapache en los ajustes."
+          }
+        }
+      }
+    },
+    "Turn round when it is safe." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Da la vuelta cuando sea seguro."
+          }
+        }
+      }
+    },
+    "Undo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deshacer"
+          }
+        }
+      }
+    },
+    "Units" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unidades"
           }
         }
       }
@@ -1310,24 +3004,57 @@
         }
       }
     },
-    "Voice volume" : {
+    "Voice" : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Volumen de la voz"
+            "value" : "Voz"
           }
         }
       }
     },
-    "Waiting for the dash" : {
+    "Voice and beep" : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Esperando a la moto"
+            "value" : "Voz y pitido"
+          }
+        }
+      }
+    },
+    "Volume" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volumen"
+          }
+        }
+      }
+    },
+    "Waiting for the GPS" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esperando al GPS"
+          }
+        }
+      }
+    },
+    "Waiting for the GPS. Go out under the open sky." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esperando al GPS. Sal a cielo abierto."
           }
         }
       }
@@ -1343,13 +3070,90 @@
         }
       }
     },
-    "Waze alerts" : {
+    "Warn me of" : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Avisos de Waze"
+            "value" : "Avisarme de"
+          }
+        }
+      }
+    },
+    "Waze is not answering: no police or accident alerts for now" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waze no responde: ahora no avisa de policía ni accidentes"
+          }
+        }
+      }
+    },
+    "Waze is not asked for anything and does not get your position." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A Waze no se le pregunta nada y no recibe tu posición."
+          }
+        }
+      }
+    },
+    "What it contains" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qué contiene"
+          }
+        }
+      }
+    },
+    "What it needs" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lo que necesita"
+          }
+        }
+      }
+    },
+    "What other drivers report" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lo que avisan otros conductores"
+          }
+        }
+      }
+    },
+    "What other drivers report comes from Waze, which gets your approximate position. With the last three off, Waze is not asked." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lo de otros conductores viene de Waze, que recibe tu posición aproximada. Con los tres últimos apagados no se le pregunta."
+          }
+        }
+      }
+    },
+    "Where the data comes from" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De dónde salen los datos"
           }
         }
       }
@@ -1365,24 +3169,90 @@
         }
       }
     },
-    "With the map come the speed limits and the fixed cameras. Mapache downloads by itself what is around you and along your route. Download a region here to have it without a connection." : {
+    "Which of these?" : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Con el mapa vienen los límites de velocidad y los radares fijos. Mapache descarga solo lo que hay a tu alrededor y en tu ruta. Descarga aquí una región para tenerla sin conexión."
+            "value" : "¿Cuál de estos?"
           }
         }
       }
     },
-    "Without it the map cannot start with the phone locked. Tap to open Settings." : {
+    "With the ignition on, pair it in Settings, Bluetooth." : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Si no, el mapa no puede arrancar con el móvil bloqueado. Toca para abrir Ajustes."
+            "value" : "Con el contacto dado, enlázala en Ajustes, Bluetooth."
+          }
+        }
+      }
+    },
+    "With what the voice said" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Con lo que ha dicho la voz"
+          }
+        }
+      }
+    },
+    "Without %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin %@"
+          }
+        }
+      }
+    },
+    "Without it iOS may not start Mapache by itself." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin ella, puede que iOS no arranque Mapache solo."
+          }
+        }
+      }
+    },
+    "Without it the phone cannot find the motorcycle." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin él, el móvil no encuentra la moto."
+          }
+        }
+      }
+    },
+    "Without live traffic" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin tráfico en directo"
+          }
+        }
+      }
+    },
+    "Without touching the phone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin tocar el móvil"
           }
         }
       }
@@ -1398,13 +3268,13 @@
         }
       }
     },
-    "Yes" : {
+    "You are riding the wrong way" : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sí"
+            "value" : "Vas en sentido contrario"
           }
         }
       }
@@ -1420,13 +3290,156 @@
         }
       }
     },
-    "iOS usually starts Mapache when the motorcycle connects. To make sure, create an automation: Bluetooth, choose the motorcycle, Run Immediately, and the action \"Connect to the dash\" of Mapache." : {
+    "You have arrived" : {
       "extractionState" : "manual",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lo normal es que iOS arranque Mapache cuando se conecta la moto. Para asegurarlo, crea una automatización: Bluetooth, elige la moto, Ejecutar inmediatamente y la acción «Conectar con la moto» de Mapache."
+            "value" : "Has llegado"
+          }
+        }
+      }
+    },
+    "Your motorcycle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu moto"
+          }
+        }
+      }
+    },
+    "Zoom at the start" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zoom al empezar"
+          }
+        }
+      }
+    },
+    "arrival" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "llegada"
+          }
+        }
+      }
+    },
+    "cameras" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "radares"
+          }
+        }
+      }
+    },
+    "distance" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "distancia"
+          }
+        }
+      }
+    },
+    "ferries" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ferris"
+          }
+        }
+      }
+    },
+    "hazards" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "peligros"
+          }
+        }
+      }
+    },
+    "iOS usually starts Mapache when the motorcycle connects, but it may close it to make room for other apps. This automation covers that case." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lo normal es que iOS arranque Mapache cuando se conecta la moto, pero puede haberla cerrado para dejar sitio a otras apps. Esta automatización cubre ese caso."
+          }
+        }
+      }
+    },
+    "jams" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "atascos"
+          }
+        }
+      }
+    },
+    "left" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "quedan"
+          }
+        }
+      }
+    },
+    "motorways" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "autopistas"
+          }
+        }
+      }
+    },
+    "police" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "policía"
+          }
+        }
+      }
+    },
+    "tolls" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "peajes"
           }
         }
       }
