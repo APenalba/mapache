@@ -20,7 +20,7 @@ use crate::http::{Connection, Request, Response};
 use crate::lang::Lang;
 use crate::link::{Event, ListKind, Session};
 use crate::map::{Atlas, Download, Ground, RegionState, RoadClass, Shelf};
-use crate::nav::{Navigator, RouteState, Utterance, roads_near};
+use crate::nav::{Navigator, RouteState, Utterance, road_name, roads_near};
 use crate::options::Directions;
 pub use crate::options::{Appearance, Options};
 use crate::route::Place;
@@ -44,6 +44,8 @@ pub use trip::{Trip, TripState};
 const ALERTS_WITHIN_M: f64 = 20_000.0;
 /// Roads known around the bike, to follow them without a route.
 const ROADS_WITHIN_M: f64 = 400.0;
+/// Google and the map draw a wide road this far from each other.
+const NAMED_WITHIN_M: f64 = 25.0;
 /// Long enough for a block to arrive.
 const BARE_FOR_MS: u64 = 20_000;
 /// Without a fix for this long, the position is not worth much.
@@ -382,6 +384,21 @@ impl Engine {
             ROADS_WITHIN_M,
         );
         self.navigator.on_fix(&fix, &roads);
+        self.rename_roads(fix.time_ms);
+    }
+
+    /// Google names roads in the letters of the country, and the map in ours.
+    fn rename_roads(&mut self, now_ms: u64) {
+        let atlas = &mut self.atlas;
+        self.navigator.rename_roads(|place, bearing| {
+            let position = place.to_lat_lon();
+            if atlas.ground(position, now_ms) != Ground::Complete {
+                return None;
+            }
+            let cells = atlas.around(position);
+            let roads = roads_near(cells.iter().map(|cell| &**cell), place, NAMED_WITHIN_M);
+            Some(road_name(&roads, place, bearing).to_owned())
+        });
     }
 
     /// In a tunnel the roads go on without fixes.

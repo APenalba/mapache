@@ -387,6 +387,28 @@ fn the_street_does_not_change_at_crossings_nor_beside_another_road() {
 }
 
 #[test]
+fn a_road_in_other_letters_takes_its_name_from_the_map() {
+    let points = path(&[(0.0, 0.0), (0.0, 500.0), (500.0, 500.0)]);
+    let turns = [(0.0, Turn::Depart, ""), (500.0, Turn::Right, "玉川通り")];
+    let mut cell = empty_cell();
+    add_road(&mut cell, "Jingu-dori", &[(0.0, -100.0), (0.0, 700.0)]);
+    add_road(
+        &mut cell,
+        "Tamagawa-dori",
+        &[(-100.0, 508.0), (600.0, 508.0)],
+    );
+    let mut navigator = Navigator::new(Lang::En);
+    navigator.set_route(&route(&points, &turns));
+    navigator.rename_roads(|_, _| None);
+    assert_eq!(navigator.maneuvers()[0].road, "玉川通り");
+    navigator.rename_roads(|place, bearing| {
+        let roads = roads_near([&cell], place, 25.0);
+        Some(road_name(&roads, place, bearing).to_owned())
+    });
+    assert_eq!(navigator.maneuvers()[0].road, "Tamagawa-dori");
+}
+
+#[test]
 fn a_route_that_comes_on_the_move_starts_where_the_bike_is() {
     let points = path(&[(0.0, 0.0), (0.0, 800.0), (400.0, 800.0)]);
     let turns = [

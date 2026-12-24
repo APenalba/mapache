@@ -23,7 +23,7 @@ pub use phrases::{
 };
 pub use plan::{Outlook, Plan, Step};
 pub use progress::RouteState;
-pub use roads::{MatchedRoad, RoadSegment, roads_near};
+pub use roads::{MatchedRoad, RoadSegment, road_name, roads_near};
 pub use speeding::Speeding;
 pub use tracker::{Course, Pose, Tracker};
 pub use voice::Voice;
