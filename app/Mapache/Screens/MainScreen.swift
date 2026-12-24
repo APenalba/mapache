@@ -17,6 +17,8 @@ struct MainScreen: View {
     @State private var picked: PlaceInfo?
     /// The panel has just changed under the finger.
     @State private var isSettling = false
+    /// Below the panel. Phones with a home button leave none of their own.
+    @State private var margin: CGFloat = 0
 
     enum Sheet: Identifiable {
         case search(SearchScreen.Purpose), settings(SettingsPage?)
@@ -41,6 +43,10 @@ struct MainScreen: View {
                 PanelFrame { panel }
                     .allowsHitTesting(!isSettling)
                     .padding(.horizontal, 12)
+                    .padding(.bottom, margin)
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: {
+                margin = $0 == 0 ? 12 : 0
             }
             .onAppear { if trip != nil { look(at: .trip) } }
             .sheet(item: $sheet) {
