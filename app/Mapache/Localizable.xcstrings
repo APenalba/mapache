@@ -375,28 +375,6 @@
         }
       }
     },
-    "Guided test" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Prueba guiada"
-          }
-        }
-      }
-    },
-    "Guided test of the dash" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Prueba guiada de la pantalla"
-          }
-        }
-      }
-    },
     "Hold a finger on a place to go there" : {
       "extractionState" : "manual",
       "localizations" : {

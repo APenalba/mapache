@@ -15,7 +15,6 @@ pub struct Stats {
     opened_ms: u64,
     reported_ms: u64,
     pub bike_kmh: Option<f32>,
-    pub trial_lines: usize,
 }
 
 impl Stats {

@@ -1,6 +1,6 @@
 use super::Scene;
 use crate::draw::canvas::Canvas;
-use crate::draw::{hud, logo, map, trial};
+use crate::draw::{hud, logo, map};
 use crate::jpeg::{Encoder, Planes};
 
 /// A still picture gets one sharp version after this long, and then one a second so that the dash
@@ -27,7 +27,7 @@ pub struct Painter {
 impl Painter {
     /// The picture to send now, or `None` when the dash already shows it.
     pub fn next(&mut self, now_ms: u64, scene: &Scene) -> Option<&[u8]> {
-        self.draw(now_ms, scene);
+        self.draw(scene);
         if self.canvas.rgba() != self.last {
             self.last.clear();
             self.last.extend_from_slice(self.canvas.rgba());
@@ -53,8 +53,8 @@ impl Painter {
     }
 
     /// A sharp picture for the phone's own screen.
-    pub fn preview(&mut self, now_ms: u64, scene: &Scene) -> &[u8] {
-        self.draw(now_ms, scene);
+    pub fn preview(&mut self, scene: &Scene) -> &[u8] {
+        self.draw(scene);
         self.planes.fill_from_rgba(self.canvas.rgba());
         self.sharp
             .encode_to_size(&self.planes, SHARP_BYTES, &mut self.jpeg);
@@ -70,12 +70,11 @@ impl Painter {
         &self.canvas
     }
 
-    fn draw(&mut self, now_ms: u64, scene: &Scene) {
+    fn draw(&mut self, scene: &Scene) {
         let palette = if scene.night { &map::NIGHT } else { &map::DAY };
-        match (&scene.trial, &scene.map) {
-            (Some(card), _) => return trial::draw(&mut self.canvas, card, now_ms),
-            (None, Some(view)) => map::draw(&mut self.canvas, view, palette),
-            (None, None) => logo::draw(&mut self.canvas),
+        match &scene.map {
+            Some(view) => map::draw(&mut self.canvas, view, palette),
+            None => logo::draw(&mut self.canvas),
         }
         hud::draw(&mut self.canvas, &scene.hud);
     }

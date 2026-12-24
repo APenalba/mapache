@@ -5,7 +5,7 @@ struct MainScreen: View {
     @State private var sheet: Sheet?
 
     enum Sheet: Identifiable {
-        case search(SearchScreen.Purpose), map, settings, maps, test
+        case search(SearchScreen.Purpose), map, settings, maps
 
         var id: String { "\(self)" }
     }
@@ -62,7 +62,6 @@ struct MainScreen: View {
             case .map: MapScreen()
             case .settings: SettingsScreen()
             case .maps: NavigationStack { MapsScreen() }
-            case .test: TestScreen()
             }
         }
         .fullScreenCover(isPresented: .constant(engine.permission == .notDetermined)) {
@@ -79,7 +78,6 @@ struct MainScreen: View {
                 case "map", "around": sheet = .map
                 case "settings": sheet = .settings
                 case "maps": sheet = .maps
-                case "test": sheet = .test
                 default: break
                 }
             }

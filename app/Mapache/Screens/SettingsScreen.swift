@@ -5,7 +5,6 @@ struct SettingsScreen: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @AppStorage(VoiceVolume.key) private var voiceVolume = VoiceVolume.loud
-    @State private var isTesting = false
 
     var body: some View {
         @Bindable var engine = engine
@@ -55,11 +54,6 @@ struct SettingsScreen: View {
                 } footer: {
                     Text("iOS usually starts Mapache when the motorcycle connects. To make sure, create an automation: Bluetooth, choose the motorcycle, Run Immediately, and the action \"Connect to the dash\" of Mapache.")
                 }
-                Section {
-                    Button("Guided test of the dash") { isTesting = true }
-                } footer: {
-                    Text("It shows what your dash covers of the picture and whether its own view with turns only works.")
-                }
                 Section { ShareLogButton() }
                 Section {
                     Text("Map data © OpenStreetMap contributors")
@@ -82,7 +76,6 @@ struct SettingsScreen: View {
                 }
             }
         }
-        .fullScreenCover(isPresented: $isTesting) { TestScreen() }
     }
 
     private var version: String {

@@ -89,12 +89,6 @@
                         RouteChoice(
                             summary: "Pont Viaduc", lengthM: 5000, durationS: 720, chosen: false),
                     ])
-            case "test":
-                status.dash = .showing
-                status.test = TestStep(
-                    number: 4, count: 9,
-                    text: "Prueba 1. ¿Ves un giro a la derecha a 110 m, «Prueba 1»?",
-                    question: true, remainingS: 17, isOver: false, findings: [])
             default:
                 break
             }

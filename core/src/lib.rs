@@ -12,7 +12,6 @@ pub mod map;
 pub mod nav;
 pub mod route;
 pub mod service;
-pub mod trial;
 pub mod waze;
 
 pub fn version() -> &'static str {

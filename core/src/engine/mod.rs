@@ -21,7 +21,6 @@ use crate::map::{Atlas, Download, Ground, Pack, RegionState, Shelf};
 use crate::nav::{Navigator, Pose, RouteState, Utterance, roads_near};
 use crate::route::{Avoid, Place};
 use crate::service::shared::{self, Shared};
-use crate::trial::Trial;
 use crate::waze::Waze;
 
 use fuel::Fuel;
@@ -39,8 +38,6 @@ const ALERTS_WITHIN_M: f64 = 20_000.0;
 const BARE_FOR_MS: u64 = 20_000;
 /// Without a fix for this long, the position is not worth much.
 const FIX_LOST_MS: u64 = 4000;
-/// A forgotten guided test must not take the place of the map on the road.
-const PARKED_KMH: f32 = 15.0;
 /// Short links lead to another link and that one to the place. More hops are a loop.
 const MAX_HOPS: u8 = 4;
 
@@ -149,7 +146,6 @@ pub struct Engine {
     told_bare_ms: u64,
     /// The warning on the dash, to log each one once.
     logged_warning: Option<(AlertKind, World)>,
-    trial: Option<Trial>,
     view: screen::View,
     speaking_until_ms: u64,
     effects: VecDeque<Effect>,
@@ -189,7 +185,6 @@ impl Engine {
             bare_since_ms: None,
             told_bare_ms: 0,
             logged_warning: None,
-            trial: None,
             view: screen::View::default(),
             speaking_until_ms: 0,
             effects: VecDeque::new(),
@@ -274,34 +269,19 @@ impl Engine {
                 if self.stats.picture_shown(now_ms, took_ms) {
                     self.log(format!("dash: a picture took {took_ms} ms"));
                 }
-                if let Some(trial) = &mut self.trial {
-                    trial.picture_shown();
-                }
                 return;
             }
             Event::BikeSpeed { kmh } => {
                 self.stats.bike_kmh = Some(kmh);
-                if kmh > PARKED_KMH && self.trial.take().is_some() {
-                    self.log("test: ended, the bike moves");
-                }
                 return self.navigator.on_bike_speed(now_ms, kmh);
             }
             _ => self.log(format!("dash: {event:?}")),
         }
         match event {
             Event::Ready { .. } => self.stats.greeted(),
-            Event::Shown | Event::Hidden => {
-                if let Some(trial) = &mut self.trial {
-                    trial.view_changed(now_ms, event == Event::Shown);
-                }
-            }
-            // During the test they answer its questions.
             Event::ZoomIn | Event::ZoomOut => {
                 let closer = event == Event::ZoomIn;
-                match self.trial.as_mut().filter(|trial| !trial.is_over()) {
-                    Some(trial) => trial.answer(now_ms, closer),
-                    None => self.zoom(now_ms, if closer { 1 } else { -1 }),
-                }
+                self.zoom(now_ms, if closer { 1 } else { -1 });
             }
             Event::GoHome => {
                 let name = self.lang.pick("home", "casa");
@@ -523,7 +503,6 @@ impl Engine {
     fn tick(&mut self, now_ms: u64) {
         self.collect_alerts(now_ms);
         self.watch_ground(now_ms);
-        self.run_trial(now_ms);
         self.tell_dash(now_ms);
         if let Some(pose) = self.navigator.pose(now_ms) {
             self.log_warning(now_ms, pose.speed_mps);
@@ -836,53 +815,6 @@ impl Engine {
     /// Seconds since 1970 at `now_ms`.
     pub fn unix_s(&self, now_ms: u64) -> Option<i64> {
         Some(self.clock?.0 + (now_ms / 1000) as i64)
-    }
-
-    // The guided test
-
-    pub fn start_trial(&mut self, now_ms: u64) {
-        self.trial = Some(Trial::new(now_ms, self.lang));
-        self.stats.trial_lines = 0;
-    }
-
-    pub fn trial(&self) -> Option<&Trial> {
-        self.trial.as_ref()
-    }
-
-    pub fn answer_trial(&mut self, now_ms: u64, yes: bool) {
-        if let Some(trial) = &mut self.trial {
-            trial.answer(now_ms, yes);
-        }
-    }
-
-    pub fn stop_trial(&mut self) {
-        self.trial = None;
-    }
-
-    fn run_trial(&mut self, now_ms: u64) {
-        let Some(trial) = &mut self.trial else {
-            return;
-        };
-        trial.tick(now_ms);
-        // Also those that ended with an answer or a change of view.
-        let lines = trial.report()[self.stats.trial_lines..].to_vec();
-        self.stats.trial_lines = trial.report().len();
-        if lines.is_empty() {
-            return;
-        }
-        let has_ended = trial.is_over();
-        if trial.setup(now_ms).again
-            && let Some(session) = &mut self.session
-        {
-            session.set_up();
-        }
-        for line in lines {
-            self.log(format!("test: {line}"));
-        }
-        if has_ended {
-            let text = self.lang.pick("The test is over", "La prueba ha terminado");
-            self.confirm(now_ms, text);
-        }
     }
 
     fn pose(&mut self, now_ms: u64) -> Option<Pose> {
