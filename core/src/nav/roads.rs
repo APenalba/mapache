@@ -37,6 +37,23 @@ pub fn roads_near<'a>(
     found
 }
 
+/// What to call it: its name, or else its number.
+fn name(road: &Road) -> &str {
+    let name = road.name.as_ref().or(road.reference.as_ref());
+    name.map_or("", |name| name)
+}
+
+/// The name of the road that passes by a place with about this bearing, either way.
+pub fn road_name<'a>(roads: &[RoadSegment<'a>], place: World, bearing: f64) -> &'a str {
+    let runs_along = |segment: &&RoadSegment| {
+        let turned = bearing_difference(segment.from.bearing_to(segment.to), bearing);
+        turned.min(180.0 - turned) < 30.0
+    };
+    let along = roads.iter().filter(runs_along);
+    let nearest = along.min_by(|a, b| distance(a, place).total_cmp(&distance(b, place)));
+    nearest.map_or("", |segment| name(segment.road))
+}
+
 /// The road the bike is on.
 #[derive(Clone, Debug)]
 pub struct MatchedRoad {
@@ -51,10 +68,8 @@ impl MatchedRoad {
         self.road.limits[usize::from(!self.forward)]
     }
 
-    /// What to call it: its name, or else its number.
     pub fn name(&self) -> &str {
-        let name = self.road.name.as_ref().or(self.road.reference.as_ref());
-        name.map_or("", |name| name)
+        name(&self.road)
     }
 
     fn continues_in(&self, other: &Road) -> bool {

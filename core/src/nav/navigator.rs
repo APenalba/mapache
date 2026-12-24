@@ -102,6 +102,13 @@ impl Navigator {
         self.plan.as_ref().map_or(&[], Plan::maneuvers)
     }
 
+    /// See [`Plan::rename`].
+    pub fn rename_roads(&mut self, name_at: impl FnMut(World, f64) -> Option<String>) {
+        if let Some(plan) = &mut self.plan {
+            plan.rename(name_at);
+        }
+    }
+
     pub fn clear_route(&mut self) {
         self.tracker.follow(None);
         self.plan = None;

@@ -1,18 +1,24 @@
 //! What lies ahead on a route: the next manoeuvres, and the distance and time left.
 
 use super::line::Line;
-use crate::geo::bearing_difference;
+use crate::geo::{World, bearing_difference};
+use crate::lang::is_latin;
 use crate::route::{Maneuver, Route, Traffic, Turn};
 
 /// A turn stays the next one until the bike is through it.
 const THROUGH_M: f64 = 18.0;
 const LONGEST_ROUNDABOUT_M: f64 = 150.0;
+/// So far behind a turn the route is on the road that the turn led to.
+const BEYOND_M: f64 = 10.0;
 
 pub struct Plan {
     /// Only those that ask something of the rider.
     maneuvers: Vec<Maneuver>,
     /// Where each of them is over and the next one counts.
     ends_m: Vec<f64>,
+    /// Those onto roads named in letters the rider may not know, each with a place on that road and
+    /// the bearing of the route there.
+    foreign: Vec<(usize, World, f64)>,
     /// Where each stretch of even pace starts, with the seconds left from there.
     pace: Vec<(f64, f64)>,
     length_m: f64,
@@ -46,8 +52,17 @@ impl Plan {
             .cloned()
             .collect();
         maneuvers.sort_by(|a, b| a.along_m.total_cmp(&b.along_m));
+        let line = Line::from_route(route);
+        let ends_m = ends(&maneuvers, line.as_ref());
+        let foreign = maneuvers.iter().zip(&ends_m).enumerate();
+        let foreign = foreign.filter(|(_, (m, _))| !m.is_direction && !is_latin(&m.road));
+        let foreign = foreign.filter_map(|(index, (_, end_m))| {
+            let (line, beyond_m) = (line.as_ref()?, end_m + BEYOND_M);
+            Some((index, line.at(beyond_m), line.bearing_at(beyond_m)))
+        });
         Self {
-            ends_m: ends(&maneuvers, Line::from_route(route).as_ref()),
+            foreign: foreign.collect(),
+            ends_m,
             maneuvers,
             pace: pace(route, length_m),
             length_m,
@@ -56,6 +71,19 @@ impl Plan {
 
     pub fn maneuvers(&self) -> &[Maneuver] {
         &self.maneuvers
+    }
+
+    /// Asks for other names of the roads that the rider may not be able to read, once for each.
+    /// `None` means later, and an empty name that there is none.
+    pub fn rename(&mut self, mut name_at: impl FnMut(World, f64) -> Option<String>) {
+        let maneuvers = &mut self.maneuvers;
+        self.foreign.retain(|&(index, place, bearing)| {
+            let name = name_at(place, bearing);
+            if let Some(name) = name.as_ref().filter(|name| !name.is_empty()) {
+                maneuvers[index].road.clone_from(name);
+            }
+            name.is_none()
+        });
     }
 
     pub fn outlook(&self, along_m: f64, speed_mps: f64) -> Outlook<'_> {
