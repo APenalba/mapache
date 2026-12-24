@@ -35,5 +35,6 @@ impl Lang {
 /// Whether readers of both languages know its letters. The map's own font has no others.
 pub fn is_latin(text: &str) -> bool {
     let mut letters = text.chars().filter(|c| c.is_alphabetic());
-    letters.all(|c| matches!(c, '\0'..'\u{250}' | '\u{1e00}'..'\u{1f00}'))
+    // The last three are of Azerbaijan, and of Hawaii and Uzbekistan.
+    letters.all(|c| matches!(c, '\0'..'\u{250}' | '\u{1e00}'..'\u{1f00}' | 'ə' | 'ʻ' | 'ʼ'))
 }
