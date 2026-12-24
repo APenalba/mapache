@@ -11,8 +11,8 @@ final class Network: Sendable {
         configuration.urlCache = nil
         // Waze holds a request for up to 11 seconds when it has no news.
         configuration.timeoutIntervalForRequest = 15
-        // Two megabytes of map on a bad connection take a while.
-        configuration.timeoutIntervalForResource = 100
+        // Four megabytes of map on a bad connection take a while.
+        configuration.timeoutIntervalForResource = 600
         return URLSession(configuration: configuration)
     }()
 
@@ -34,7 +34,7 @@ final class Network: Sendable {
         let host = url.host() ?? "?"
         do {
             let redirects = call.followRedirects ? nil : StayHere()
-            let (body, response) = try await session.data(for: request, delegate: redirects)
+            let (body, response) = try await load(request, delegate: redirects)
             guard let http = response as? HTTPURLResponse else { return nothing }
             LogFile.shared.add(
                 "network",
@@ -49,6 +49,25 @@ final class Network: Sendable {
                 "network", "\(call.id) \(host) failed (\(code)), \(Clock.nowMs - start) ms")
             return nothing
         }
+    }
+
+    /// A server that ignores `Range` would send a file of hundreds of megabytes: that is not read.
+    private func load(
+        _ request: URLRequest, delegate: (any URLSessionTaskDelegate)?
+    ) async throws -> (Data, URLResponse) {
+        guard request.value(forHTTPHeaderField: "Range") != nil else {
+            return try await session.data(for: request, delegate: delegate)
+        }
+        let (bytes, response) = try await session.bytes(for: request, delegate: delegate)
+        guard (response as? HTTPURLResponse)?.statusCode == 206 else {
+            bytes.task.cancel()
+            return (Data(), response)
+        }
+        var body = Data(capacity: max(0, Int(response.expectedContentLength)))
+        for try await byte in bytes {
+            body.append(byte)
+        }
+        return (body, response)
     }
 }
 

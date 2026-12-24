@@ -36,7 +36,9 @@ pub fn read(json: &[u8]) -> Option<Vec<Region>> {
         let mut blocks = vec![];
         for run in region["blocks"].as_array()? {
             let number = |index: usize| {
-                let number = run[index].as_u64().filter(|n| *n <= u64::from(BlockId::ACROSS));
+                let number = run[index]
+                    .as_u64()
+                    .filter(|n| *n <= u64::from(BlockId::ACROSS));
                 Some(number? as u32)
             };
             let (x, y, count) = (number(0)?, number(1)?, number(2)?);

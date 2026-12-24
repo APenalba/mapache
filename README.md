@@ -54,7 +54,7 @@ scripts/build-ipa.sh                                 # the app, on a Mac
 To see a ride without a bike, give the simulator a map and a saved route:
 
 ```sh
-cargo run --release -p mapache-sim -- luxembourg.pack route.json out seconds=120 tunnel=40..70
+cargo run --release -p mapache-sim -- map-folder route.json out seconds=120 tunnel=40..70
 ```
 
 [How it works](docs/ARCHITECTURE.md) explains the parts and why they are the way they are.

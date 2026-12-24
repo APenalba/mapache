@@ -285,6 +285,8 @@ pub enum MapState {
 #[derive(uniffi::Record)]
 pub struct Region {
     pub id: String,
+    /// The first of `countries`, or nothing.
+    pub country: String,
     /// Two letters each. Some neighbours come together, and a few islands have none.
     pub countries: Vec<String>,
     /// Not a part of another one in the list.
@@ -411,12 +413,7 @@ impl Mapache {
         }
         let lang = Lang::from_code(&setup.language);
         let shelf: Box<dyn Shelf> = Box::new(shelf::Folder(setup.map_folder.into()));
-        let engine = Engine::new(
-            seed,
-            lang,
-            Some(shelf),
-            setup.saved.as_deref(),
-        );
+        let engine = Engine::new(seed, lang, Some(shelf), setup.saved.as_deref());
         Arc::new(Self {
             engine: Mutex::new(engine),
             painter: Mutex::default(),
@@ -572,6 +569,11 @@ impl Mapache {
     /// Goes on while the app is awake. Pieces that are there already are not downloaded again.
     pub fn download_region(&self, id: String) {
         guarded(|| self.engine().download_region(&id));
+    }
+
+    /// Fetches no more of it. What is here stays.
+    pub fn cancel_region(&self, id: String) {
+        guarded(|| self.engine().cancel_region(&id));
     }
 
     /// Also stops its download.

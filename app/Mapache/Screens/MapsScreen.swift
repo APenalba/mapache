@@ -9,8 +9,6 @@ struct MapsScreen: View {
     var body: some View {
         List {
             Section {
-                LabeledContent("Luxembourg and 80 km around", value: String(localized: "Included"))
-            } footer: {
                 Text("With the map come the speed limits and the fixed cameras. Mapache downloads by itself what is around you and along your route. Download a region here to have it without a connection.")
             }
             if isStuck {
@@ -23,8 +21,7 @@ struct MapsScreen: View {
                 Section(country.name) {
                     ForEach(country.regions, id: \.id) { region in
                         // Only the names of regions are in their own language.
-                        let isWhole = country.regions.count == 1
-                        RegionRow(region: region, name: isWhole ? country.name : region.name)
+                        RegionRow(region: region, name: region.isWhole && region.countries.count == 1 ? country.name : region.name)
                     }
                 }
             }
@@ -62,7 +59,7 @@ private struct RegionRow: View {
     var body: some View {
         Button {
             if region.isDownloading {
-                engine.remove(region: region)
+                engine.cancel(region: region)
             } else {
                 engine.download(region: region)
             }

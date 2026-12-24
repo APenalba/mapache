@@ -18,7 +18,9 @@ fetch() {
   shift 2
   [ -n "$(find -L "$file" -mtime "-$days" 2>/dev/null)" ] && return
   for url; do
-    if curl -fsSL --retry 6 --retry-all-errors --connect-timeout 20 -o "$file.part" "$url"; then
+    # Servers are away for some minutes now and then: 1 s, 2 s, 4 s... up to ten minutes in all.
+    if curl -fsSL --retry 9 --retry-max-time 600 --retry-all-errors --connect-timeout 20 \
+      -o "$file.part" "$url"; then
       mv "$file.part" "$file"
       return
     fi
