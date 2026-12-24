@@ -5,6 +5,7 @@ mod fuel;
 mod overview;
 mod painter;
 mod presence;
+mod reports;
 mod screen;
 mod search;
 mod stats;
@@ -18,7 +19,7 @@ use crate::geo::{Fix, LatLon, World};
 use crate::http::{Connection, Request, Response};
 use crate::lang::Lang;
 use crate::link::{Event, ListKind, Session};
-use crate::map::{Atlas, Download, Ground, RegionState, Shelf};
+use crate::map::{Atlas, Download, Ground, RegionState, RoadClass, Shelf};
 use crate::nav::{Navigator, Pose, RouteState, Utterance, roads_near};
 use crate::options::Directions;
 pub use crate::options::{Appearance, Options};
@@ -31,6 +32,7 @@ use fuel::Fuel;
 pub use overview::{Overview, RouteLine, Signs};
 pub use painter::Painter;
 use presence::Presence;
+use reports::{Reports, ReportsNews};
 pub use screen::Scene;
 pub use search::SearchState;
 use search::{Led, Search};
@@ -121,6 +123,7 @@ pub struct Engine {
     atlas: Atlas,
     waze: Waze,
     waze_account: Option<Vec<u8>>,
+    reports: Reports,
     alerts: Vec<Alert>,
     /// Where and with which cameras and reports `alerts` was put together.
     alerts_from: Option<(LatLon, [u64; 2], bool)>,
@@ -170,6 +173,7 @@ impl Engine {
             atlas: Atlas::new(shelf),
             waze: Waze::new(seed, saved),
             waze_account: saved.map(Into::into),
+            reports: Reports::default(),
             alerts: vec![],
             alerts_from: None,
             overview_revision: 0,
@@ -462,6 +466,7 @@ impl Engine {
             }
             Purpose::Waze => {
                 self.waze.on_response(now_ms, response);
+                self.reports.answered(now_ms, self.waze.status());
                 let account = self.waze.saved_account();
                 if account.is_some() && account != self.waze_account {
                     self.waze_account.clone_from(&account);
@@ -566,6 +571,7 @@ impl Engine {
         self.end_old_trip(now_ms);
         self.collect_alerts(now_ms);
         self.watch_ground(now_ms);
+        self.watch_reports(now_ms);
         self.tell_dash(now_ms);
         let pose = self.navigator.pose(now_ms);
         self.follow_ride(now_ms, pose.map_or(0.0, |pose| pose.speed_mps));
@@ -668,6 +674,29 @@ impl Engine {
         }
     }
 
+    fn watch_reports(&mut self, now_ms: u64) {
+        let is_wanted = self.options.asks_waze() && self.is_riding();
+        if !is_wanted {
+            self.reports.pause();
+        } else if now_ms >= self.speaking_until_ms
+            && !self.presence.is_parked()
+            && let Some(news) = self.reports.news(now_ms)
+        {
+            let text = match news {
+                ReportsNews::Lost => self.lang.pick(
+                    "No alerts from other drivers for now",
+                    "De momento no llegan los avisos de otros conductores",
+                ),
+                ReportsNews::Back => self.lang.pick(
+                    "Alerts from other drivers are back",
+                    "Vuelven los avisos de otros conductores",
+                ),
+            };
+            self.log(format!("waze: {news:?}"));
+            self.speak(now_ms, vec![(text.into(), None)]);
+        }
+    }
+
     /// Fixed cameras and reports near the rider, put together again when either changes.
     fn collect_alerts(&mut self, now_ms: u64) {
         let Some(fix) = self.fix else {
@@ -692,17 +721,14 @@ impl Engine {
         }
         let here = fix.position.to_world();
         // Old closures of side streets stay in Waze for years. On a route they mean something.
-        let reports = self
-            .waze
-            .alerts()
-            .iter()
-            .filter(|_| self.options.asks_waze());
+        let reports = self.waze.alerts().iter();
         let reports = reports.filter(|alert| has_route || alert.kind != AlertKind::RoadClosed);
         self.alerts = self
             .atlas
             .cameras()
             .into_iter()
             .chain(reports)
+            .filter(|alert| self.options.wants(alert.kind))
             .filter(|alert| alert.position.distance_to(here) < ALERTS_WITHIN_M)
             .cloned()
             .collect();
@@ -871,6 +897,20 @@ impl Engine {
         self.session.is_some() || self.is_visible || self.presence.needs_position(now_ms)
     }
 
+    /// The limit to show. Most of those that only come from the law are wrong somewhere: a sign the
+    /// map does not know. Motorways and slow zones are what the law says.
+    pub fn shown_limit(&self, now_ms: u64) -> Option<u8> {
+        const SLOW_ZONE_KMH: u8 = 32;
+        let road = self.navigator.guidance(now_ms).road?;
+        let limit = road.limit()?;
+        let is_sure = !limit.assumed
+            || road.road.class == RoadClass::Motorway
+            || limit.kmh.is_some_and(|kmh| kmh <= SLOW_ZONE_KMH);
+        limit
+            .kmh
+            .filter(|_| is_sure || self.options.unconfirmed_limits)
+    }
+
     pub fn trip(&self) -> Option<&Trip> {
         self.trip.as_ref()
     }
@@ -888,16 +928,16 @@ impl Engine {
                 ..Overview::default()
             };
         };
-        let reports = self
-            .waze
-            .alerts()
-            .iter()
-            .filter(|_| self.options.asks_waze());
+        let reports = self.waze.alerts().iter();
         let cameras = self.atlas.cameras_on_route().into_iter();
         Overview {
             routes: trip.routes.clone(),
             chosen: trip.chosen,
-            alerts: cameras.chain(reports).cloned().collect(),
+            alerts: cameras
+                .chain(reports)
+                .filter(|alert| self.options.wants(alert.kind))
+                .cloned()
+                .collect(),
         }
     }
 
@@ -941,7 +981,7 @@ mod tests {
     }
 
     fn engine_at(position: LatLon) -> Engine {
-        let mut engine = Engine::new([7; 16], Lang::Es, None, None, None);
+        let mut engine = Engine::new([7; 16], Lang::Es, None, None);
         let fix = Fix {
             time_ms: 1000,
             position,
