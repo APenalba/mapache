@@ -101,6 +101,8 @@ pub struct Pace {
     interval_ms: f32,
     /// What each of the last pictures took of the link's time.
     shares: Recent,
+    /// From sending a picture to its answer.
+    trips: Recent,
     /// Between answers, with several pictures on their way and with one.
     between_several: Recent,
     between_single: Recent,
@@ -118,6 +120,7 @@ impl Pace {
             last_ack_ms: None,
             interval_ms: quality.interval_ms(),
             shares: Recent::default(),
+            trips: Recent::default(),
             between_several: Recent::default(),
             between_single: Recent::default(),
             single_since_ms: 0,
@@ -185,6 +188,7 @@ impl Pace {
         let answered = index as u64 + 1;
         let picture = self.in_flight.drain(..=index).next_back()?;
         let took_ms = now_ms.saturating_sub(picture.sent_ms);
+        self.trips.push(took_ms);
         if let Some(last) = self.last_ack_ms.replace(now_ms)
             && picture.link_awake
         {
@@ -218,6 +222,11 @@ impl Pace {
         let error = (wanted - self.interval_ms) / wanted;
         self.size = (self.size * (1.0 + 0.03 * error.clamp(-1.0, 1.0)))
             .clamp(self.quality.smallest(), self.quality.largest());
+    }
+
+    /// How long a picture takes to be seen, once that is known.
+    pub fn usual_trip_ms(&self) -> Option<u64> {
+        self.trips.usual()
     }
 
     pub fn is_idle(&self) -> bool {
