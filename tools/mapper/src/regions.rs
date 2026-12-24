@@ -47,6 +47,7 @@ impl<T: Copy> Regions<T> {
         }
     }
 
+    /// The value of the first of the shapes there.
     pub fn at(&self, position: World) -> Option<T> {
         let row = (position.y >> ROW_SHIFT).checked_sub(self.first_row)?;
         // A shape contains the position if an odd number of its edges lie to the east.
@@ -65,6 +66,9 @@ impl<T: Copy> Regions<T> {
                 }
             }
         }
-        crossed.first().map(|shape| self.values[*shape as usize])
+        crossed
+            .iter()
+            .min()
+            .map(|shape| self.values[*shape as usize])
     }
 }

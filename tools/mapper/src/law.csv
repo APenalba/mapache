@@ -1,0 +1,239 @@
+# Speed limits where no sign says otherwise, for motorcycles, by ISO 3166 code. In km/h unless it says mph.
+# Empty: not known, or it depends on more than the map knows. Living streets, small streets in towns (empty:
+# as in the rest of the town), towns, other roads, roads for motor vehicles with separate carriageways, motorways.
+# From https://wiki.openstreetmap.org/wiki/Default_speed_limits (CC BY-SA 2.0), checked against other sources.
+code,living,street,urban,rural,expressway,motorway
+AD,20,,50,60,120,120
+AE,,,,100,,120
+AF,,,,90,,
+AG,,,20 mph,40 mph,,
+AL,,,40,80,,110
+AM,20,,60,90,,90
+AO,,,60,90,100,120
+AR,,,,,,130
+AS,,,15 mph,25 mph,,
+AT,7,,50,100,100,130
+AU,,,50,100,,
+AU-ACT,,,50,100,,
+AU-NSW,,,50,100,,
+AU-NT,,,50,110,,
+AU-QLD,,,50,100,,
+AU-SA,,,50,100,,
+AU-TAS,,,50,100,,
+AU-VIC,,,50,100,,
+AU-WA,,,50,110,,
+AW,,,50,80,,
+AZ,20,,60,90,,90
+BA,7,,50,80,100,130
+BB,,,,60,,
+BE-BRU,20,,30,70,120,120
+BE-VLG,20,,50,70,120,120
+BE-WAL,20,,50,90,120,120
+BF,,,50,90,,
+BG,20,,50,80,90,100
+BH,,,50,80,,
+BI,,,50,80,100,
+BJ,,,50,90,,110
+BN,,,60,,,
+BO,,,40,80,,
+BR,,,,100,,
+BS,,,25 mph,45 mph,,
+BS-NP,,,25 mph,30 mph,,
+BT,,,30,50,,
+BW,30,,60,100,,
+BY,20,,60,90,,90
+CA-AB,,,,80,,
+CA-BC,,,50,80,,
+CA-MB,,,50,90,,
+CA-NB,,,50,80,,
+CA-NL,,,50,80,,
+CA-NS,,50,,80,,
+CA-NT,,,50,90,,
+CA-NU,,,50,90,,
+CA-ON,,,50,80,,
+CA-PE,,,50,100,,
+CA-QC,,,50,90,,
+CA-SK,,,,80,,
+CA-YT,,,,50,,
+CD,,,60,90,,120
+CF,,,60,110,,
+CG,,,60,110,,
+CH,20,,50,80,100,120
+CI,,,70,110,,120
+CL,,,50,,,
+CM,,,60,110,,
+CN,,,50,70,,80
+CO,,30,50,90,,120
+CR,,,50,60,,
+CU,,,50,90,,100
+CV,,,50,90,100,120
+CW,,,40,60,80,
+CY,,,50,80,,100
+CZ,20,,50,90,110,130
+DE,7,,50,100,none,none
+DK,15,,50,80,80,130
+DO,,,35,60,,
+EC,,,50,100,,
+EE,20,,50,90,,
+EG,,40,60,90,,
+ES,20,30,50,90,,120
+FI,20,,50,80,,
+FJ,,,50,80,,
+FM,,,,25 mph,,
+FM-KSA,,,20 mph,25 mph,,
+FM-PNI,,,,25 mph,,
+FM-TRK,,,20 mph,25 mph,,
+FM-YAP,,,20 mph,25 mph,,
+FR,20,,50,80,110,130
+GA,,,60,110,,
+GB,,,30 mph,60 mph,70 mph,70 mph
+GB-SCT,,,30 mph,60 mph,70 mph,70 mph
+GB-WLS,,,20 mph,60 mph,70 mph,70 mph
+GD,,,20 mph,40 mph,,
+GE,20,,60,80,,80
+GG,,,,35 mph,,
+GH,,,50,90,,100
+GQ,,,60,110,,
+GR,20,,50,90,110,130
+GT,,,,60,,100
+GU,,,,45 mph,,
+GY,,,30 mph,40 mph,,
+HK,,,,50,,
+HR,7,,50,90,110,130
+HT,,,50,,,
+HU,20,,50,90,110,130
+ID,,30,50,80,,100
+IE,,,50,,,120
+IL,30,,50,80,90,110
+IM,20 mph,,30 mph,60 mph,,
+IN,,,,60,80,80
+IS,10,,50,90,,
+IT,,,50,90,110,130
+JE,,,,40 mph,,
+JP,,30,60,60,,100
+KE,,,50,100,110,
+KG,,,60,90,,90
+KH,,,60,100,,
+KI,,,40,60,,
+KN,,,20 mph,40 mph,,
+KR,,,50,60,80,
+KZ,20,,60,,,140
+LI,,,50,80,,
+LR,,,25 mph,40 mph,,
+LS,,,60,100,,120
+LT,20,,50,90,120,130
+LU,20,,50,90,,130
+LV,20,,50,90,110,
+MA,,,60,100,,120
+MC,,,,50,,
+MD,20,,50,90,90,
+MH,,,25 mph,40 mph,,
+MK,,,50,90,110,130
+MM,,,30 mph,50 mph,,
+MN,20,,60,,,
+MO,,,,60,,
+MS,,,20 mph,40 mph,,
+MT,,,50,80,,
+MU,,,,60,,
+MW,,,50,80,,
+MX,,30,50,,,
+MZ,,,50,90,,
+NA,,,60,100,,120
+NE,,,50,90,,
+NG,,,50,50,,100
+NI,,,45,60,,
+NL,15,,50,80,100,
+NO,7,,50,80,,
+NP,,,40,50,,
+NR,,,,50,,
+NZ,10,,50,100,,100
+PA,,,40,100,,120
+PE,,,40,,,
+PG,,,60,100,,
+PL,20,,50,90,120,140
+PN,,,,30 mph,,
+PR,,,25 mph,45 mph,,65 mph
+PS,,,50,80,,110
+PT,20,,50,90,100,120
+PY,,,40,90,,
+RO,20,,50,90,120,130
+RS,10,,50,80,100,
+RU,20,,60,90,,110
+RW,,,40,80,,
+SA,,,50,,,
+SD,,,50,,,
+SE,7,,50,70,,110
+SG,,,,50,,
+SH,,,,30 mph,,
+SI,10,,50,90,110,130
+SK,20,,50,90,130,130
+SN,,,,90,,100
+SS,,,45,,,
+SV,,,50,90,,
+TD,,,60,110,,
+TH,,,80,90,100,
+TL,,,50,90,100,120
+TN,,,50,90,,110
+TR,,,50,80,90,100
+TT,,,50,80,,
+TV,,,,40,,
+TZ,,,50,110,,
+UA,20,,50,80,80,80
+UG,,,50,80,,
+US-AK,,25 mph,25 mph,55 mph,,
+US-AL,,,30 mph,45 mph,,70 mph
+US-AR,,,30 mph,65 mph,,
+US-AZ,,25 mph,25 mph,65 mph,,
+US-CA,,25 mph,25 mph,55 mph,,
+US-CO,,30 mph,30 mph,55 mph,,65 mph
+US-CT,,,,55 mph,,65 mph
+US-DC,,,,20 mph,,
+US-DE,,25 mph,25 mph,50 mph,55 mph,
+US-FL,,30 mph,30 mph,55 mph,65 mph,70 mph
+US-GA,,30 mph,30 mph,55 mph,,
+US-IA,,25 mph,,55 mph,,65 mph
+US-ID,,35 mph,35 mph,55 mph,,75 mph
+US-IL,,,30 mph,55 mph,65 mph,70 mph
+US-IN,,,30 mph,55 mph,60 mph,70 mph
+US-KS,,,30 mph,55 mph,75 mph,
+US-KY,,35 mph,35 mph,55 mph,,65 mph
+US-LA,,,,55 mph,,70 mph
+US-MA,,30 mph,30 mph,40 mph,50 mph,
+US-MD,,,30 mph,50 mph,55 mph,
+US-ME,,,25 mph,45 mph,,
+US-MI,,25 mph,,55 mph,,70 mph
+US-MN,,,30 mph,55 mph,,65 mph
+US-MO,,,,60 mph,,70 mph
+US-MS,,,,65 mph,,
+US-MT,,,25 mph,70 mph,,80 mph
+US-NC,,,35 mph,55 mph,,
+US-ND,,25 mph,25 mph,55 mph,70 mph,
+US-NE,,25 mph,25 mph,55 mph,,70 mph
+US-NH,,30 mph,35 mph,55 mph,,65 mph
+US-NJ,,25 mph,25 mph,50 mph,,
+US-NM,,30 mph,30 mph,55 mph,,
+US-NY,,,,55 mph,,
+US-OH,,,25 mph,55 mph,60 mph,70 mph
+US-OK,,,,55 mph,,
+US-OR,,25 mph,,55 mph,,65 mph
+US-PA,,,35 mph,55 mph,,
+US-RI,,25 mph,25 mph,50 mph,,
+US-SC,,,30 mph,55 mph,,
+US-SD,,,25 mph,65 mph,,80 mph
+US-TN,,,,65 mph,,
+US-TX,,,30 mph,,,
+US-UT,,,25 mph,55 mph,,
+US-VA,,25 mph,35 mph,55 mph,,55 mph
+US-VT,,,,50 mph,,
+US-WA,,,25 mph,50 mph,,
+US-WI,,,25 mph,55 mph,65 mph,70 mph
+US-WV,,25 mph,25 mph,55 mph,,
+US-WY,,30 mph,30 mph,65 mph,,75 mph
+UY,,,45,90,,
+UZ,,30,70,80,,
+VE,,,40,70,,90
+VI,,,20 mph,35 mph,,
+WS,,,25 mph,35 mph,,
+XK,,,50,80,110,130
+ZA,,,60,100,,120
+ZM,,,40,100,,
