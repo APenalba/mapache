@@ -191,7 +191,8 @@ impl From<RegionState> for Region {
     fn from(region: RegionState) -> Self {
         Self {
             id: region.id,
-            country: region.country,
+            countries: region.countries,
+            is_whole: region.is_whole,
             name: region.name,
             bytes: region.bytes,
             kept: region.kept as u32,

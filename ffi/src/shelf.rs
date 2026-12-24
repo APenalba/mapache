@@ -6,20 +6,22 @@ use mapache_core::map::Shelf;
 pub struct Folder(pub PathBuf);
 
 impl Shelf for Folder {
-    fn has(&self, name: &str) -> bool {
-        self.0.join(name).exists()
+    fn names(&self) -> Vec<String> {
+        let files = fs::read_dir(&self.0).into_iter().flatten().flatten();
+        files.filter_map(|file| file.file_name().into_string().ok()).collect()
     }
 
     fn read(&self, name: &str) -> Option<Vec<u8>> {
         fs::read(self.0.join(name)).ok()
     }
 
-    fn write(&self, name: &str, bytes: &[u8]) {
+    fn write(&self, name: &str, bytes: &[u8]) -> bool {
         // iOS may stop the app halfway, and half a file must not pass for a block.
         let unfinished = self.0.join("unfinished");
-        let _ = fs::create_dir_all(&self.0)
+        fs::create_dir_all(&self.0)
             .and_then(|()| fs::write(&unfinished, bytes))
-            .and_then(|()| fs::rename(&unfinished, self.0.join(name)));
+            .and_then(|()| fs::rename(&unfinished, self.0.join(name)))
+            .is_ok()
     }
 
     fn remove(&self, name: &str) {

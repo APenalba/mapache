@@ -101,12 +101,22 @@ impl Camera {
             (WIDTH as f32, HEIGHT as f32),
         ]
         .map(|corner| CellId::at(level, self.world_at(corner)));
-        let range = |of: fn(&CellId) -> u32| {
-            let values = corners.iter().map(of);
+        // Counted from the middle, which may be beside the line of 180 degrees.
+        let across = 1 << level.zoom();
+        let middle = CellId::at(level, self.position);
+        let from = [middle.x, middle.y].map(|at| at + across / 2);
+        let range = |axis: usize| {
+            let values = corners.iter().map(|cell| ([cell.x, cell.y][axis] + across - from[axis] % across) % across);
             values.clone().min().unwrap_or(0)..=values.max().unwrap_or(0)
         };
-        range(|cell| cell.y)
-            .flat_map(|y| range(|cell| cell.x).map(move |x| CellId { level, x, y }))
+        let back = |at: u32, axis: usize| (at + from[axis]) % across;
+        range(1)
+            .flat_map(|y| range(0).map(move |x| (x, y)))
+            .map(|(x, y)| CellId {
+                level,
+                x: back(x, 0),
+                y: back(y, 1),
+            })
             .collect()
     }
 

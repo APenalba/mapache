@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use mapache_core::engine::{self, Engine, Painter};
 use mapache_core::http::Response;
 use mapache_core::lang::Lang;
-use mapache_core::map::{Pack, Shelf};
+use mapache_core::map::Shelf;
 
 uniffi::setup_scaffolding!();
 
@@ -22,9 +22,7 @@ uniffi::setup_scaffolding!();
 pub struct Setup {
     /// Random bytes, at least 32, different on every start.
     pub seed: Vec<u8>,
-    /// Path of the offline map, if there is one.
-    pub map_path: Option<String>,
-    /// Where to keep the map of everywhere else.
+    /// Where to keep the map.
     pub map_folder: String,
     /// What [`Effect::Save`] handed over the last time.
     pub saved: Option<Vec<u8>>,
@@ -287,8 +285,10 @@ pub enum MapState {
 #[derive(uniffi::Record)]
 pub struct Region {
     pub id: String,
-    /// Two letters. A country without regions is one itself.
-    pub country: String,
+    /// Two letters each. Some neighbours come together, and a few islands have none.
+    pub countries: Vec<String>,
+    /// Not a part of another one in the list.
+    pub is_whole: bool,
     pub name: String,
     pub bytes: u64,
     /// Pieces on the phone and in all.
@@ -409,13 +409,11 @@ impl Mapache {
         for (byte, random) in seed.iter_mut().zip(setup.seed) {
             *byte = random;
         }
-        let map = setup.map_path.and_then(|path| std::fs::read(path).ok());
         let lang = Lang::from_code(&setup.language);
         let shelf: Box<dyn Shelf> = Box::new(shelf::Folder(setup.map_folder.into()));
         let engine = Engine::new(
             seed,
             lang,
-            map.and_then(Pack::open),
             Some(shelf),
             setup.saved.as_deref(),
         );
