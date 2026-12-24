@@ -717,11 +717,9 @@ impl Engine {
 
     fn watch_reports(&mut self, now_ms: u64) {
         let is_wanted = self.options.asks_waze() && self.is_riding();
-        if !is_wanted {
+        if !is_wanted || self.presence.is_parked() {
             self.reports.pause();
-        } else if !self.presence.is_parked()
-            && let Some(news) = self.reports.news(now_ms)
-        {
+        } else if let Some(news) = self.reports.news(now_ms) {
             let text = match news {
                 ReportsNews::Lost => self.lang.pick(
                     "No alerts from other drivers for now",
