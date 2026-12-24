@@ -61,7 +61,10 @@ impl Rider {
     pub fn advance(&mut self, now_ms: u64, step_ms: u64) {
         let step_s = step_ms as f32 / 1000.0;
         let allowed = self.profile.get(self.along_m as usize).copied();
-        self.speed = (self.speed + ACCELERATION * step_s).min(allowed.unwrap_or(0.0).max(0.4));
+        self.speed = match self.has_arrived() {
+            true => 0.0,
+            false => (self.speed + ACCELERATION * step_s).min(allowed.unwrap_or(0.0).max(0.4)),
+        };
         self.along_m = (self.along_m + self.speed * step_s).min(self.route.length_m());
         self.past.push((now_ms, self.along_m, self.speed));
         if self.past.len() > 4096 {
@@ -73,7 +76,8 @@ impl Rider {
     pub fn fix(&mut self, now_ms: u64, noise_m: f64) -> Fix {
         let then_ms = now_ms.saturating_sub(LATENCY_MS);
         let index = self.past.partition_point(|(at, ..)| *at < then_ms);
-        let (_, along_m, speed) = self.past.get(index).copied().unwrap_or_default();
+        let past = self.past.get(index).or(self.past.last());
+        let (_, along_m, speed) = past.copied().unwrap_or_default();
         self.drift.0 = self.drift.0 * 0.9 + self.noise() * noise_m * 0.6;
         self.drift.1 = self.drift.1 * 0.9 + self.noise() * noise_m * 0.6;
         let position = self.at(along_m).moved_by(self.drift.0, self.drift.1);
